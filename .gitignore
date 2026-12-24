@@ -1,0 +1,40 @@
+# Local IDE and operating system files
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+
+# Local builds and scratch files
+/bin/
+/dist/
+/tmp/
+/board
+/board.exe
+*.test
+*.test.exe
+coverage.out
+coverage.html
+go.work
+go.work.sum
+
+# Local profiles, libraries, backups and generated reading copies
+.env
+.env.*
+!.env.example
+/.esperanto/
+/data/
+/backups/
+/exports/
+/PLAN.html
+*.db
+*.db-*
+*.sqlite
+*.sqlite-*
+*.sqlite3
+*.sqlite3-*
+*.jsonl
+*.jsonl.gz
+*.jsonl.zst
+
+# Only synthetic JSONL fixtures belong under testdata.
+!**/testdata/**/*.jsonl
