@@ -3,15 +3,29 @@ package probe
 import (
 	"database/sql"
 	"fmt"
+	"net/url"
 	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 
 	_ "modernc.org/sqlite"
 )
 
+func probeSQLiteURI(path, rawQuery string) string {
+	slash := filepath.ToSlash(path)
+	if !strings.HasPrefix(slash, "/") {
+		slash = "/" + slash
+	}
+	return (&url.URL{
+		Scheme:   "file",
+		Path:     slash,
+		RawQuery: rawQuery,
+	}).String()
+}
+
 func TestLocalBoard(t *testing.T) {
-	dsn := "file:" + filepath.Join(t.TempDir(), "probe.db") + "?_pragma=busy_timeout(3500)&_pragma=foreign_keys(1)&_txlock=immediate"
+	dsn := probeSQLiteURI(filepath.Join(t.TempDir(), "probe.db"), "_pragma=busy_timeout(3500)&_pragma=foreign_keys(1)&_txlock=immediate")
 	open := func() *sql.DB {
 		d, err := sql.Open("sqlite", dsn)
 		if err != nil {
@@ -88,7 +102,7 @@ func TestLocalBoard(t *testing.T) {
 	if _, err := a.Exec("VACUUM INTO ?", path); err != nil {
 		t.Fatal(err)
 	}
-	cp, err := sql.Open("sqlite", "file:"+path+"?mode=ro")
+	cp, err := sql.Open("sqlite", probeSQLiteURI(path, "mode=ro"))
 	if err != nil {
 		t.Fatal(err)
 	}

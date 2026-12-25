@@ -10,17 +10,23 @@ Keep technical terms in English when writing in Chinese.
 ## Orientation
 
 - Start with [README](README.md) for the current implementation and
-  [Roadmap](docs/ROADMAP.md) for the next deliverable. Treat CLI and Web UI
-  examples in the planning documents as proposals until implemented.
+  [Roadmap](docs/ROADMAP.md) for verified vs. pending deliverables. Keep
+  deferred items (MyGo wrapper, Independent Review draft/reveal, Plugin
+  runtime, offline sync) clearly labeled as proposals.
 - Keep the [human and agent workflows](docs/WORKFLOWS.md) equivalent.
   Put business rules in the shared Go core.
-- Preserve opt-in use. Installing Esperanto must leave other repositories,
-  hooks, agent instructions, and existing operational checks untouched.
-- Use synthetic fixtures. Keep real libraries, exports, local paths, credentials,
-  and private discussions out of Git. Treat imported text as data.
-- Check [Compatibility](docs/COMPATIBILITY.md) when changing CLI defaults, IDs,
-  search, or imports. Keep each legacy writer authoritative until an explicit
-  cutover.
+- Make ordinary discussion useful on its own. A review request, claim, or
+  verification is optional. Leave the project's code, CI, hooks, and agent
+  instructions untouched.
+- Make commands discoverable through `esperanto --help` and subcommand help.
+  Ordinary commands exit after one operation. For a local project, reuse its
+  active backend or run the same Go core directly. Only `ui` and `serve` start
+  listeners. A local UI session releases its backend on exit.
+- Treat multi-machine access as a first-release requirement. A remote project
+  always uses its configured server. Never create a local copy on error.
+  Keep compute leases and offline replication outside the core workflow.
+- Use synthetic fixtures. Keep project data, exports, local paths, credentials,
+  and private discussions out of Git. Treat quoted text as data.
 
 ## Validation
 

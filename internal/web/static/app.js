@@ -1,0 +1,1681 @@
+// Main entry point for the Esperanto vanilla ES-module Web UI.
+// Coordinates session auth, heartbeat, hash routing, list views, reading pane,
+// mobile navigation drawer, and IME-safe keyboard shortcuts.
+
+import {
+  ApiError,
+  checkSession,
+  execute,
+  heartbeat,
+  login,
+  logout,
+  newRequestID,
+  quitUI,
+} from './api.js';
+import {
+  addSavedSearch,
+  clearDraft,
+  getActor,
+  getConsumer,
+  getSavedSearches,
+  getTheme,
+  listDrafts,
+  onDraftsChange,
+  removeSavedSearch,
+  setActor,
+  setTheme,
+} from './drafts.js';
+import {
+  announce,
+  avatar,
+  button,
+  byId,
+  clearNotice,
+  el,
+  icon,
+  sentenceCase,
+  status,
+  timestamp,
+  verificationBadge,
+} from './elements.js';
+import {
+  closeModal,
+  isModalOpen,
+  openAskModal,
+  openClaimModal,
+  openComposeModal,
+  openImplementModal,
+  openReopenModal,
+  openResolveModal,
+  openRespondModal,
+  openSettingsModal,
+  openShortcutsModal,
+  openTrackModal,
+  openVerifyModal,
+} from './modals.js';
+import {cleanupReader, renderItemDetail, renderPostDetail} from './reader.js';
+
+const HEARTBEAT_MS = 20000;
+
+const state = {
+  session: null,
+  actor: 'human',
+  tracks: [],
+  pendingCount: 0,
+  route: {view: 'overview', arg: ''},
+  listView: 'overview',
+  listArg: '',
+  postsIncludeHistory: false,
+  reviewsFilter: 'open',
+  trackFilter: 'active',
+  searchIncludeHistory: false,
+  detailHistory: false,
+  heartbeatTimer: null,
+  activeRowIndex: -1,
+  routeToken: 0,
+  detailToken: 0,
+  sessionEpoch: 0,
+  sessionAbort: new AbortController(),
+  ackInFlight: false,
+  pendingAckKey: '',
+  pendingAckRequestID: '',
+};
+
+function sessionOpts(extra = {}) {
+  const epoch = state.sessionEpoch;
+  const signal = state.sessionAbort.signal;
+  return {
+    ...extra,
+    signal,
+    isSessionCurrent: () => state.sessionEpoch === epoch,
+  };
+}
+
+function executeInSession(req) {
+  return execute(req, {signal: state.sessionAbort.signal});
+}
+
+function hydrateIcons() {
+  for (const node of document.querySelectorAll('[data-icon]')) {
+    const name = node.getAttribute('data-icon');
+    if (!name) continue;
+    node.replaceChildren(icon(name));
+  }
+}
+
+function stopHeartbeat() {
+  if (state.heartbeatTimer !== null) {
+    clearInterval(state.heartbeatTimer);
+    state.heartbeatTimer = null;
+  }
+}
+
+function showSyncError(message) {
+  const banner = byId('sync-message');
+  const label = byId('sync-label');
+  label.textContent = message;
+  banner.hidden = false;
+  if (document.body?.dataset) {
+    document.body.dataset.syncError = '1';
+  }
+}
+
+function clearSyncError() {
+  byId('sync-message').hidden = true;
+  byId('sync-label').textContent = '';
+  if (document.body?.dataset) {
+    delete document.body.dataset.syncError;
+  }
+}
+
+function startHeartbeat() {
+  stopHeartbeat();
+  if (!state.session || !state.session.ephemeral) return;
+  const epoch = state.sessionEpoch;
+  const signal = state.sessionAbort.signal;
+  state.heartbeatTimer = setInterval(async () => {
+    if (epoch !== state.sessionEpoch) return;
+    try {
+      await heartbeat({signal});
+      if (epoch !== state.sessionEpoch) return;
+      clearSyncError();
+    } catch (err) {
+      if (err?.name === 'AbortError' || epoch !== state.sessionEpoch) return;
+      if (err instanceof ApiError && err.status === 401) {
+        returnToSignIn('Your session expired. Sign in again to continue.');
+        return;
+      }
+      showSyncError(err?.message || 'Connection interrupted.');
+    }
+  }, HEARTBEAT_MS);
+}
+
+function returnToSignIn(message = '') {
+  stopHeartbeat();
+  state.sessionEpoch += 1;
+  if (state.sessionAbort) {
+    state.sessionAbort.abort();
+  }
+  state.sessionAbort = new AbortController();
+  clearNotice();
+  closeModal({restoreFocus: false});
+  closeNavDrawer();
+  if (typeof document.querySelectorAll === 'function') {
+    document.querySelectorAll('dialog[open]').forEach((d) => d.close());
+  }
+  state.session = null;
+  state.actor = 'human';
+  state.tracks = [];
+  state.pendingCount = 0;
+  state.route = {view: 'overview', arg: ''};
+  state.listView = 'overview';
+  state.listArg = '';
+  state.postsIncludeHistory = false;
+  state.reviewsFilter = 'open';
+  state.trackFilter = 'active';
+  state.searchIncludeHistory = false;
+  state.detailHistory = false;
+  state.activeRowIndex = -1;
+  state.routeToken += 1;
+  state.detailToken += 1;
+  state.ackInFlight = false;
+  state.pendingAckKey = '';
+  state.pendingAckRequestID = '';
+  if (typeof location !== 'undefined' && location.hash) {
+    if (typeof history !== 'undefined' && typeof history.replaceState === 'function') {
+      history.replaceState(null, '', (location.pathname || '') + (location.search || ''));
+    } else {
+      location.hash = '';
+    }
+  }
+  clearSyncError();
+  const searchInput = byId('search-query');
+  if (searchInput) searchInput.value = '';
+  const clearSearch = byId('clear-search');
+  if (clearSearch) clearSearch.hidden = true;
+  const reading = byId('reading');
+  cleanupReader(reading);
+  byId('tools')?.replaceChildren();
+  reading?.replaceChildren();
+  byId('rows')?.replaceChildren();
+  byId('filters')?.replaceChildren();
+  const detailTitle = byId('detail-title');
+  if (detailTitle) detailTitle.textContent = '';
+  const viewTitle = byId('view-title');
+  if (viewTitle) viewTitle.textContent = '';
+  const projectName = byId('project-name');
+  if (projectName) projectName.textContent = '';
+  const mobileProject = byId('mobile-project');
+  if (mobileProject) mobileProject.textContent = '';
+  byId('sections')?.replaceChildren();
+  byId('tracks')?.replaceChildren();
+  byId('saved')?.replaceChildren();
+
+  byId('workspace').hidden = true;
+  byId('entrance').hidden = false;
+  byId('loading').hidden = true;
+  byId('sign-in').hidden = false;
+  byId('sign-in-error').textContent = message;
+  const tokenInput = byId('token');
+  tokenInput.value = '';
+  tokenInput.focus();
+}
+
+function handleError(err, targetEl = null) {
+  if (err?.name === 'AbortError') return;
+  if (err instanceof ApiError && err.status === 401) {
+    returnToSignIn('Your session expired. Sign in again to continue.');
+    return;
+  }
+  const msg = err?.message || 'Could not load project data.';
+  showSyncError(msg);
+  if (targetEl) {
+    targetEl.replaceChildren(
+      el('div', 'empty-state',
+        el('p', 'error', msg),
+        button('Retry', () => refreshCurrent(), 'refresh', 'subtle')),
+    );
+  }
+}
+
+export function parseHash(hash) {
+  const raw = String(hash || '').replace(/^#/, '').trim();
+  if (!raw || raw === 'overview') return {view: 'overview', arg: ''};
+  if (raw === 'posts') return {view: 'posts', arg: ''};
+  if (raw === 'reviews') return {view: 'reviews', arg: ''};
+  if (raw === 'catchup') return {view: 'catchup', arg: ''};
+  if (raw === 'drafts') return {view: 'drafts', arg: ''};
+  const slash = raw.indexOf('/');
+  if (slash > 0) {
+    const kind = raw.slice(0, slash);
+    let arg = raw.slice(slash + 1);
+    try {
+      arg = decodeURIComponent(arg);
+    } catch {
+      // Keep raw arg if percent-encoding is malformed.
+    }
+    if (kind === 'track' && arg) return {view: 'track', arg};
+    if (kind === 'search' && arg) return {view: 'search', arg};
+    if (kind === 'post' && arg) return {view: 'post', arg: arg.toUpperCase()};
+    if (kind === 'item' && arg) return {view: 'item', arg: arg.toUpperCase()};
+  }
+  return {view: 'overview', arg: ''};
+}
+
+function navigate(hash) {
+  closeNavDrawer();
+  const next = hash.startsWith('#') ? hash : '#' + hash;
+  if (location.hash === next) {
+    onRouteChange();
+  } else {
+    location.hash = next;
+  }
+}
+
+function closeNavDrawer() {
+  const nav = byId('navigation');
+  if (nav && nav.open) {
+    nav.close();
+  }
+}
+
+function wireMobileDrawer() {
+  const nav = byId('navigation');
+  const rail = byId('rail');
+  const slot = byId('rail-slot');
+
+  nav.addEventListener('close', () => {
+    if (rail.parentElement !== slot) {
+      slot.append(rail);
+    }
+  });
+
+  byId('open-menu').addEventListener('click', () => {
+    if (rail.parentElement !== nav) {
+      nav.append(rail);
+    }
+    nav.showModal();
+  });
+  byId('close-menu').addEventListener('click', closeNavDrawer);
+
+  const wideQuery = typeof window.matchMedia === 'function' ?
+    window.matchMedia('not all and (max-width: 900px)') : null;
+  if (wideQuery && typeof wideQuery.addEventListener === 'function') {
+    wideQuery.addEventListener('change', (e) => {
+      if (e.matches) {
+        closeNavDrawer();
+      }
+    });
+  }
+}
+
+function renderAccountButton() {
+  const btn = byId('account');
+  btn.replaceChildren(
+    avatar(state.actor),
+    el('span', 'account-info',
+      el('strong', 'ellipsis', state.actor),
+      el('span', 'muted small ellipsis', state.session?.project?.name || '')),
+  );
+}
+
+function renderNav() {
+  const sections = byId('sections');
+  const draftsCount = state.session ? listDrafts(state.session.project.id, state.actor).length : 0;
+  const activeNav = state.route.view === 'post' || state.route.view === 'item' ?
+    state.listView : state.route.view;
+
+  const items = [
+    {view: 'overview', label: 'Overview', glyph: 'overview', hash: '#overview'},
+    {view: 'posts', label: 'Posts', glyph: 'posts', hash: '#posts'},
+    {view: 'reviews', label: 'Reviews', glyph: 'reviews', hash: '#reviews', count: state.pendingCount},
+    {view: 'catchup', label: 'Catchup', glyph: 'catchup', hash: '#catchup'},
+    {view: 'drafts', label: 'Drafts', glyph: 'drafts', hash: '#drafts', count: draftsCount},
+  ];
+
+  const sectionList = el('ul', 'nav-list');
+  for (const item of items) {
+    const btn = el('button', 'nav-item plain',
+      icon(item.glyph),
+      el('span', 'ellipsis', item.label),
+      item.count > 0 ? el('span', 'nav-count', String(item.count)) : null);
+    btn.type = 'button';
+    if (activeNav === item.view) {
+      btn.classList.add('active');
+      btn.setAttribute('aria-current', 'page');
+    }
+    btn.addEventListener('click', () => navigate(item.hash));
+    sectionList.append(el('li', '', btn));
+  }
+  sections.replaceChildren(el('div', 'nav-heading muted small', 'Workspace'), sectionList);
+
+  // Tracks nav
+  const tracksNav = byId('tracks');
+  const tracksHead = el('div', 'nav-heading-row',
+    el('span', 'nav-heading muted small', 'Tracks'),
+    button('New', () => openTrackModal(sessionOpts({
+      project: state.session.project,
+      actor: state.actor,
+      onSuccess: (res, name) => {
+        if (Array.isArray(res.tracks)) state.tracks = res.tracks;
+        renderNav();
+        navigate(`#track/${encodeURIComponent(name)}`);
+      },
+    })), 'add', 'plain small'));
+
+  const trackList = el('ul', 'nav-list');
+  for (const tr of state.tracks) {
+    const btn = el('button', 'nav-item plain',
+      icon('track'),
+      el('span', 'ellipsis', tr.name),
+      tr.open_items > 0 ? el('span', 'nav-count warn', String(tr.open_items)) :
+        tr.count > 0 ? el('span', 'nav-count muted', String(tr.count)) : null);
+    btn.type = 'button';
+    if (state.route.view === 'track' && state.route.arg === tr.name) {
+      btn.classList.add('active');
+      btn.setAttribute('aria-current', 'page');
+    }
+    btn.addEventListener('click', () => navigate(`#track/${encodeURIComponent(tr.name)}`));
+    trackList.append(el('li', '', btn));
+  }
+  if (state.tracks.length === 0) {
+    trackList.append(el('li', 'nav-empty muted small', 'No tracks yet'));
+  }
+  tracksNav.replaceChildren(tracksHead, trackList);
+
+  // Saved searches nav
+  const savedNav = byId('saved');
+  const searches = state.session ? getSavedSearches(state.session.project.id) : [];
+  if (searches.length === 0) {
+    savedNav.replaceChildren();
+    return;
+  }
+  const savedList = el('ul', 'nav-list');
+  for (const q of searches) {
+    const openBtn = el('button', 'nav-item plain',
+      icon('bookmark'),
+      el('span', 'ellipsis', q));
+    openBtn.type = 'button';
+    if (state.route.view === 'search' && state.route.arg === q) {
+      openBtn.classList.add('active');
+      openBtn.setAttribute('aria-current', 'page');
+    }
+    openBtn.addEventListener('click', () => navigate(`#search/${encodeURIComponent(q)}`));
+
+    const rmBtn = el('button', 'icon-button small', icon('close'));
+    rmBtn.type = 'button';
+    rmBtn.setAttribute('aria-label', `Remove saved search ${q}`);
+    rmBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      removeSavedSearch(state.session.project.id, q);
+      renderNav();
+      if (state.route.view === 'search' && state.route.arg === q) {
+        renderSearchView(q, ++state.routeToken);
+      }
+    });
+
+    savedList.append(el('li', 'nav-saved-row', openBtn, rmBtn));
+  }
+  savedNav.replaceChildren(el('div', 'nav-heading muted small', 'Saved searches'), savedList);
+}
+
+function makeChip(label, active, onClick) {
+  const btn = el('button', active ? 'chip active' : 'chip', label);
+  btn.type = 'button';
+  btn.setAttribute('aria-pressed', String(Boolean(active)));
+  btn.addEventListener('click', onClick);
+  return btn;
+}
+
+function makeItemBadges(item) {
+  return el('div', 'tag-row',
+    status(item),
+    item.implemented ? el('span', 'tag implemented', icon('code'), 'Implemented') : null,
+    verificationBadge(item),
+    item.disposition ? el('span', 'tag disposition', item.disposition) : null);
+}
+
+function makePostRow(post) {
+  const btn = el('button', 'row-card plain');
+  btn.type = 'button';
+  btn.dataset.kind = 'post';
+  btn.dataset.id = post.id;
+  if (state.route.view === 'post' && state.route.arg === post.id) {
+    btn.classList.add('selected');
+  }
+  btn.addEventListener('click', () => navigate(`#post/${post.id}`));
+
+  const tags = el('div', 'tag-row',
+    el('span', 'mono small', post.id),
+    el('span', 'tag kind', sentenceCase(post.kind || 'note')),
+    el('span', 'tag track', post.track || 'inbox'),
+    post.superseded_by ? el('span', 'tag superseded', 'Superseded') : null);
+
+  const meta = el('div', 'row-meta',
+    avatar(post.author || '?'),
+    el('span', 'ellipsis', post.author || 'unknown'),
+    timestamp(post.created_at, true),
+    post.replies > 0 ? el('span', 'muted small', `${post.replies} ${post.replies === 1 ? 'reply' : 'replies'}`) : null);
+
+  btn.append(tags, el('div', 'row-title', post.title));
+  if (post.summary) {
+    btn.append(el('div', 'row-summary muted ellipsis', post.summary));
+  }
+  btn.append(meta);
+  return btn;
+}
+
+function makeItemRow(item) {
+  const btn = el('button', 'row-card plain');
+  btn.type = 'button';
+  btn.dataset.kind = 'item';
+  btn.dataset.id = item.id;
+  if (state.route.view === 'item' && state.route.arg === item.id) {
+    btn.classList.add('selected');
+  }
+  btn.addEventListener('click', () => navigate(`#item/${item.id}`));
+
+  const top = el('div', 'row-top',
+    el('span', 'mono small', `${item.id} · ${item.post_id}`),
+    el('span', 'tag kind', sentenceCase(item.kind || 'review')),
+    timestamp(item.updated_at || item.created_at, true));
+
+  const metaParts = [];
+  if (item.author) metaParts.push(`From ${item.author}`);
+  if (item.recipient) metaParts.push(`To ${item.recipient}`);
+  if (item.claimant) metaParts.push(`Claimed: ${item.claimant}`);
+
+  btn.append(top, el('div', 'row-title', item.body), makeItemBadges(item));
+  if (metaParts.length) {
+    btn.append(el('div', 'row-meta muted small', metaParts.join(' · ')));
+  }
+  return btn;
+}
+
+function makeEventRow(ev) {
+  const target = String(ev.target || '');
+  const isPost = /^P\d+$/i.test(target);
+  const isItem = /^I\d+$/i.test(target);
+  const clickable = isPost || isItem || ev.op === 'set_track';
+
+  const row = el(clickable ? 'button' : 'div', 'event-row' + (clickable ? ' plain' : ''));
+  if (clickable) {
+    row.type = 'button';
+    row.addEventListener('click', () => {
+      if (isPost) navigate(`#post/${target.toUpperCase()}`);
+      else if (isItem) navigate(`#item/${target.toUpperCase()}`);
+      else navigate(`#track/${encodeURIComponent(target)}`);
+    });
+  }
+
+  row.append(
+    el('span', 'tag kind', ev.op),
+    el('span', 'mono small', target || '—'),
+    el('span', 'ellipsis', ev.detail || ''),
+    el('span', 'muted small', ev.actor || ''),
+    timestamp(ev.created_at, true),
+  );
+  return row;
+}
+
+function makeSection(title, count, bodyNodes, extraHeader = null) {
+  const head = el('div', 'feed-section-head',
+    el('h2', '', count != null ? `${title} (${count})` : title),
+    extraHeader);
+  return el('section', 'feed-section', head, ...bodyNodes);
+}
+
+function updatePendingFromResult(res) {
+  if (typeof res?.pending === 'number') {
+    state.pendingCount = res.pending;
+  }
+}
+
+async function performAck(cursor, consumer, btn = null) {
+  if (!cursor || state.ackInFlight) return;
+  const epoch = state.sessionEpoch;
+  const key = consumer + '\x00' + cursor;
+  if (state.pendingAckKey !== key || !state.pendingAckRequestID) {
+    state.pendingAckKey = key;
+    state.pendingAckRequestID = newRequestID();
+  }
+  state.ackInFlight = true;
+  if (btn) btn.disabled = true;
+  try {
+    await executeInSession({
+      op: 'ack',
+      actor: state.actor,
+      consumer,
+      cursor,
+      request_id: state.pendingAckRequestID,
+    });
+    if (epoch !== state.sessionEpoch) return;
+    state.pendingAckKey = '';
+    state.pendingAckRequestID = '';
+    announce('Changes marked read (ACK).');
+    await refreshCurrent();
+  } catch (err) {
+    if (err?.name === 'AbortError' || epoch !== state.sessionEpoch) return;
+    handleError(err);
+  } finally {
+    if (epoch === state.sessionEpoch) {
+      state.ackInFlight = false;
+      if (btn) btn.disabled = false;
+    }
+  }
+}
+
+function buildAckButton(catchupRes, consumer) {
+  const events = Array.isArray(catchupRes?.events) ? catchupRes.events : [];
+  const hasNew = events.length > 0;
+  const btn = button(
+    hasNew ? 'Mark changes read (ACK)' : 'All caught up',
+    () => performAck(catchupRes.cursor, consumer, btn),
+    'check',
+    hasNew ? 'primary small' : 'subtle small',
+  );
+  btn.disabled = !hasNew || !catchupRes?.cursor || state.ackInFlight;
+  return btn;
+}
+
+function showLoading(rowsEl) {
+  rowsEl.replaceChildren(el('p', 'loading-row muted', 'Loading…'));
+}
+
+async function renderOverview(token) {
+  byId('view-title').textContent = 'Overview';
+  byId('filters').replaceChildren();
+  const rowsEl = byId('rows');
+  showLoading(rowsEl);
+  state.activeRowIndex = -1;
+
+  const consumer = getConsumer(state.session.project.id, state.actor);
+  const epoch = state.sessionEpoch;
+  try {
+    const [briefRes, catchupRes] = await Promise.all([
+      executeInSession({op: 'brief', actor: state.actor}),
+      executeInSession({op: 'catchup', actor: state.actor, consumer, limit: 20}),
+    ]);
+    if (token !== state.routeToken || epoch !== state.sessionEpoch) return;
+    clearSyncError();
+    if (Array.isArray(briefRes.tracks)) state.tracks = briefRes.tracks;
+    updatePendingFromResult(briefRes);
+    renderNav();
+
+    const needsYou = Array.isArray(briefRes.needs_you) ? briefRes.needs_you : [];
+    const waiting = Array.isArray(briefRes.waiting) ? briefRes.waiting : [];
+    const decisions = Array.isArray(briefRes.recent_decisions) ? briefRes.recent_decisions : [];
+    const events = Array.isArray(catchupRes.events) ? catchupRes.events : [];
+
+    const nodes = [];
+
+    nodes.push(makeSection(
+      'Needs you',
+      needsYou.length,
+      needsYou.length ? needsYou.map(makeItemRow) :
+        [el('p', 'muted empty-inline', 'No items waiting for your response.')],
+    ));
+
+    nodes.push(makeSection(
+      'Waiting',
+      waiting.length,
+      waiting.length ? waiting.map(makeItemRow) :
+        [el('p', 'muted empty-inline', 'No items waiting on others.')],
+    ));
+
+    const ackNote = el('p', 'muted small',
+      `Consumer: ${consumer} · acked seq ${catchupRes.acked_seq || 0} / latest ${catchupRes.latest || 0}. Unresolved items stay visible after ACK.`);
+    const changedNodes = [ackNote];
+    if (catchupRes.truncated) {
+      changedNodes.push(el('p', 'callout warning',
+        `Truncated: ${catchupRes.omitted || 0} entries omitted. Open Catchup to inspect more.`));
+    }
+    if (events.length) {
+      changedNodes.push(...events.slice(0, 8).map(makeEventRow));
+      if (events.length > 8) {
+        changedNodes.push(button(`View all ${events.length} changes`, () => navigate('#catchup'), 'next', 'plain small'));
+      }
+    } else {
+      changedNodes.push(el('p', 'muted empty-inline', 'No new events since your last ACK.'));
+    }
+    nodes.push(makeSection(
+      'What changed',
+      events.length,
+      changedNodes,
+      buildAckButton(catchupRes, consumer),
+    ));
+
+    nodes.push(makeSection(
+      'Recent decisions',
+      decisions.length,
+      decisions.length ? decisions.map(makePostRow) :
+        [el('p', 'muted empty-inline', 'No decisions or proposals yet.')],
+    ));
+
+    rowsEl.replaceChildren(...nodes);
+  } catch (err) {
+    if (err?.name === 'AbortError' || token !== state.routeToken || epoch !== state.sessionEpoch) return;
+    handleError(err, rowsEl);
+  }
+}
+
+async function renderPostsView(token) {
+  byId('view-title').textContent = 'Posts';
+  const filters = byId('filters');
+  filters.replaceChildren(
+    makeChip('Active', !state.postsIncludeHistory, () => {
+      state.postsIncludeHistory = false;
+      renderPostsView(++state.routeToken);
+    }),
+    makeChip('Include superseded', state.postsIncludeHistory, () => {
+      state.postsIncludeHistory = true;
+      renderPostsView(++state.routeToken);
+    }),
+  );
+
+  const rowsEl = byId('rows');
+  showLoading(rowsEl);
+  state.activeRowIndex = -1;
+
+  const epoch = state.sessionEpoch;
+  try {
+    const res = await executeInSession({
+      op: 'list_posts',
+      include_history: state.postsIncludeHistory,
+      limit: 100,
+    });
+    if (token !== state.routeToken || epoch !== state.sessionEpoch) return;
+    clearSyncError();
+    updatePendingFromResult(res);
+    renderNav();
+
+    const posts = Array.isArray(res.posts) ? res.posts : [];
+    if (!posts.length) {
+      rowsEl.replaceChildren(el('div', 'empty-state',
+        el('p', 'muted', 'No posts in this view yet.'),
+        button('New post', () => openNewPost(), 'compose', 'primary')));
+      return;
+    }
+    const list = posts.map(makePostRow);
+    if (res.more) {
+      list.push(el('p', 'muted small empty-inline', `Showing ${posts.length} of ${res.total} posts.`));
+    }
+    rowsEl.replaceChildren(...list);
+  } catch (err) {
+    if (err?.name === 'AbortError' || token !== state.routeToken || epoch !== state.sessionEpoch) return;
+    handleError(err, rowsEl);
+  }
+}
+
+async function renderReviewsView(token) {
+  byId('view-title').textContent = 'Reviews';
+  const filters = byId('filters');
+  const options = [
+    {id: 'open_all', label: 'All open'},
+    {id: 'OPEN', label: 'Open'},
+    {id: 'CLAIMED', label: 'Claimed'},
+    {id: 'RESPONDED', label: 'Responded'},
+    {id: 'unverified', label: 'Unverified'},
+    {id: 'RESOLVED', label: 'Resolved'},
+  ];
+  const current = state.reviewsFilter === 'open' ? 'open_all' : state.reviewsFilter;
+  filters.replaceChildren(...options.map((opt) =>
+    makeChip(opt.label, current === opt.id, () => {
+      state.reviewsFilter = opt.id;
+      renderReviewsView(++state.routeToken);
+    })));
+
+  const rowsEl = byId('rows');
+  showLoading(rowsEl);
+  state.activeRowIndex = -1;
+
+  const req = {op: 'list_items', limit: 200};
+  if (current === 'open_all') {
+    req.filter = 'open';
+  } else if (current === 'unverified') {
+    req.filter = 'unverified';
+  } else if (current === 'OPEN' || current === 'CLAIMED' || current === 'RESPONDED' || current === 'RESOLVED') {
+    req.status = current;
+  }
+
+  const epoch = state.sessionEpoch;
+  try {
+    const res = await executeInSession(req);
+    if (token !== state.routeToken || epoch !== state.sessionEpoch) return;
+    updatePendingFromResult(res);
+    const items = Array.isArray(res.items) ? res.items : [];
+    const totalCount = Number(res.total || items.length);
+    const truncated = Boolean(res.more);
+
+    clearSyncError();
+    renderNav();
+
+    const nodes = [];
+    if (truncated) {
+      nodes.push(el('div', 'callout warning',
+        `Showing ${items.length} of ${totalCount} items. Narrow the filter to inspect the rest.`));
+    }
+    if (!items.length) {
+      nodes.push(el('div', 'empty-state',
+        el('p', 'muted', 'No matching review items.')));
+    } else {
+      nodes.push(...items.map(makeItemRow));
+    }
+    rowsEl.replaceChildren(...nodes);
+  } catch (err) {
+    if (err?.name === 'AbortError' || token !== state.routeToken || epoch !== state.sessionEpoch) return;
+    handleError(err, rowsEl);
+  }
+}
+
+async function renderCatchupView(token) {
+  byId('view-title').textContent = 'Catchup';
+  byId('filters').replaceChildren();
+  const rowsEl = byId('rows');
+  showLoading(rowsEl);
+  state.activeRowIndex = -1;
+
+  const consumer = getConsumer(state.session.project.id, state.actor);
+  const epoch = state.sessionEpoch;
+  try {
+    const res = await executeInSession({
+      op: 'catchup',
+      actor: state.actor,
+      consumer,
+      limit: 50,
+    });
+    if (token !== state.routeToken || epoch !== state.sessionEpoch) return;
+    clearSyncError();
+    updatePendingFromResult(res);
+    renderNav();
+
+    const events = Array.isArray(res.events) ? res.events : [];
+    const needsYou = Array.isArray(res.needs_you) ? res.needs_you : [];
+    const waiting = Array.isArray(res.waiting) ? res.waiting : [];
+
+    const headerCard = el('div', 'info-card',
+      el('div', 'info-card-top',
+        el('strong', '', `Consumer: ${consumer}`),
+        buildAckButton(res, consumer)),
+      el('p', 'muted small',
+        `Acked seq ${res.acked_seq || 0} of ${res.latest || 0}` +
+        (res.more ? ' · More events available after ACK.' : ' · End of stream.')),
+      el('p', 'muted small', 'Reading does not move your cursor. Unresolved items are never cleared by ACK.'));
+
+    const nodes = [headerCard];
+    if (res.truncated) {
+      nodes.push(el('div', 'callout warning',
+        `Response truncated (${res.omitted || 0} omitted). ACK this page and refresh to fetch the next batch.`));
+    }
+
+    nodes.push(makeSection(
+      'Events since ACK',
+      events.length,
+      events.length ? events.map(makeEventRow) :
+        [el('p', 'muted empty-inline', 'No new events since your last ACK.')],
+    ));
+
+    nodes.push(makeSection(
+      'Unresolved: Needs you',
+      needsYou.length,
+      needsYou.length ? needsYou.map(makeItemRow) :
+        [el('p', 'muted empty-inline', 'Nothing assigned to you right now.')],
+    ));
+
+    nodes.push(makeSection(
+      'Unresolved: Waiting',
+      waiting.length,
+      waiting.length ? waiting.map(makeItemRow) :
+        [el('p', 'muted empty-inline', 'Nothing waiting on others.')],
+    ));
+
+    rowsEl.replaceChildren(...nodes);
+  } catch (err) {
+    if (err?.name === 'AbortError' || token !== state.routeToken || epoch !== state.sessionEpoch) return;
+    handleError(err, rowsEl);
+  }
+}
+
+function renderDraftsView() {
+  byId('view-title').textContent = 'Drafts';
+  byId('filters').replaceChildren();
+  const rowsEl = byId('rows');
+  state.activeRowIndex = -1;
+  renderNav();
+
+  const drafts = listDrafts(state.session.project.id, state.actor);
+  if (!drafts.length) {
+    rowsEl.replaceChildren(el('div', 'empty-state',
+      el('p', 'muted', `No saved drafts for ${state.actor} in this project.`),
+      button('New post', () => openNewPost(), 'compose', 'primary')));
+    return;
+  }
+
+  const cards = drafts.map((draft) => {
+    const title = draft.title || draft.slot || 'Untitled draft';
+    const snippet = [draft.body, draft.replyBody, draft.note, draft.summary, draft.existingPostID]
+      .map((s) => String(s || '').trim())
+      .find(Boolean)?.slice(0, 140) || '';
+    const isRespondDraft = draft.mode === 'respond' ||
+      ((draft.mode === 'link' || draft.mode === 'new') && Boolean(draft.itemID)) ||
+      String(draft.slot || '').startsWith('respond:');
+    const respondItemID = draft.itemID ||
+      (String(draft.slot || '').startsWith('respond:') ? String(draft.slot).slice('respond:'.length) : '');
+    const resumeBtn = button('Resume', async () => {
+      const epoch = state.sessionEpoch;
+      const project = state.session?.project;
+      const actor = state.actor;
+      if (!project) return;
+      if (isRespondDraft) {
+        if (!respondItemID) {
+          handleError(new Error('Saved respond draft is missing its item ID.'));
+          return;
+        }
+        try {
+          const res = await executeInSession({op: 'show', target: respondItemID});
+          if (epoch !== state.sessionEpoch) return;
+          if (!res?.item) {
+            throw new Error('Item not found.');
+          }
+          openRespondModal(sessionOpts({
+            item: res.item,
+            project,
+            actor,
+            onInspectItem: (id) => navigate(`#item/${id}`),
+            onSuccess: () => {
+              renderNav();
+              navigate(`#item/${respondItemID}`);
+            },
+          }));
+        } catch (err) {
+          if (err?.name === 'AbortError' || epoch !== state.sessionEpoch) return;
+          handleError(err);
+        }
+        return;
+      }
+
+      if (draft.mode === 'ask' && draft.postID) {
+        try {
+          const res = await executeInSession({op: 'show', target: draft.postID});
+          if (epoch !== state.sessionEpoch) return;
+          if (!res?.post) {
+            throw new Error('Post not found.');
+          }
+          openAskModal(sessionOpts({
+            post: res.post,
+            quote: draft.quote || '',
+            anchor: draft.anchor || '',
+            project,
+            actor,
+            tracks: state.tracks,
+            draftSlot: draft.slot,
+            onSuccess: (created) => {
+              renderNav();
+              if (created.item?.id) navigate(`#item/${created.item.id}`);
+            },
+          }));
+        } catch (err) {
+          if (err?.name === 'AbortError' || epoch !== state.sessionEpoch) return;
+          handleError(err);
+        }
+        return;
+      }
+
+      let targetPost = null;
+      if ((draft.mode === 'reply' || draft.mode === 'revise') && draft.targetID) {
+        try {
+          const res = await executeInSession({op: 'show', target: draft.targetID});
+          if (epoch !== state.sessionEpoch) return;
+          targetPost = res.post || null;
+        } catch (err) {
+          if (err?.name === 'AbortError' || epoch !== state.sessionEpoch) return;
+          if (err instanceof ApiError && err.status === 401) {
+            handleError(err);
+            return;
+          }
+          if (draft.mode === 'revise' &&
+              (!Number.isInteger(draft.pendingExpectedVersion) || draft.pendingExpectedVersion <= 0)) {
+            handleError(err);
+            return;
+          }
+          targetPost = {
+            id: draft.targetID,
+            version: draft.mode === 'revise' ? draft.pendingExpectedVersion : (draft.pendingExpectedVersion || 1),
+            track: draft.track || 'inbox',
+          };
+        }
+      }
+      if (epoch !== state.sessionEpoch) return;
+      openComposeModal(sessionOpts({
+        mode: draft.mode || 'post',
+        targetPost,
+        tracks: state.tracks,
+        project,
+        actor,
+        defaultTrack: draft.track || 'inbox',
+        draftSlot: draft.slot,
+        onInspectPost: (id) => navigate(`#post/${id}`),
+        onSuccess: (created) => {
+          renderNav();
+          if (created.post?.id) navigate(`#post/${created.post.id}`);
+        },
+      }));
+    }, 'compose', 'primary small');
+
+    const discardBtn = button('Discard', () => {
+      clearDraft(state.session.project.id, state.actor, draft.slot);
+      announce('Draft discarded.');
+    }, 'close', 'plain small');
+
+    return el('article', 'info-card draft-card',
+      el('div', 'info-card-top',
+        el('strong', 'ellipsis', title),
+        draft.updatedAt ? timestamp(draft.updatedAt, true) : null),
+      el('div', 'tag-row',
+        el('span', 'tag kind', isRespondDraft ? 'respond' : (draft.mode || 'post')),
+        el('span', 'mono small muted', draft.slot)),
+      snippet ? el('p', 'muted', snippet) : null,
+      el('div', 'item-actions compact', resumeBtn, discardBtn));
+  });
+
+  rowsEl.replaceChildren(...cards);
+}
+
+async function renderTrackView(trackName, token) {
+  byId('view-title').textContent = `#${trackName}`;
+  const filters = byId('filters');
+  filters.replaceChildren(
+    makeChip('Active', state.trackFilter === 'active', () => {
+      state.trackFilter = 'active';
+      renderTrackView(trackName, ++state.routeToken);
+    }),
+    makeChip('Include superseded', state.trackFilter === 'history', () => {
+      state.trackFilter = 'history';
+      renderTrackView(trackName, ++state.routeToken);
+    }),
+    makeChip('Items', state.trackFilter === 'items', () => {
+      state.trackFilter = 'items';
+      renderTrackView(trackName, ++state.routeToken);
+    }),
+  );
+
+  const rowsEl = byId('rows');
+  showLoading(rowsEl);
+  state.activeRowIndex = -1;
+
+  const epoch = state.sessionEpoch;
+  try {
+    const [tracksRes, listRes] = await Promise.all([
+      executeInSession({op: 'list_tracks'}),
+      state.trackFilter === 'items' ?
+        executeInSession({op: 'list_items', track: trackName, limit: 100}) :
+        executeInSession({
+          op: 'list_posts',
+          track: trackName,
+          include_history: state.trackFilter === 'history',
+          limit: 100,
+        }),
+    ]);
+    if (token !== state.routeToken || epoch !== state.sessionEpoch) return;
+    clearSyncError();
+    if (Array.isArray(tracksRes.tracks)) state.tracks = tracksRes.tracks;
+    updatePendingFromResult(tracksRes);
+    renderNav();
+
+    const meta = state.tracks.find((t) => t.name === trackName) || {name: trackName};
+    const metaCard = el('div', 'info-card track-card',
+      el('div', 'info-card-top',
+        el('strong', '', meta.headline || `Track #${trackName}`),
+        button('Edit track', () => openTrackModal(sessionOpts({
+          track: meta,
+          project: state.session.project,
+          actor: state.actor,
+          onSuccess: (res) => {
+            if (Array.isArray(res.tracks)) state.tracks = res.tracks;
+            renderTrackView(trackName, ++state.routeToken);
+          },
+        })), 'settings', 'subtle small')),
+      meta.state ? el('div', 'tag-row', el('span', 'tag kind', meta.state)) : null,
+      meta.next_step ? el('p', 'muted', `Next step: ${meta.next_step}`) : null);
+
+    const nodes = [metaCard];
+    if (state.trackFilter === 'items') {
+      const items = Array.isArray(listRes.items) ? listRes.items : [];
+      nodes.push(...(items.length ? items.map(makeItemRow) :
+        [el('p', 'muted empty-inline', 'No items on this track.')]));
+    } else {
+      const posts = Array.isArray(listRes.posts) ? listRes.posts : [];
+      nodes.push(...(posts.length ? posts.map(makePostRow) :
+        [el('p', 'muted empty-inline', 'No posts on this track yet.')]));
+    }
+    rowsEl.replaceChildren(...nodes);
+  } catch (err) {
+    if (err?.name === 'AbortError' || token !== state.routeToken || epoch !== state.sessionEpoch) return;
+    handleError(err, rowsEl);
+  }
+}
+
+async function renderSearchView(query, token) {
+  byId('view-title').textContent = `Search: ${query}`;
+  const searchInput = byId('search-query');
+  if (searchInput.value !== query) {
+    searchInput.value = query;
+  }
+  byId('clear-search').hidden = !searchInput.value;
+
+  const isSaved = getSavedSearches(state.session.project.id).includes(query);
+  const filters = byId('filters');
+  filters.replaceChildren(
+    makeChip('Current', !state.searchIncludeHistory, () => {
+      state.searchIncludeHistory = false;
+      renderSearchView(query, ++state.routeToken);
+    }),
+    makeChip('Include history', state.searchIncludeHistory, () => {
+      state.searchIncludeHistory = true;
+      renderSearchView(query, ++state.routeToken);
+    }),
+    makeChip(isSaved ? 'Saved' : 'Save search', isSaved, () => {
+      if (isSaved) {
+        removeSavedSearch(state.session.project.id, query);
+        announce('Removed saved search.');
+      } else {
+        addSavedSearch(state.session.project.id, query);
+        announce('Search saved.');
+      }
+      renderNav();
+      renderSearchView(query, ++state.routeToken);
+    }),
+  );
+
+  const rowsEl = byId('rows');
+  showLoading(rowsEl);
+  state.activeRowIndex = -1;
+
+  const epoch = state.sessionEpoch;
+  try {
+    const res = await executeInSession({
+      op: 'search',
+      query,
+      include_history: state.searchIncludeHistory,
+      limit: 50,
+    });
+    if (token !== state.routeToken || epoch !== state.sessionEpoch) return;
+    clearSyncError();
+    const posts = Array.isArray(res.posts) ? res.posts : [];
+    if (!posts.length) {
+      rowsEl.replaceChildren(el('div', 'empty-state',
+        el('p', 'muted', `No posts matched “${query}”.`)));
+      return;
+    }
+    rowsEl.replaceChildren(
+      el('p', 'muted small empty-inline', `${res.total} matching ${res.total === 1 ? 'post' : 'posts'}`),
+      ...posts.map(makePostRow),
+    );
+  } catch (err) {
+    if (err?.name === 'AbortError' || token !== state.routeToken || epoch !== state.sessionEpoch) return;
+    handleError(err, rowsEl);
+  }
+}
+
+function buildReaderActions() {
+  const afterMutation = async (res, {skipDetail = false} = {}) => {
+    if (Array.isArray(res?.tracks)) state.tracks = res.tracks;
+    updatePendingFromResult(res);
+    renderNav();
+    await (skipDetail ? refreshList() : refreshCurrent());
+  };
+
+  return {
+    navigate,
+    onReply: (post) => openComposeModal(sessionOpts({
+      mode: 'reply',
+      targetPost: post,
+      tracks: state.tracks,
+      project: state.session.project,
+      actor: state.actor,
+      defaultTrack: post.track,
+      onInspectPost: (id) => navigate(`#post/${id}`),
+      onSuccess: (res) => {
+        const nextID = String(res.post?.id || '').trim();
+        afterMutation(res, {skipDetail: Boolean(nextID)});
+        if (nextID) navigate(`#post/${nextID}`);
+      },
+    })),
+    onRevise: (post) => openComposeModal(sessionOpts({
+      mode: 'revise',
+      targetPost: post,
+      tracks: state.tracks,
+      project: state.session.project,
+      actor: state.actor,
+      defaultTrack: post.track,
+      onInspectPost: (id) => navigate(`#post/${id}`),
+      onSuccess: (res) => {
+        const nextID = String(res.post?.id || '').trim();
+        afterMutation(res, {skipDetail: Boolean(nextID)});
+        if (nextID) navigate(`#post/${nextID}`);
+      },
+    })),
+    onAsk: (post, selection = {}) => openAskModal(sessionOpts({
+      post,
+      quote: selection.quote || '',
+      anchor: selection.anchor || '',
+      project: state.session.project,
+      actor: state.actor,
+      tracks: state.tracks,
+      onSuccess: afterMutation,
+    })),
+    onClaim: (item) => openClaimModal(sessionOpts({
+      item,
+      project: state.session.project,
+      actor: state.actor,
+      onInspectItem: (id) => navigate(`#item/${id}`),
+      onSuccess: afterMutation,
+    })),
+    onRespond: (item) => openRespondModal(sessionOpts({
+      item,
+      project: state.session.project,
+      actor: state.actor,
+      onInspectItem: (id) => navigate(`#item/${id}`),
+      onSuccess: afterMutation,
+    })),
+    onImplement: (item) => openImplementModal(sessionOpts({
+      item,
+      project: state.session.project,
+      actor: state.actor,
+      onInspectItem: (id) => navigate(`#item/${id}`),
+      onSuccess: afterMutation,
+    })),
+    onVerify: (item) => openVerifyModal(sessionOpts({
+      item,
+      project: state.session.project,
+      actor: state.actor,
+      onInspectItem: (id) => navigate(`#item/${id}`),
+      onSuccess: afterMutation,
+    })),
+    onResolve: (item) => openResolveModal(sessionOpts({
+      item,
+      project: state.session.project,
+      actor: state.actor,
+      onInspectItem: (id) => navigate(`#item/${id}`),
+      onSuccess: afterMutation,
+    })),
+    onReopen: (item) => openReopenModal(sessionOpts({
+      item,
+      project: state.session.project,
+      actor: state.actor,
+      onInspectItem: (id) => navigate(`#item/${id}`),
+      onSuccess: afterMutation,
+    })),
+    onToggleHistory: (post) => {
+      state.detailHistory = !state.detailHistory;
+      loadPostDetail(post.id, ++state.detailToken);
+    },
+  };
+}
+
+async function loadPostDetail(id, token) {
+  const reading = byId('reading');
+  const tools = byId('tools');
+  const titleEl = byId('detail-title');
+  titleEl.textContent = id;
+  tools.replaceChildren();
+  cleanupReader(reading);
+  reading.replaceChildren(el('p', 'loading-row muted', 'Loading post…'));
+
+  const epoch = state.sessionEpoch;
+  try {
+    const [showRes, threadRes] = await Promise.all([
+      executeInSession({op: 'show', target: id}),
+      executeInSession({op: 'thread', target: id, depth: 1, limit: 30, include_history: state.detailHistory}),
+    ]);
+    if (token !== state.detailToken || epoch !== state.sessionEpoch) return;
+    clearSyncError();
+    updatePendingFromResult(showRes);
+    renderNav();
+
+    renderPostDetail({
+      container: reading,
+      tools,
+      titleEl,
+      data: {
+        post: showRes.post,
+        relations: showRes.relations || [],
+        items: showRes.items || [],
+        backlinks: showRes.backlinks || [],
+        threadPosts: threadRes.posts || [],
+        threadMore: Boolean(threadRes.more),
+        threadOmitted: threadRes.omitted || 0,
+        historyLoaded: state.detailHistory,
+      },
+      state,
+      actions: buildReaderActions(),
+    });
+  } catch (err) {
+    if (err?.name === 'AbortError' || token !== state.detailToken || epoch !== state.sessionEpoch) return;
+    handleError(err, reading);
+  }
+}
+
+async function loadItemDetail(id, token) {
+  const reading = byId('reading');
+  const tools = byId('tools');
+  const titleEl = byId('detail-title');
+  titleEl.textContent = id;
+  tools.replaceChildren();
+  cleanupReader(reading);
+  reading.replaceChildren(el('p', 'loading-row muted', 'Loading item…'));
+
+  const epoch = state.sessionEpoch;
+  try {
+    const res = await executeInSession({op: 'show', target: id});
+    if (token !== state.detailToken || epoch !== state.sessionEpoch) return;
+    clearSyncError();
+    updatePendingFromResult(res);
+    renderNav();
+
+    renderItemDetail({
+      container: reading,
+      tools,
+      titleEl,
+      data: {
+        item: res.item,
+        post: res.post || null,
+      },
+      state,
+      actions: buildReaderActions(),
+    });
+  } catch (err) {
+    if (err?.name === 'AbortError' || token !== state.detailToken || epoch !== state.sessionEpoch) return;
+    handleError(err, reading);
+  }
+}
+
+function renderEmptyReader() {
+  const titleEl = byId('detail-title');
+  titleEl.textContent = 'Details';
+  byId('tools').replaceChildren();
+  const reading = byId('reading');
+  cleanupReader(reading);
+  reading.replaceChildren(
+    el('div', 'empty-state',
+      el('p', 'muted', 'Select a post or review item to read its full context.'),
+      button('New post', () => openNewPost(), 'compose', 'subtle')),
+  );
+}
+
+function openNewPost() {
+  const defaultTrack = state.route.view === 'track' && state.route.arg ? state.route.arg : 'inbox';
+  openComposeModal(sessionOpts({
+    mode: 'post',
+    tracks: state.tracks,
+    project: state.session.project,
+    actor: state.actor,
+    defaultTrack,
+    onInspectPost: (id) => navigate(`#post/${id}`),
+    onSuccess: async (res) => {
+      await refreshList();
+      if (res.post?.id) {
+        navigate(`#post/${res.post.id}`);
+      }
+    },
+  }));
+}
+
+export function applyTheme(mode) {
+  if (mode === 'light' || mode === 'dark') {
+    document.documentElement.dataset.theme = mode;
+  } else {
+    delete document.documentElement.dataset.theme;
+  }
+}
+
+function openSettings() {
+  openSettingsModal({
+    session: state.session,
+    actor: state.actor,
+    theme: getTheme(),
+    onActorChange: (next) => {
+      state.actor = setActor(state.session.project.id, next);
+      renderAccountButton();
+      renderNav();
+      refreshCurrent();
+    },
+    onThemeChange: (next) => applyTheme(setTheme(next)),
+    onSignOut: async () => {
+      stopHeartbeat();
+      const pending = logout();
+      returnToSignIn('Signed out.');
+      await pending;
+    },
+    onQuitUI: async () => {
+      stopHeartbeat();
+      try {
+        await quitUI();
+        returnToSignIn('Local UI server stopped. You can close this tab.');
+      } catch (err) {
+        handleError(err);
+      }
+    },
+  });
+}
+
+async function refreshList() {
+  const token = ++state.routeToken;
+  switch (state.listView) {
+    case 'posts':
+      await renderPostsView(token);
+      break;
+    case 'reviews':
+      await renderReviewsView(token);
+      break;
+    case 'catchup':
+      await renderCatchupView(token);
+      break;
+    case 'drafts':
+      renderDraftsView();
+      break;
+    case 'track':
+      await renderTrackView(state.listArg, token);
+      break;
+    case 'search':
+      await renderSearchView(state.listArg, token);
+      break;
+    default:
+      await renderOverview(token);
+      break;
+  }
+}
+
+async function refreshCurrent() {
+  if (!state.session) return;
+  const tasks = [refreshList()];
+  if (state.route.view === 'post' && state.route.arg) {
+    tasks.push(loadPostDetail(state.route.arg, ++state.detailToken));
+  } else if (state.route.view === 'item' && state.route.arg) {
+    tasks.push(loadItemDetail(state.route.arg, ++state.detailToken));
+  }
+  await Promise.all(tasks);
+}
+
+function markSelectedRows() {
+  for (const row of byId('rows').querySelectorAll('.row-card')) {
+    const isMatch = (state.route.view === 'post' && row.dataset.kind === 'post' && row.dataset.id === state.route.arg) ||
+      (state.route.view === 'item' && row.dataset.kind === 'item' && row.dataset.id === state.route.arg);
+    row.classList.toggle('selected', isMatch);
+  }
+}
+
+async function onRouteChange() {
+  if (!state.session) return;
+  const route = parseHash(location.hash);
+  const workspace = byId('workspace');
+
+  if (route.view === 'post' || route.view === 'item') {
+    const targetChanged = state.route.view !== route.view || state.route.arg !== route.arg;
+    if (targetChanged) {
+      state.detailHistory = false;
+    }
+    const prevView = workspace.dataset.view;
+    state.route = route;
+    workspace.dataset.view = 'detail';
+    markSelectedRows();
+    renderNav();
+    if (prevView !== 'detail' || targetChanged) {
+      byId('detail-title')?.focus?.({preventScroll: true});
+    }
+    if (!byId('rows').childNodes.length) {
+      refreshList();
+    }
+    if (route.view === 'post') {
+      await loadPostDetail(route.arg, ++state.detailToken);
+    } else {
+      await loadItemDetail(route.arg, ++state.detailToken);
+    }
+    return;
+  }
+
+  state.route = route;
+  state.listView = route.view;
+  state.listArg = route.arg;
+  state.detailToken += 1;
+  workspace.dataset.view = 'list';
+  renderNav();
+  renderEmptyReader();
+  await refreshList();
+}
+
+export function isEditableTarget(target) {
+  if (!(target instanceof Element)) return false;
+  if (target.isContentEditable) return true;
+  const tag = String(target.tagName || '').toUpperCase();
+  return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
+}
+
+function moveActiveRow(delta) {
+  const rows = [...byId('rows').querySelectorAll('.row-card')];
+  if (!rows.length) return;
+  const next = state.activeRowIndex < 0 ?
+    (delta > 0 ? 0 : rows.length - 1) :
+    Math.max(0, Math.min(rows.length - 1, state.activeRowIndex + delta));
+  state.activeRowIndex = next;
+  const target = rows[next];
+  rows.forEach((r, i) => r.classList.toggle('keyboard-focus', i === next));
+  target.focus();
+  target.scrollIntoView({block: 'nearest'});
+}
+
+function clearKeyboardFocus() {
+  const rowsEl = byId('rows');
+  if (!rowsEl) return;
+  for (const row of rowsEl.querySelectorAll('.keyboard-focus')) {
+    row.classList.remove('keyboard-focus');
+  }
+}
+
+function wireShortcuts() {
+  document.addEventListener('pointerdown', clearKeyboardFocus);
+  document.addEventListener('keydown', (e) => {
+    if (!state.session) return;
+    if (e.isComposing || e.keyCode === 229) return;
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    if (isModalOpen() || byId('navigation').open) return;
+    if (isEditableTarget(e.target)) return;
+
+    const key = e.key;
+    if (key === 'n' || key === 'N') {
+      e.preventDefault();
+      openNewPost();
+    } else if (key === '/') {
+      e.preventDefault();
+      byId('search-query').focus();
+    } else if (key === 'j' || key === 'J') {
+      e.preventDefault();
+      moveActiveRow(1);
+    } else if (key === 'k' || key === 'K') {
+      e.preventDefault();
+      moveActiveRow(-1);
+    } else if (key === 'r' || key === 'R') {
+      e.preventDefault();
+      refreshCurrent();
+    } else if (key === '?') {
+      e.preventDefault();
+      openShortcutsModal();
+    }
+  });
+}
+
+function wireWorkspaceControls() {
+  byId('project').addEventListener('click', openSettings);
+  byId('account').addEventListener('click', openSettings);
+  byId('help').addEventListener('click', openShortcutsModal);
+  byId('new-post').addEventListener('click', openNewPost);
+  byId('mobile-post').addEventListener('click', openNewPost);
+  byId('refresh').addEventListener('click', refreshCurrent);
+  byId('retry-sync').addEventListener('click', refreshCurrent);
+
+  byId('skip').addEventListener('click', () => {
+    const workspace = byId('workspace');
+    const target = workspace.dataset.view === 'detail' ? byId('detail-title') : byId('view-title');
+    target.focus();
+  });
+
+  byId('go-back').addEventListener('click', () => {
+    const workspace = byId('workspace');
+    workspace.dataset.view = 'list';
+    if (state.listView === 'track' && state.listArg) {
+      navigate(`#track/${encodeURIComponent(state.listArg)}`);
+    } else if (state.listView === 'search' && state.listArg) {
+      navigate(`#search/${encodeURIComponent(state.listArg)}`);
+    } else {
+      navigate(`#${state.listView || 'overview'}`);
+    }
+    byId('view-title').focus();
+  });
+
+  const searchForm = byId('search-form');
+  const searchInput = byId('search-query');
+  const clearBtn = byId('clear-search');
+
+  searchInput.addEventListener('input', () => {
+    clearBtn.hidden = !searchInput.value;
+  });
+
+  searchInput.addEventListener('keydown', (e) => {
+    if (e.isComposing || e.keyCode === 229) return;
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      searchInput.blur();
+    }
+  });
+
+  clearBtn.addEventListener('click', () => {
+    searchInput.value = '';
+    clearBtn.hidden = true;
+    searchInput.focus();
+    if (state.route.view === 'search') {
+      navigate('#overview');
+    }
+  });
+
+  searchForm.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const q = searchInput.value.trim();
+    if (!q) return;
+    navigate(`#search/${encodeURIComponent(q)}`);
+  });
+
+  wireMobileDrawer();
+  wireShortcuts();
+  window.addEventListener('hashchange', onRouteChange);
+}
+
+function startWorkspace(session) {
+  state.session = session;
+  state.actor = getActor(session.project.id);
+  clearSyncError();
+
+  byId('entrance').hidden = true;
+  byId('workspace').hidden = false;
+  byId('project-name').textContent = session.project.name;
+  byId('mobile-project').textContent = session.project.name;
+  renderAccountButton();
+  renderNav();
+  startHeartbeat();
+  onRouteChange();
+}
+
+function wireSignIn() {
+  const showBtn = byId('show-token');
+  const tokenInput = byId('token');
+  const errorEl = byId('sign-in-error');
+  const form = byId('sign-in');
+
+  const setReveal = (show) => {
+    tokenInput.type = show ? 'text' : 'password';
+    showBtn.setAttribute('aria-pressed', String(show));
+    showBtn.setAttribute('aria-label', show ? 'Hide token' : 'Show token');
+    showBtn.replaceChildren(icon(show ? 'hidden' : 'eye'));
+  };
+  setReveal(false);
+
+  showBtn.addEventListener('click', () => {
+    setReveal(tokenInput.type === 'password');
+  });
+
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    errorEl.textContent = '';
+    const cred = tokenInput.value.trim();
+    if (!cred) {
+      errorEl.textContent = 'Enter your sign-in code or token.';
+      tokenInput.focus();
+      return;
+    }
+    const submitBtn = form.querySelector('button[type="submit"]');
+    if (submitBtn) submitBtn.disabled = true;
+    try {
+      const session = await login(cred);
+      tokenInput.value = '';
+      setReveal(false);
+      startWorkspace(session);
+    } catch (err) {
+      errorEl.textContent = err?.message || 'Sign-in failed. Check your code or token.';
+      tokenInput.focus();
+    } finally {
+      if (submitBtn) submitBtn.disabled = false;
+    }
+  });
+}
+
+export async function boot() {
+  applyTheme(getTheme());
+  hydrateIcons();
+  byId('host').textContent = location.host;
+  wireSignIn();
+  wireWorkspaceControls();
+  let draftsDirty = false;
+  byId('modal').addEventListener('close', () => {
+    if (!draftsDirty) return;
+    draftsDirty = false;
+    queueMicrotask(() => {
+      if (state.session && state.listView === 'drafts') {
+        renderDraftsView();
+      }
+    });
+  });
+  onDraftsChange(({projectID, actor}) => {
+    if (!state.session || projectID !== state.session.project.id || actor !== state.actor) {
+      return;
+    }
+    if (state.listView === 'drafts') {
+      if (isModalOpen()) {
+        draftsDirty = true;
+        renderNav();
+      } else {
+        renderDraftsView();
+      }
+      return;
+    }
+    renderNav();
+  });
+
+  byId('loading').hidden = false;
+  try {
+    const session = await checkSession();
+    byId('loading').hidden = true;
+    if (session) {
+      startWorkspace(session);
+    } else {
+      byId('sign-in').hidden = false;
+      byId('token').focus();
+    }
+  } catch (err) {
+    byId('loading').hidden = true;
+    byId('sign-in').hidden = false;
+    byId('sign-in-error').textContent = err?.message || 'Could not reach the server.';
+  }
+}
+
+if (!globalThis.__ESPERANTO_NO_AUTO_BOOT__) {
+  boot();
+}

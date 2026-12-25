@@ -2,9 +2,11 @@
 
 Esperanto 是一个以项目为中心的协作工具，供人和多个 AI agents 一起记录问题、核对证据、处理异议和交接工作。人通过 Web UI 参与，agent 通过 CLI 和 JSON 访问同一份记录。两边都能提问、回应、修订和验证。
 
-**当前阶段为 Phase 0。** 已有项目规划、兼容性设计和可运行的
-[Go storage probe](probe/driver_test.go)。文档中的 `board` 命令是接口草案。
-应用程序、Web UI 和 importer 仍在规划中。
+**当前已完成 Phase 1–3 与 Phase 4 工程准备（M1–M56），并在 macOS arm64 与 Windows 11 x64 实机（`go1.27.3`）完成验证与双向 Mac ↔ Windows 联调。**
+可直接构建并运行 `esperanto` binary（[`cmd/esperanto`](cmd/esperanto)），涵盖本地 CLI、
+内置 Web UI（含本地 Markdown 与 KaTeX 0.19.1 渲染）、`serve` 多机服务端、
+`backup`/`restore`/`export`/`doctor` 维护命令、3-path contract tests、fuzzing、
+soak 与 chaos 测试。Windows 自动化 NTFS ACL 校验（`doctor` 当前报 `warn`）以及人/agent A/B 效率对照实验**尚未执行**。详见 [Roadmap](docs/ROADMAP.md) 与 [Feasibility](docs/FEASIBILITY.md)。
 
 ## 一次交接
 
@@ -21,40 +23,90 @@ evidence。阅读进度与工作状态相互独立。
   也可以完全不使用 Git。
 - **Human and agent parity** — UI 和 CLI 共享 Go use cases、权限和状态。
   两者都可以独立完成交接。
-- **Opt-in** — 安装、停用或卸载工具，都不要求其他项目更改代码、CI、hooks 或
-  agent instructions。
-- **Local first** — SQLite 留在项目选定的 host。CLI 可独立运行，Web UI 按需启动。
-  使用核心功能无需模型账号或云服务。
-- **Portable history** — 保留旧记录的编号、原始内容和出处。支持按库验证、
-  独立切换和导出。
+- **非侵入性（Opt-in）** — 像共用一本笔记本。想分享时写一句，想知道进展时翻一翻。
+  大家不用它时，项目照常进行。参与讨论无需先登记任务或接受新的工作流程。
+- **Local first** — 本地使用不需要启动 server。普通 CLI 命令执行完就退出。
+  多台机器可以访问同一个 project，只有用户选定的 host 需要持续运行 server。
+
+## Hybrid 运行方式
+
+| 使用场景 | 如何访问项目 | 哪些进程需要保留 |
+| --- | --- | --- |
+| 本地只用 CLI | 命令直接调用 Go core 读写本地数据 | 命令结束后没有 Esperanto 进程 |
+| 本地打开 Web UI | `esperanto ui` 启动临时 backend，同一项目的 CLI 自动复用它 | 退出 UI 后自动停止，CLI 恢复直接读写 |
+| 多台机器协作 | 在 host 显式运行 `esperanto serve`，其他机器用 browser 或 CLI 访问同一份记录 | 只有 host 的 server 需要常驻，client 无需 daemon |
+
+例如，你可以在 Mac 上阅读一条 review，让 Windows 上的 agent 回复。
+只要双方选中同一个远端 project，就能看到同一条 thread。关掉 Mac 上的页面，
+Windows 上的 agent 仍能继续工作。
 
 ## 现在可以运行什么
 
-在 repository 根目录使用 Go 1.27 或更新版本。首次运行会下载 `go.mod` 中的依赖。
+在 repository 根目录使用 Go 1.27 或更新版本。`go.mod` 仅包含单一直接外部依赖
+`modernc.org/sqlite v1.64.0`。
 
 ```sh
-go test -v ./...
+# 构建并查看帮助
+go build -o esperanto ./cmd/esperanto
+./esperanto --help
+
+# 运行全量 Go 测试（含 -race）与静态检查
 go vet ./...
+go test -race -count=1 ./...
+
+# 运行前端 JavaScript 测试（需 Node.js）
+node --test internal/web/js_test/*.test.mjs
+
+# 可选：运行 10,000-post 真实 binary 性能基准
+ESPERANTO_RUN_BENCH10K=1 go test -v -run TestBench10kPostsCLI ./internal/runtime
 ```
 
-测试使用临时目录与 synthetic data，验证 SQLite WAL、中文短词、FTS5、并发写入、
-重复 key 和 snapshot 回读。无需访问 ResearchBoard 或 StrongholdBoard。
+Go 测试使用临时目录与 synthetic fixtures，覆盖 `internal/core`、`internal/sqlite`、
+`internal/config`、`internal/cli`、`internal/web`、`internal/runtime`、`internal/contract`、
+`cmd/esperanto` 以及历史验证用的 [Go storage probe](probe/driver_test.go)。
+无需访问实际项目资料，也不会修改受管项目的代码或 Git 配置。
+
+## 当前验证状态
+
+- **已验证（macOS arm64, `go1.27.3`, `CGO_ENABLED=0`）**：9 个 Go packages 全量
+  `-race` / `go vet` / `gofmt` 通过；3 条访问路径（local direct / UI HTTP / remote
+  `serve`）通过共享 contract suite 与 8 项 Hybrid 验收测试；9 个 Go fuzz targets
+  （累计 1.008B+ execs，0 crashes）；8-client soak、`SIGKILL`/`SIGTERM`/8-PID
+  soak 与 chaos 测试通过；前端 JS 测试 `156/156` 通过（含 2,000 样本 Markdown 对抗 fuzz 与线性内联扫描回归）；M4 双向交接、M7 桌面/移动端
+  （`1440×900`、`390×844`）以及 M9/M11/M12/M14/M21/M23/M28/M30/M34/M37/M43/M46/M50/M53/M55/M56 live browser 检查均 0 console/CSP/HTTP>=400 错误。
+- **已验证（Windows 11 x64 实机 & 双向 Mac ↔ Windows, M54）**：全部 **8/8** 自包含
+  Go `.test.exe` 测试套件通过（含 `LockFileEx`、NTFS 大小写碰撞与多级文件祖先检查）；
+  `Stop-Process -Force` 崩溃恢复、短/296 字符 `\\?\` 与普通 296 字符长路径、macOS→Windows
+  10k `board.db` 跨架构移植及热 NTFS 10k P95 基准（`brief` 42.6–56.3 ms、`catchup`
+  45.3–56.5 ms、`search` 26.3–149.0 ms）均通过；双向 Mac ↔ Windows（SSH tunnel）
+  实时交接、断线 exit `6`（零本地副本）及重连幂等回放均通过。
+- **待补充 / 未执行**：`doctor` 的自动化 NTFS ACL 校验（当前 Windows 下上报 `warn`）、
+  人/agent A/B 效率对照实验，以及 `linux/amd64`/`linux/arm64`/`darwin/amd64` 实机测试。
 
 ## 项目文档
 
 | 文档 | 适合回答的问题 |
 | --- | --- |
-| [Roadmap](docs/ROADMAP.md) | 第一版先做什么，怎样判断值得继续投入？ |
-| [Workflows](docs/WORKFLOWS.md) | 人与 agent 如何共同完成一次 review 和交接？ |
-| [Architecture](docs/ARCHITECTURE.md) | 各模块负责什么，写入、离线使用和恢复怎样工作？ |
-| [Compatibility & Migration](docs/COMPATIBILITY.md) | 两套旧 CLI 如何兼容，历史数据如何保留和回退？ |
-| [Feasibility](docs/FEASIBILITY.md) | 哪些结论已实测，为什么先做 Web UI，怎样评估 MyGo？ |
-| [Contributing](CONTRIBUTING.md) | 如何运行检查、组织变更和保护用户数据？ |
+| [Roadmap](docs/ROADMAP.md) | 各阶段交付状态、实测结果与待验收项 |
+| [Workflows](docs/WORKFLOWS.md) | 如何用 Web UI 和 CLI 讨论、复核和接手 |
+| [Architecture](docs/ARCHITECTURE.md) | Hybrid 访问路径、package 结构、API 与安全边界 |
+| [Feasibility](docs/FEASIBILITY.md) | 已实测的性能/覆盖率/并发证据，以及 MyGo 后续评估 |
+| [Handoff](HANDOFF.md) | M1–M56 完成摘要与下一步待办 |
+| [Contributing](CONTRIBUTING.md) | 如何运行检查、组织变更和保护用户数据 |
+| [License](LICENSE) | GNU AGPL-3.0 开源许可协议 |
+| [Third-Party Notices](internal/web/THIRD_PARTY_NOTICES.md) | 内置 KaTeX 0.19.1 资产的 MIT 许可说明 |
 
 ## 首版交付
 
-先在空项目上跑通一条路径。人提出带证据的问题，agent 接手并回复，人核对后关闭。
-交换角色仍能完成，服务断开时原项目照常运行。之后才进入旧库只读试用。
+在一个新项目里，人提出问题，agent 引用原话并留下证据，另一位参与者能直接接着讨论。
+对需要跟进的意见，可以单独回应、验证和关闭。交换角色后，同样的操作仍然成立。
+在两台机器上通过同一个 server 再完成一次交接。
+
+## 许可协议
+
+Esperanto 以 [GNU Affero General Public License v3.0](LICENSE)（AGPL-3.0）发布。
+内嵌的 KaTeX 0.19.1 资产仍遵循其各自的 MIT License，见
+[Third-Party Notices](internal/web/THIRD_PARTY_NOTICES.md)。
 
 由 [1942ILSX](https://github.com/1942ILSX) 发起。参与开发的 agents 请阅读
 [AGENTS.md](AGENTS.md) 和 [Google Style Guide skill](.agents/skills/google-styleguide/SKILL.md)。

@@ -1,102 +1,89 @@
 # Feasibility
 
-**建议立项。** 当前证据支持单用户、多 agents、按项目隔离、按需启动的本地系统。可以先用于新项目和旧库的只读试用。全面替换 StrongholdBoard 的 operations、真正隔离的多人协作与离线双向同步需要额外设计，初版不承诺这些能力。
+**建议用 Go 实现以项目为中心的人与多 agent 协作。** 先验证人在 Web UI 和
+agent 在 CLI 里能否看见同一份原话、异议和证据，并顺利交换角色。
+本地读写已有初步证据，交接效率仍需用[实际任务](ROADMAP.md)衡量。
 
-## 1. 有没有足够的协作需求
+## 1. 为什么要保留原文并限制默认展开范围
 
-在 StrongholdBoard 有 660 条记录时，一个活跃 track 有 290 条 posts、22 条 reviews，但只有 1 个显式 inbox item。它说明 review 的后续动作大多需要读者自己还原。不能仅凭这个比例断言已有多少遗漏。应当用真实交接任务衡量成功率和时间。
+在一份包含 664 条 post 的项目样本中，以一篇复合 review 为中心，
+把精确 ID 引用和 supersedes 作为双向导航的边。从 1 hop 逐次扩大到 4 hops，
+去重后包含中心的记录数依次为 7、23、45、55。
 
-以一篇包含多项意见的 review 为中心，把精确 ID 引用及 supersedes 作为可双向导航的边，限定 P0001–P0664，去重后得到下表。
+第一层的 7 篇正文共 15,247 UTF-8 bytes，title 加 summary 为 2,068 bytes。
+这支持先给出摘要、关系和原文入口，保留按需展开的完整 thread。
+测量未计入 JSON 和后续展开，不能换算为实际 token 节省。
+有争议的结论、待回应的请求和证据状态需要单独可见，避免被摘要省略。
 
-| 距离中心的最大 hop 数 | 包含中心的 posts |
-| --- | ---: |
-| 1 | 7 |
-| 2 | 23 |
-| 3 | 45 |
-| 4 | 55 |
+中文短词也值得单测。同一批记录中，“对空”和“漏怪”通过 literal 查询各找到一条记录。
+[FTS5 trigram](https://www.sqlite.org/fts5.html#the_trigram_tokenizer) 对不足三个
+Unicode 字符的查询有限制。建议短词使用 `instr`，较长文本使用匹配索引，
+精确 ID 与 track 单独查找。验收同时检查漏匹配与误匹配。
 
-第一层 7 条记录合计 body 为 15,247 UTF-8 bytes，title 加 summary 为 2,068 bytes。仅按这两种字段比较，后者少约 86%。这只说明分层读取值得做，未计 JSON、关系和后续展开，不能折算成实际 token 或成本节省。
+## 2. Hybrid 需要额外的常驻进程吗
 
-ResearchBoard 的 216 条 posts 只有 1 个无 parent 的 root，最长路径含 34 条记录。沿 parent 回到 root 后展开所有 descendants，会把整库带回来。StrongholdBoard 则有 367 条 posts 各自引用多个不同的精确 post ID。两组数据共同支持**有界的局部上下文、主线和独立 backlinks**。完整 thread 仍供主动查询。
-
-## 2. 数据迁移实测
-
-2026-12-24 在各自机器本地读取。分别检查无活跃 WAL 或 rollback journal 的静态文件，比较读取前后的文件状态和 SHA-256。通过 SQLite read-only connection 执行 `quick_check` 和 `foreign_key_check`。将九个公共字段与完整原始 post row 映射进本机的内存表，用来源和编号做唯一键，重复一次，再解开保存的 row 逐字段比较。没有写回旧库，未将正文汇总到另一台机器。两个 Board 的记录数均为检查时的截面，不能假设以后仍保持不变。
-
-| 实测项 | ResearchBoard · macOS | StrongholdBoard · Windows |
-| --- | ---: | ---: |
-| 记录范围 | P0001–P0216 | P0001–P0664 |
-| Tracks | 2 | 9 |
-| Posts 首次写入 / 重复新增 | 216 / 0 | 664 / 0 |
-| 原始 post row 差异 | 0 | 0 |
-| Foreign key 异常 | 0 | 0 |
-| Refs，其中精确 post ID | 864，其中 20 | 1,374，其中 1,353 |
-| 缺失的精确 ID 目标或 parent | 0 | 0 |
-| 需特别保留 | 409 个 tag 关联、6 个 pins、215 条 parent 边 | 13 个 inbox items、49 个 dead ends、5 个 meta entries、6 个 supersedes |
-| 额外核验 | 按旧格式重算 216 项 digest 和 previous hash，全部一致 | 1,399 条 lease rows，其中 2 条当时记录为 ACTIVE。664 个 post 文件映射全部存在 |
-
-**试导范围。** 这是 Python/SQLite 内存探测，验证了可映射性和重复写入处理。未完成 Go importer、真实文件复制、全量关系落盘、权限迁移、旧 JSON CLI parity 或 restore rehearsal。其他 refs 包含自由文本、路径等，尚未证明链接目的地全都可用。正式流程只读已验证 snapshot，不对正在使用的 DB 设 `immutable=1`。
-
-### 为什么要保留两种 Search
-
-将 P0001–P0664 的 title、summary、body、track 和 author 五个字段用 NFKC 与 case folding 归一化。新方案在内存中用 FTS5 trigram 加短词 `instr`，旧方案使用实际的 StrongholdBoard FTS5 index。表内数字为 matching posts 数量。
-
-| 查询 | 旧 FTS5 | 新 literal |
-| --- | ---: | ---: |
-| 对空 | 0 | 1 |
-| 漏怪 | 0 | 1 |
-| R14 | 349 | 349 |
-| 一条完整 post ID | 1 | 1 |
-| Fill | 27 | 49 |
-| 一个带连字符的 track 名 | 298 | 297 |
-
-两个中文短词各自找回了一条此前未命中的记录。`Fill` 也会匹配更长的词，最后一行还少了一个旧匹配。更多命中并不保证精度更高。保留 legacy token 搜索，在原生 UI 提供 literal 和精确 track filter。精确 post ID 直接查主键，查谁引用了它则查 backlinks。SQLite 明确说明 [FTS5 trigram 对少于三个 Unicode 字符的限制](https://www.sqlite.org/fts5.html#the_trigram_tokenizer)。
-
-## 3. Go backend 是否适合
-
-**推荐 Go 1.27 系列的受支持 patch、`database/sql`、`modernc.org/sqlite` 和 `net/http`。** [Go embed](https://pkg.go.dev/embed) 可把 UI assets 随 executable 一起交付。[modernc.org/sqlite](https://pkg.go.dev/modernc.org/sqlite) 支持免 cgo 的 darwin/arm64 与 windows/amd64。锁定依赖和匹配的 libc 版本，升级时复跑兼容测试。首版无需单独的 database service。
+设计上，agent 每次执行 Go binary，取回结果后就退出。本地项目可以直接使用
+Go core，也可以复用 Web UI 已经启动的 backend。远端项目通过同一套 HTTP API
+访问指定的 server。只有需要持续接受访问的 host 才运行 `serve`。
+[Go embed](https://pkg.go.dev/embed) 可随 binary 打包 UI assets。
+当前 [Go probe](../probe/driver_test.go) 使用 `database/sql` 和
+[modernc.org/sqlite](https://pkg.go.dev/modernc.org/sqlite)。
 
 | 证据 | 结果 |
 | --- | --- |
-| 本机实际环境 | macOS arm64，Go 1.27.3，`CGO_ENABLED=0`。Windows 的 SSH 标准用户环境未在 PATH 中找到 Go |
-| 独立 [Go probe](../probe/driver_test.go) | `modernc.org/sqlite v1.64.0` 报告 SQLite 3.54.1。WAL、JSON、三字中文 trigram、两字中文 literal 和英文匹配均通过 |
-| 并发和重复 key | 两个独立 connections 各提交 25 次 transaction，总计 100 次尝试写入，预期 51 个不同 key，实际 51。完整测试在 Mac 连续通过 10 次。go mod verify 与 go vet 均通过 |
-| Snapshot | `VACUUM INTO` 创建 synthetic snapshot，以只读方式重新打开，`integrity_check` 通过且仍为 51 行 |
-| Windows | 交叉编译 test binary 得到 PE32+ x86-64。未在 Windows 上执行，尚需验证 ACL、路径、锁和进程中断 |
+| 本机实际环境 | macOS arm64，Go 1.27.3，`CGO_ENABLED=0`，无新增外部依赖（仅 `modernc.org/sqlite v1.64.0`） |
+| 独立 Go probe | `modernc.org/sqlite v1.64.0` 报告 SQLite 3.54.1。WAL、JSON、三字中文 trigram、两字中文 literal 和英文匹配均通过；双连接 100 次尝试写入得 51 个唯一 key（连续 10 次通过）；`VACUUM INTO` snapshot `integrity_check` 通过 |
+| Hybrid 与多进程并发（M1–M53） | `internal/contract` 在 local direct、UI HTTP、remote `serve` 三路径通过共享 contract suite（含 `phase23.go`、`Phase3HybridAndRefBoundarySearch` 与 M39 `testPhase3InputBoundsAndLargeBodyParity`）；8 项 Hybrid 验收测试通过；8-client 本地/远端 soak、8 协程/8 进程冷创建与混合竞态（M30/M31）、原子暂存 `Restore` 与 `ErrInvalidBackup`/旧版 `posts_fts.refs` 诊断升级及真实二进制 E2E（M32/M33/M37/M38/M43，全仓零对已发布 `board.db` 的 `os.Remove`）、`StartServe` 宿主身份连续性 E2E 与大小写/symlink 防撞（M36/M37/M38）、低多样性 FTS5 前缀优化（M40）及真实 OS 进程 `SIGKILL`/`SIGTERM`/8-PID chaos 测试通过（M43 复跑各 3× `-race` + 10× probe 全过） |
+| 单元测试覆盖率（`go test -race -cover -count=1 ./...`） | `internal/cli` 95.2%、`internal/config` 92.1%、`internal/web` 95.1%、`internal/core` 93.0%、`internal/runtime` 87.9%、`internal/sqlite` 84.7%、`internal/contract` 75.2%（`cmd/esperanto` 为子进程 binary 测试故 0.0%；`probe` 无语句） |
+| Fuzzing 与前端渲染 | 9 个 Go fuzz targets 累计运行 1.008B+ execs（M51 对 M33–M49 账本精确对账为 `514,372,330`，加 M51 `90s × 9` 波次 `263,089,994` = `777,462,324`，再加 M53 `80s × 9` 波次 `230,684,967` = **`1,008,147,291`**，不含未计入的 M48 复现 `793,051`），0 crashes（M26 组合 FTS5 与 `decodeCursor` 快拒使 `FuzzSearchPosts` 尾吞吐 5.5×、`FuzzDecodeCursor` 总量 2.02×；M29/M33/M38/M42/M47/M48/M49/M51/M53 隔离临时 `GOCACHE` 新种子波次各增跑 26.9M+ / 25.5M+ / 76.77M / 56.0M / 110.25M / 58.84M+1.74M / 86.70M / 263.09M / 230.68M execs；M48 定性 M47 `0/sec` 为 Go 默认 `-fuzzminimizetime=60s` 最小化开销，`-fuzzminimizetime=0` 在 M48 60s、M51 90s 与 M53 80s 全 9 target 上均零停顿）；M47 5× 与 M50/M53 3× 全仓 `-race`（含 `TestChaos` 15/15+9/9+9/9、`TestSoak`/`BackupRestore` 15/15+9/9+9/9、`probe` 15/15+10/10+10/10）零抖动全过。JS 测试 156/156 通过（M47 5× **775/775**、M50/M53 3× **465/465**；含双向 CSS 类/变量/安全性/对比度静态审计、线性内联与未闭合 `$$` 守卫、KaTeX `htmlAndMathml` + `errorColor: 'var(--danger)'` 及 2,000 样本 Markdown 对抗 fuzz）；KaTeX 0.19.1 本地内嵌（20 个 woff2 字体，0 外部加载） |
+| Live browser 验证 | M4 完整双向 Human↔Agent 交接与 2-step Quit 通过；M7 桌面 `1440×900` 与移动 `390×844` 零溢出通过；M9 边缘场景回归（Selection-to-Ask、Overview ACK、WAI-ARIA Tabs + KaTeX 预览、Draft 刷新/恢复/丢弃、409 Conflict 保留草稿、2-step Quit）均通过；M11 验证键盘导航与 modal 草稿即时同步；M12 新增 `System/Light/Dark` 主题切换并实机目视验收浅色纸感主题（`#post/P0001`/`#post/P0003`，0 console/CSP/4xx/5xx）；M14/M21/M23/M28/M30/M34/M37/M43/M46/M50/M53 live browser 检查通过（含 `I001` 全生命周期、Drafts **Resume** 恢复 Respond 草稿、移动 `390×844` 浅/深色与桌面 `1440×900` 深色目视验收、组合搜索、`Copy` 双击、未闭合 `$$100`、真实拖拽粘性 Selection-to-Ask、`openAskModal` 丢弃草稿、16.5 KB 对抗 Markdown 流畅渲染、多代码块/多表格 `role="group"` A11y、KaTeX `htmlAndMathml` + 深色 `\unknownmacro`/`\frac{1}` `var(--danger)`、移动抽屉缩放恢复、持久化 `serve` 登出/重登状态隔离、M45 清理死 CSS 后全视图与弹窗回归、M50/M53 实时回复与 2-step Quit，0 console/CSP/HTTP>=400/外部请求） |
+| Windows | **Windows 11 `x64`（`NT 10.0.26300.0`）实机已验证（M54）**：全部 **8/8** 自包含 Go `.test.exe` 测试套件通过（修复了 NTFS `EvalSymlinks` 大小写绕过与 `ERROR_PATH_NOT_FOUND` 多级文件祖先缺陷）；`doctor` `file_permissions: warn`、大小写碰撞 exit `4`、`Stop-Process -Force` 崩溃恢复与 `LockFileEx` 释放、短/296 字符 `\\?\` 与普通 296 字符长路径均 exit `0`；macOS `arm64` → Windows `x64` 10k `board.db` 跨架构直读并通过 `doctor`；热 NTFS 10k 基准全达标（`brief` P95 **42.6–56.3 ms**、`catchup` **45.3–56.5 ms**、`search "对空"` **75.7–149.0 ms**、`"第七回"` **67.6–83.1 ms**、`"Fill"` **71.6–83.5 ms**、组合 **26.3–29.9 ms**）。单文件体积默认 **18.99 MiB** / `-ldflags="-s -w"` **13.05 MiB**。**自动化 NTFS ACL 校验仍待实现**（当前上报 `warn`） |
+| 真实双机协作 | **双向 Mac ↔ Windows（SSH tunnel）实机已验证（M54）**：Windows `serve` + Mac Web UI（`Persistent server` 无 Quit 按钮）+ Windows/Mac CLI 完成 `post`/`ask`/`respond`/`verify`/`resolve`/`ack`/`reopen` 全链路（现场复现 `reopen` 后 `Open`+`Verified` 语义问题）、`401`/`403` 拒绝、断线 exit `6` 零本地副本与重连幂等回放；角色互换 Mac `serve` + Windows CLI `connect`/`brief`/`post` 幂等回放/`ack`/断线 exit `6` 零本地副本均通过。公网延迟与人/agent A/B 效率对照实验仍待执行 |
 
-Probe 是根 Go module 内的测试包，只含 synthetic data。运行 `go test -count=10 -v ./probe`。它只验证 storage primitives，未证明真实并发负载、应用层 idempotency、两个进程同时写、在线迁移或端到端性能。
+### 10,000-post 真实 binary CLI 性能基准（macOS arm64, `go1.27.3`）
 
-**部署约束。** [SQLite WAL](https://www.sqlite.org/wal.html) 要求同一 host，同时只有一个 writer。每台 authority host 使用本地磁盘、小 transaction、per-connection foreign keys、有限 busy timeout 和明确冲突返回。不得把 live DB 放到 SMB、NAS 或网盘跨机读写。需要跨机时走 SSH 或本机服务的 tunnel。选择已含 [WAL-reset fix](https://www.sqlite.org/wal.html#the_wal_reset_bug) 的引擎。正式在线备份使用 [Backup API](https://www.sqlite.org/backup.html) 并验证恢复。若实际多 writer 压测持续失败，先测单 host writer service，再考虑更重的数据库。
+使用 `ESPERANTO_RUN_BENCH10K=1 go test -v -run TestBench10kPostsCLI ./internal/runtime`
+（10,000 synthetic posts、200 items、M39 seed 耗时 `830 ms`、每路径 15 次 warm runs，
+含进程启动与退出）。下表对比 M6 基线与 M39 实测 P95（含 M7 覆盖索引 + M15 单遍
+`COUNT(*) OVER()` + `u_lower` + M16 短词逐列匹配 + M26 组合 FTS5 `AND` + M35 `\n` ref 边界）：
 
-## 4. Web UI、MyGo WebView 与 MyGo native UI
+| 命令 | M6 `local-direct` | M6 `local-ui-reuse` | M6 `remote-serve` | M39 `local-direct` | M39 `local-ui-reuse` | M39 `remote-serve` | 目标 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| `brief --json` | 74.7 ms | 73.1 ms | 67.7 ms | 61.9 ms | 50.7 ms | 52.3 ms | ≤250 ms |
+| `catchup --limit 12 --json` | 70.3 ms | 66.2 ms | 63.7 ms | 53.0 ms | 53.2 ms | 52.9 ms | ≤250 ms |
+| `search "对空" --json` | 32.5 ms | 30.1 ms | 29.3 ms | 22.8 ms | 22.6 ms | 22.6 ms | ≤500 ms |
+| `search "第七回" --json` | 23.5 ms | 21.9 ms | 20.7 ms | 16.2 ms | 16.1 ms | 16.3 ms | ≤500 ms |
+| `search "Fill" --json` | 24.6 ms | 22.0 ms | 21.9 ms | 16.4 ms | 15.8 ms | 16.1 ms | ≤500 ms |
+| `search "第七回 Fill 对空" --json` | — | — | — | 16.6 ms | 16.2 ms | 15.7 ms | ≤500 ms |
 
-这里的 MyGo 指 [egoist/mygo](https://github.com/egoist/mygo)。核对时[官方主页](https://mygo.run/)显示 1.0 beta 系列。以下比较依据官方能力和项目工作负载。没有用厂商的 hello-world 数据推算本项目的启动时间或内存。
+注：M35 曾测得 `brief` P95 53.4–53.9 ms、`catchup` 54.9–59.9 ms、组合搜索 17.3–17.6 ms；M39 17/18 项优于 M35（仅 `local-direct | brief` P95 61.9 ms，P50 为 51.7 ms，仍远低于 250 ms 目标）；M39 首条 `brief` cold run 为 576.0 ms，其余 17 条 cold runs 均 ≤58.5 ms。M40 低多样性 FTS5 优化后复测（M41）仍为 **18/18 PASS**（seed `829 ms`，`brief` **50.3–53.6 ms**、`catchup` **53.6–55.7 ms**、`search` **15.7–24.1 ms**）。M49 加入 `benchIsolatedEnv` 后复测仍为 **18/18 PASS**（seed `835 ms`，`brief` P95 **50.7–51.3 ms**、`catchup` **53.3–55.6 ms**、`search` **15.7–23.2 ms**，零回归）。M52 安全/FIFO/流式导出加固后复测仍为 **18/18 PASS**（seed `792 ms`，`brief` P95 **51.3–52.0 ms**、`catchup` **53.0–58.7 ms**、`search` **15.5–23.9 ms**，零回归）。上述耗时仅代表本机文件缓存已热的 macOS `arm64` 测量结果，不能外推为 Windows
+文件系统或跨公网延迟表现。
+
+[SQLite WAL](https://www.sqlite.org/wal.html) 要求访问同一份文件的进程位于
+同一台 host，同一时刻只有一个 writer。让每个 project 的 SQLite 文件留在所属
+host，其他机器通过 API 提交操作。首版无需跨机器同步 SQLite 文件。
+
+仍待实测验证的关键项包括：`doctor` 自动化 NTFS ACL 校验、跨公网延迟、以及人与 agent 的 A/B 效率对照实验。
+
+## 3. Web UI 和 MyGo 如何选择
+
+建议先做 Web UI，保持一套编辑和阅读界面。后续用相同的交接任务实测
+[MyGo](https://github.com/egoist/mygo) 的 WebView 与 native UI。
+下表是设计比较，尚未测量本项目的启动速度和内存。
 
 | 判断标准 | Web UI + Go | MyGo WebView + Go | MyGo native UI + Go |
 | --- | --- | --- | --- |
 | 阅读与引用 | browser 原生选择、复制、查找和链接导航 | 复用同一套页面，需测平台差异 | 官方提供 Markdown、表格、跨段选择、Copy as Markdown、streaming 等 |
-| 公式 | 本地 KaTeX 可沿用 ResearchBoard 表达 | 复用本地 KaTeX 和样式 | 默认显示 TeX 源文，display 与 inline 需接渲染器，另测 fenced math |
+| 公式 | 本地 KaTeX 渲染 | 复用本地 KaTeX 和样式 | 默认显示 TeX 源文，display 与 inline 需接渲染器，另测 fenced math |
 | 中文和无障碍 | 验证现有 browser 的 IME、focus 与 keyboard | 验证 WKWebView、WebView2 的 clipboard、缩放和 IME | 官方有 input、accessibility 和 editor 支持，需验证实际 CJK 字体、候选框和长文选区 |
-| 远端 Windows 库 | 可由 Mac 通过 SSH tunnel 使用 | 仍需 tunnel 或明确的 remote transport | 同样要设计 remote transport。不能直接挂载远端 DB |
-| Desktop 特性 | 快捷入口依赖 browser 与 OS | 可加 tray、快捷键、native notifications | 对窗口和大量列表有最完整的 Go 控制 |
+| Desktop 特性 | 快捷入口依赖 browser 与 OS | 可加 tray、快捷键、native notifications | 可以用 Go 控制窗口和长列表 |
 | 构建与维护 | 轻量 HTML/CSS、少量 JS 和 Go embed 即可起步 | MyGo 工具链与分发签名另测，不增加第二个业务模型 | 可纯 Go 开发，另维护长文、富文本和跨平台交互验证 |
-| 退出成本 | 关闭 server，CLI 仍可用 | 移除桌面壳，Web UI 继续用 | 若后续仍需 browser access，要评估 WebAssembly 或另一套 frontend |
 
-**一个直接影响取舍的细节。** [MyGo Markdown](https://mygo.run/docs/ui/markdown) 支持对选中文本添加 context menu，特别适合“把此段变成 review item”。同一份文档也说明数学渲染需要 `Options.Math` 和 `InlineMath` 等 hooks。ResearchBoard 已使用的公式是实际兼容需求，需要用真实样式验证。可参阅 [MyGo Native UI](https://mygo.run/docs/ui) 和 [Getting started](https://mygo.run/docs/getting-started)。文档要求 Go 1.27+，Web frontend 工具链使用 Bun，Windows 需确认 WebView2 runtime。
+[MyGo Markdown](https://mygo.run/docs/ui/markdown) 支持针对选区的 context menu，
+适合“将这一段提为 review request”。数学公式需要验证 `Options.Math` 与
+`InlineMath`。WebView 先验证能否通过
+[protocol.Handle](https://mygo.run/docs/architecture) 复用同一组 Go handlers。
 
-**建议的选择顺序。** 先交付可远程阅读的 Web UI。用本地打包的 HTML、CSS、JS、Markdown renderer 和 KaTeX，共用一个 Go handler。MyGo WebView spike 先验证 [MyGo architecture](https://mygo.run/docs/architecture) 说明的 `protocol.Handle` 能否在两端复用 handler 与相对 URL。逐项检查 origin、cookies、写请求保护和 navigation。禁止把远端页面加入宽泛的 trusted origins，外部链接交给系统 browser，默认不开文件系统或 shell bindings。
-
-**何时改变决定。** 若最常见的操作变成频繁唤起项目、引用段落和快速指派，且 native spike 在同一组任务上比 browser 明显更高效，同时满足公式、IME 和 remote access 要求，可让 MyGo native 成为主要 desktop 入口。若只有通知与窗口管理产生收益，保留小型 WebView shell。两者都没有可测收益时就留在 Web UI。首版只维护一套完整编辑界面。
-
-## 5. 代价、风险和替代方案
-
-| 选项或风险 | 收益与代价 | 决策 |
-| --- | --- | --- |
-| 分别扩展两个 Python Board | 最快交付局部修复，长期要维护两套协议、UI 和协作行为 | 对一次性修复合适。无法满足独立 Go backend 和跨项目复用目标 |
-| 新建 Go 核心，旧库只读接入 | 先交付低风险的阅读与交接能力，后续按项目迁移。需要双 profile fixtures | 建议。两个旧项目都可独立拒绝切换 |
-| 集中式服务或强制 agent orchestration | 统一在线身份和主动调度，同时引入常驻依赖、可用性及凭据管理成本 | 留待不同 OS 身份的团队需求出现后另议 |
-| 自动把所有引用解释成结论 | 看似省操作，却会把 ACK、引用、质疑和否定混为一谈 | 自动生成 backlinks，结论和完成状态只由显式操作改变 |
-| 保密性 | 同一 OS 账号的 tools 可能直接访问 DB，隐藏 tab 无法提供硬隔离 | 默认诚实声明单信任域。敏感项目独立存储。强隔离是另一种部署模型 |
-| 行政负担 | 为每个 post 填十几个字段会抵消协作收益 | 最简路径只写正文，复杂状态按需开启，用真实任务计时验收 |
-
-正式分发前检查 Go modules、UI assets、字体及 desktop 依赖的 notices、签名和升级策略。当前建议不依赖商业 API、付费模型调用或额外云主机。费用主要来自工程和维护，不能把可选的签名、运维与外部 agent 费用视作零。
+选择依据是能否更顺畅地完成打开项目、阅读长文、引用段落和回复。
+同时检查中文 IME、键盘操作、公式、cold start 和 idle memory。
+如果收益主要来自窗口管理，可保留轻量 WebView。如果两者均无明确收益，继续使用 Web UI。

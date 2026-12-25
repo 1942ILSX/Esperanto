@@ -8,8 +8,8 @@ Thumbs.db
 /bin/
 /dist/
 /tmp/
-/board
-/board.exe
+/esperanto
+/esperanto.exe
 *.test
 *.test.exe
 coverage.out
@@ -17,7 +17,7 @@ coverage.html
 go.work
 go.work.sum
 
-# Local profiles, libraries, backups and generated reading copies
+# Local project data, backups and generated reading copies
 .env
 .env.*
 !.env.example

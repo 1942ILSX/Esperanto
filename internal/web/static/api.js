@@ -1,0 +1,417 @@
+// HTTP API client for Esperanto's single-project backend.
+// Session tokens live only in sessionStorage scoped to the current origin.
+
+const API_VERSION = '1';
+const SESSION_KEY = 'esperanto:session:' + location.origin;
+
+const WRITE_OPS = new Set([
+  'post',
+  'reply',
+  'revise',
+  'ask',
+  'claim',
+  'respond',
+  'implement',
+  'verify',
+  'resolve',
+  'reopen',
+  'ack',
+  'set_track',
+]);
+
+/**
+ * Represents a structured API, HTTP, or network failure returned by Esperanto.
+ */
+export class ApiError extends Error {
+  /**
+   * @param {{
+   *   code?: string,
+   *   message?: string,
+   *   status?: number,
+   *   currentVersion?: number,
+   *   currentPost?: object|null,
+   *   currentItem?: object|null,
+   *   requestID?: string,
+   * }} details
+   */
+  constructor({
+    code = 'internal',
+    message = 'Request failed.',
+    status = 0,
+    currentVersion = 0,
+    currentPost = null,
+    currentItem = null,
+    requestID = '',
+  } = {}) {
+    super(message);
+    this.name = 'ApiError';
+    this.code = code;
+    this.status = status;
+    this.currentVersion = currentVersion;
+    this.currentPost = currentPost;
+    this.currentItem = currentItem;
+    this.requestID = requestID;
+  }
+}
+
+/**
+ * Returns true if the given operation mutates project state.
+ * @param {string} op
+ * @return {boolean}
+ */
+export function isWriteOp(op) {
+  return WRITE_OPS.has(String(op || '').trim().toLowerCase());
+}
+
+/**
+ * Generates a unique idempotency key for write operations.
+ * @return {string}
+ */
+export function newRequestID() {
+  if (globalThis.crypto && typeof globalThis.crypto.randomUUID === 'function') {
+    return 'web_' + globalThis.crypto.randomUUID();
+  }
+  if (globalThis.crypto && typeof globalThis.crypto.getRandomValues === 'function') {
+    const bytes = new Uint8Array(16);
+    globalThis.crypto.getRandomValues(bytes);
+    bytes[6] = (bytes[6] & 0x0f) | 0x40;
+    bytes[8] = (bytes[8] & 0x3f) | 0x80;
+    const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+    const uuid = `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-` +
+        `${hex.slice(16, 20)}-${hex.slice(20)}`;
+    return 'web_' + uuid;
+  }
+  return 'web_' + Date.now().toString(36) + '_' +
+      (Math.random().toString(36).slice(2) || '0');
+}
+
+function nonBlankString(value) {
+  return typeof value === 'string' && value.trim() ? value : '';
+}
+
+/**
+ * Reads the current browser session from sessionStorage.
+ * @return {{token: string, project: {id: string, name: string}, ephemeral: boolean}|null}
+ */
+export function getSession() {
+  try {
+    const raw = sessionStorage.getItem(SESSION_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    const token = nonBlankString(parsed?.token);
+    const projectID = nonBlankString(parsed?.project?.id);
+    if (!token || !projectID) {
+      return null;
+    }
+    return {
+      token,
+      project: {
+        id: projectID,
+        name: nonBlankString(parsed.project.name).trim() || projectID,
+      },
+      ephemeral: Boolean(parsed.ephemeral),
+    };
+  } catch {
+    return null;
+  }
+}
+
+function saveSession(data, status = 200) {
+  const token = nonBlankString(data?.session_token) || nonBlankString(data?.token);
+  const projectID = nonBlankString(data?.project?.id);
+  if (!token || !projectID) {
+    throw new ApiError({
+      code: 'internal',
+      message: 'Server returned an incomplete session response.',
+      status,
+    });
+  }
+  const session = {
+    token,
+    project: {
+      id: projectID,
+      name: nonBlankString(data.project?.name).trim() || projectID,
+    },
+    ephemeral: Boolean(data.ephemeral),
+  };
+  try {
+    sessionStorage.setItem(SESSION_KEY, JSON.stringify(session));
+  } catch {
+    // Ignore storage failures; callers still receive the in-memory session.
+  }
+  return session;
+}
+
+/**
+ * Removes the stored session token from sessionStorage.
+ */
+function clearSession() {
+  try {
+    sessionStorage.removeItem(SESSION_KEY);
+  } catch {
+    // Ignore storage failures.
+  }
+}
+
+function baseHeaders(extra = {}) {
+  return {
+    'X-Esperanto-Version': API_VERSION,
+    ...extra,
+  };
+}
+
+function errorCodeForStatus(status) {
+  switch (status) {
+    case 400:
+      return 'invalid';
+    case 401:
+      return 'unauthorized';
+    case 403:
+      return 'forbidden';
+    case 404:
+      return 'not_found';
+    case 405:
+      return 'invalid';
+    case 409:
+      return 'conflict';
+    case 413:
+      return 'too_large';
+    case 429:
+    case 503:
+      return 'unavailable';
+    default:
+      return 'internal';
+  }
+}
+
+async function parseJSONResponse(response, fallbackRequestID = '') {
+  let data;
+  try {
+    data = await response.json();
+  } catch {
+    throw new ApiError({
+      code: 'unavailable',
+      message: 'Server returned an invalid JSON response. Check the server and retry.',
+      status: response.status,
+      requestID: fallbackRequestID,
+    });
+  }
+  if (!data || typeof data !== 'object' || Array.isArray(data)) {
+    throw new ApiError({
+      code: 'unavailable',
+      message: 'Server returned an unexpected response payload. Check the server and retry.',
+      status: response.status,
+      requestID: fallbackRequestID,
+    });
+  }
+  return data;
+}
+
+async function parseError(response, fallbackRequestID = '') {
+  let payload = null;
+  try {
+    payload = await response.json();
+  } catch {
+    payload = null;
+  }
+  const err = payload && typeof payload === 'object' ? payload.error : null;
+  if (err && typeof err === 'object') {
+    return new ApiError({
+      code: String(err.code || 'internal'),
+      message: String(err.message || `Request failed (${response.status}).`),
+      status: response.status,
+      currentVersion: Number(err.current_version || 0),
+      currentPost: err.current_post || null,
+      currentItem: err.current_item || null,
+      requestID: String(err.request_id || fallbackRequestID || ''),
+    });
+  }
+  return new ApiError({
+    code: errorCodeForStatus(response.status),
+    message: `Request failed with HTTP ${response.status}.`,
+    status: response.status,
+    requestID: fallbackRequestID,
+  });
+}
+
+async function sendRequest(path, options, fallbackRequestID = '') {
+  const sentToken = options?.headers?.['X-Session-Token'] || '';
+  let response;
+  try {
+    response = await fetch(path, {
+      credentials: 'omit',
+      cache: 'no-store',
+      ...options,
+    });
+  } catch (err) {
+    if (err?.name === 'AbortError') {
+      throw err;
+    }
+    if (options?.signal?.aborted) {
+      const abortErr = new Error('The operation was aborted.');
+      abortErr.name = 'AbortError';
+      throw abortErr;
+    }
+    throw new ApiError({
+      code: 'unavailable',
+      message: 'Could not reach the Esperanto server. Check your connection and retry.',
+      status: 0,
+      requestID: fallbackRequestID,
+    });
+  }
+  if (!response.ok) {
+    const err = await parseError(response, fallbackRequestID);
+    if (response.status === 401) {
+      if (sentToken && getSession()?.token === sentToken) {
+        clearSession();
+      }
+    }
+    throw err;
+  }
+  return response;
+}
+
+/**
+ * Exchanges a one-time UI login code or bearer token for a browser session.
+ * @param {string} credential
+ * @return {Promise<{token: string, project: {id: string, name: string}, ephemeral: boolean}>}
+ */
+export async function login(credential) {
+  const response = await sendRequest('/api/v1/session', {
+    method: 'POST',
+    headers: baseHeaders({'Content-Type': 'application/json'}),
+    body: JSON.stringify({token: String(credential || '').trim()}),
+  });
+  const data = await parseJSONResponse(response);
+  return saveSession(data, response.status);
+}
+
+/**
+ * Validates the currently stored session token with the server.
+ * Clears the session and returns null when missing or rejected with 401.
+ * @return {Promise<{token: string, project: {id: string, name: string}, ephemeral: boolean}|null>}
+ */
+export async function checkSession() {
+  const session = getSession();
+  if (!session) return null;
+  try {
+    const response = await sendRequest('/api/v1/session', {
+      method: 'GET',
+      headers: baseHeaders({'X-Session-Token': session.token}),
+    });
+    const data = await parseJSONResponse(response);
+    return saveSession(data, response.status);
+  } catch (err) {
+    if (err instanceof ApiError && err.status === 401) {
+      if (getSession()?.token === session.token) {
+        clearSession();
+      }
+      return null;
+    }
+    throw err;
+  }
+}
+
+/**
+ * Best-effort server logout followed by clearing local sessionStorage.
+ * @param {{signal?: AbortSignal}=} options
+ * @return {Promise<void>}
+ */
+export async function logout({signal} = {}) {
+  const session = getSession();
+  clearSession();
+  if (!session) return;
+  try {
+    const fetchOptions = {
+      method: 'DELETE',
+      credentials: 'omit',
+      cache: 'no-store',
+      headers: baseHeaders({'X-Session-Token': session.token}),
+    };
+    if (signal) fetchOptions.signal = signal;
+    await fetch('/api/v1/session', fetchOptions);
+  } catch {
+    // Session token is already removed locally.
+  }
+}
+
+/**
+ * Sends a keep-alive heartbeat for an ephemeral local UI server.
+ * @param {{signal?: AbortSignal}=} options
+ * @return {Promise<void>}
+ */
+export async function heartbeat({signal} = {}) {
+  const session = getSession();
+  if (!session) {
+    throw new ApiError({
+      code: 'unauthorized',
+      message: 'Session missing or expired. Sign in again.',
+      status: 401,
+    });
+  }
+  const fetchOptions = {
+    method: 'POST',
+    headers: baseHeaders({'X-Session-Token': session.token}),
+  };
+  if (signal) fetchOptions.signal = signal;
+  await sendRequest('/api/v1/heartbeat', fetchOptions);
+}
+
+/**
+ * Requests graceful shutdown of an ephemeral local UI server.
+ * @return {Promise<void>}
+ */
+export async function quitUI() {
+  const session = getSession();
+  if (!session) {
+    throw new ApiError({
+      code: 'unauthorized',
+      message: 'Session missing or expired. Sign in again.',
+      status: 401,
+    });
+  }
+  await sendRequest('/api/v1/quit', {
+    method: 'POST',
+    headers: baseHeaders({'X-Session-Token': session.token}),
+  });
+  clearSession();
+}
+
+/**
+ * Executes one Esperanto core read or write operation.
+ * Automatically assigns a request_id to write ops if omitted.
+ * @param {object} req
+ * @param {{signal?: AbortSignal}=} options
+ * @return {Promise<object>}
+ */
+export async function execute(req, {signal} = {}) {
+  const session = getSession();
+  if (!session) {
+    throw new ApiError({
+      code: 'unauthorized',
+      message: 'Session missing or expired. Sign in again.',
+      status: 401,
+    });
+  }
+  const payload = {...req};
+  if (isWriteOp(payload.op) && !payload.request_id) {
+    payload.request_id = newRequestID();
+  }
+  const fallbackRequestID = String(payload.request_id || '');
+  const fetchOptions = {
+    method: 'POST',
+    headers: baseHeaders({
+      'Content-Type': 'application/json',
+      'X-Session-Token': session.token,
+      'X-Project-ID': session.project.id,
+    }),
+    body: JSON.stringify(payload),
+  };
+  if (signal) fetchOptions.signal = signal;
+  const response = await sendRequest(
+    '/api/v1/execute',
+    fetchOptions,
+    fallbackRequestID,
+  );
+  return parseJSONResponse(response, fallbackRequestID);
+}
