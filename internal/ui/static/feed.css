@@ -10,6 +10,22 @@
   padding: 8px var(--gutter) 10px;
 }
 
+.pagination {
+  align-items: center;
+  display: flex;
+  gap: 4px;
+  margin-inline-start: auto;
+  max-width: 100%;
+}
+
+.page-range {
+  color: var(--muted);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+  text-align: center;
+}
+
 #filters:empty {
   display: none;
 }

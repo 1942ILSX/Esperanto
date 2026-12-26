@@ -726,7 +726,7 @@ test('drafts view Resume opens respond modal for new and legacy respond drafts w
   assert.match(env.elementsById.get('sync-label').textContent, /missing its item ID/i);
 });
 
-test('posts view toggles Active/Include superseded chips and shows truncation indicator', async () => {
+test('posts view toggles Active/Include superseded chips and shows page controls', async () => {
   fetchCalls.length = 0;
   fetchImpl = async (url, options, body) => {
     if (url === '/api/v1/execute' && body.op === 'list_posts') {
@@ -764,7 +764,7 @@ test('posts view toggles Active/Include superseded chips and shows truncation in
   assert.ok(activeChip && supersededChip);
   assert.equal(activeChip.getAttribute('aria-pressed'), 'true');
   assert.equal(supersededChip.getAttribute('aria-pressed'), 'false');
-  assert.match(rowsEl.textContent, /Showing 1 of 120 posts\./);
+  assert.equal(filtersEl.querySelector('.page-range').textContent, '1–1 of 120');
 
   supersededChip.click();
   await flushAsync();
@@ -776,17 +776,28 @@ test('posts view toggles Active/Include superseded chips and shows truncation in
   assert.equal(findButtonByText(filtersEl, 'Include superseded').getAttribute('aria-pressed'), 'true');
   assert.equal(findButtonByText(filtersEl, 'Active').getAttribute('aria-pressed'), 'false');
   assert.match(rowsEl.textContent, /Historical post/);
-  assert.match(rowsEl.textContent, /Showing 1 of 120 posts\./);
+  assert.equal(filtersEl.querySelector('.page-range').textContent, '1–1 of 120');
 
-  // Toggle back to Active.
+  const arrows = () => filtersEl.querySelector('.pagination').querySelectorAll('button');
+  assert.equal(arrows()[0].disabled, true);
+  arrows()[1].click();
+  await flushAsync();
+  assert.equal(filtersEl.querySelector('.page-range').textContent, '2–2 of 120');
+  assert.equal(arrows()[0].disabled, false);
+  assert.equal(filtersEl.querySelectorAll('.pagination').length, 1);
+
+  // Changing the filter resets the offset.
   findButtonByText(filtersEl, 'Active').click();
   await flushAsync();
   const listCallsAfter = fetchCalls.filter((c) => c.body?.op === 'list_posts');
-  assert.equal(listCallsAfter.length, 3);
-  assert.equal(listCallsAfter[2].body.include_history, false);
+  assert.equal(listCallsAfter.length, 4);
+  assert.equal(listCallsAfter[2].body.offset, 1);
+  assert.equal(listCallsAfter[2].body.include_history, true);
+  assert.equal(listCallsAfter[3].body.offset, 0);
+  assert.equal(listCallsAfter[3].body.include_history, false);
 });
 
-test('reviews view applies filter chips and displays truncation callout when more is true', async () => {
+test('reviews view applies filter chips and offers a next page when more is true', async () => {
   fetchCalls.length = 0;
   fetchImpl = async (url, options, body) => {
     if (url === '/api/v1/execute' && body.op === 'list_items') {
@@ -819,7 +830,7 @@ test('reviews view applies filter chips and displays truncation callout when mor
   const filtersEl = env.elementsById.get('filters');
   const rowsEl = env.elementsById.get('rows');
   assert.equal(env.elementsById.get('view-title').textContent, 'Reviews');
-  assert.match(rowsEl.textContent, /Showing 1 of 250 items\. Narrow the filter to inspect the rest\./);
+  assert.equal(filtersEl.querySelector('.page-range').textContent, '1–1 of 250');
 
   findButtonByText(filtersEl, 'Unverified').click();
   await flushAsync();

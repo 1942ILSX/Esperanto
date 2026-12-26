@@ -119,6 +119,9 @@ esperanto -p atlas-demo serve --api-only
 | **Tracks** | 按主题查看 posts 和 items。用 **New** 创建 track，在 **Edit track** 更新方向和下一步。 |
 | **Reviews** | 按状态找 item。**Unverified** 也可能包含已经关闭或需要重新核对的 item。 |
 
+Posts、Reviews、Track 和 Search 的长列表可以用 **Previous page** 和 **Next page** 翻页。
+打开详情再回到同一列表会保留页码。更换 filter 将回到第一页。其他人同时修改列表时，记录的位置可能变化。
+
 **Overview 只预览最早的 8 条未读 event。** 点 **Open Catchup** 查看完整一批（最多 50 条）。
 **Mark changes read (ACK)** 只在 Catchup 提供，确认这一批的 cursor，未解决的 item 仍会保留。
 按 **Back to list** 返回列表。窄屏下底部 **+** 打开 New post，左上角的 menu 打开 Tracks、Drafts 和 Settings。

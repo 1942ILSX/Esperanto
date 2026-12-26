@@ -1,0 +1,73 @@
+// A position belongs to one filtered query in one workspace. Keep page starts
+// rather than page numbers because a host can return fewer rows than requested.
+import {button, el} from './elements.js';
+
+const PAGE_SIZE = 40;
+
+/**
+ * Read one page without mutating the current position. Only the route that
+ * issued the request may install the returned position.
+ */
+export async function readPage(send, query, position) {
+  if (!['list_posts', 'list_items', 'search'].includes(query.op)) {
+    throw new TypeError('Pagination requires a list or search operation.');
+  }
+  const key = JSON.stringify(query);
+  let starts = position?.key === key ? position.starts : [0];
+  let limit = position?.key === key ? position.limit : PAGE_SIZE;
+  const field = query.op === 'list_items' ? 'items' : 'posts';
+
+  for (;;) {
+    const offset = starts.at(-1);
+    let result;
+    try {
+      result = await send({...query, limit, offset});
+    } catch (err) {
+      // Full Markdown bodies can exceed the HTTP response budget. Only reads
+      // use this path. Keep the same start and shrink the requested page.
+      if (err?.code !== 'too_large' || limit === 1) throw err;
+      limit = Math.max(1, Math.floor(limit / 2));
+      continue;
+    }
+    const records = result[field] || [];
+    if (!records.length && offset > 0) {
+      // Another client may have resolved the last item on this page.
+      starts = [0];
+      continue;
+    }
+    const end = offset + records.length;
+    // A large page may force a smaller limit than the previous page used.
+    // Restore the previous span when going back to avoid skipping its tail.
+    const previous = offset ? {
+      key,
+      starts: starts.slice(0, -1),
+      limit: offset - starts.at(-2),
+    } : null;
+    const current = {key, starts, limit};
+    return {
+      current, records, result, offset, end,
+      previous,
+      next: records.length && result.more ? {...current, starts: [...starts, end]} : null,
+    };
+  }
+}
+
+export function pageControls(page, navigate) {
+  const {previous, next, offset, end, result} = page;
+  if (!previous && !next) return null;
+
+  function arrow(label, glyph, position) {
+    const btn = button('', () => navigate(position), glyph, 'icon-button');
+    btn.setAttribute('aria-label', label);
+    btn.title = label;
+    btn.disabled = !position;
+    return btn;
+  }
+
+  const range = el('span', 'page-range', `${offset + 1}–${end} of ${result.total}`);
+  range.setAttribute('role', 'status');
+  const group = el('nav', 'pagination',
+    arrow('Previous page', 'back', previous), range, arrow('Next page', 'next', next));
+  group.setAttribute('aria-label', 'Result pages');
+  return group;
+}

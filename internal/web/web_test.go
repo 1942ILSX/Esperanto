@@ -2143,3 +2143,22 @@ func TestSessionMetadataIsIndependentOfCallbacks(t *testing.T) {
 		t.Fatal("session disclosed bearer credential")
 	}
 }
+
+func TestOversizedPageReturnsTooLarge(t *testing.T) {
+	// The JSON representation of a control character uses six bytes. Keep
+	// each body within the per-post limit and exceed the aggregate limit.
+	body := strings.Repeat("\x01", 256<<10)
+	posts := make([]core.Post, 11)
+	for i := range posts {
+		posts[i].Body = body
+	}
+	w := httptest.NewRecorder()
+	respond(w, http.StatusOK, core.Result{Posts: posts})
+	var problem failure
+	if err := json.Unmarshal(w.Body.Bytes(), &problem); err != nil {
+		t.Fatal(err)
+	}
+	if w.Code != http.StatusRequestEntityTooLarge || problem.Error == nil || problem.Error.Code != core.ErrTooLarge {
+		t.Fatalf("oversized result produced status %d, error %v", w.Code, problem.Error)
+	}
+}

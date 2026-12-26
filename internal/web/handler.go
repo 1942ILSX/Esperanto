@@ -339,6 +339,12 @@ func reject(w http.ResponseWriter, code, message string) {
 
 func respond(w http.ResponseWriter, code int, v any) {
 	data, err := encode(v)
+	if err == nil && len(data) > maxResponse && code == http.StatusOK {
+		// A valid page can exceed the wire budget after JSON escaping. Let
+		// readers reduce their limit without retrying unrelated server errors.
+		reject(w, core.ErrTooLarge, "The encoded response is too large. For lists, request a smaller limit.")
+		return
+	}
 	if err != nil || len(data) > maxResponse {
 		code = http.StatusInternalServerError
 		data = []byte(`{"error":{"code":"internal","message":"Could not encode the result."}}`)

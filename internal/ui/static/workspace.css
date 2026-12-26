@@ -661,6 +661,37 @@ dialog#navigation {
   }
 }
 
+/* Let the filters scroll away when the keyboard or landscape view leaves
+   less room than the header, controls and bottom navigation require. */
+@media (max-height: 520px) {
+  #feed,
+  #reader {
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  #feed {
+    scroll-padding-bottom: calc(88px + env(safe-area-inset-bottom));
+  }
+
+  #feed #rows,
+  #reader #reading {
+    flex: 1 0 auto;
+    overflow: visible;
+  }
+}
+
+@media (min-width: 540px) and (max-width: 720px) and (max-height: 520px) {
+  #feed .bar {
+    flex-wrap: nowrap;
+  }
+
+  search {
+    order: initial;
+    width: 42%;
+  }
+}
+
 @media (any-pointer: coarse) {
   #tracks .nav-item {
     min-height: 44px;

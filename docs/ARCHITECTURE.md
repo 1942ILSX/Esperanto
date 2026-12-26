@@ -125,6 +125,7 @@ Windows 下的 `LockFileEx`、大小写碰撞、崩溃恢复与长路径已于 M
   `X-Esperanto-Version: 1`，并拒绝重复或通过 URL query 传递 token。请求体 `maxRequest`
   上限为 1 MiB（`maxResponse` 为 16 MiB，正文 `maxBodyBytes` 为 256 KiB）；`http.Server`
   配置 `ReadHeaderTimeout=10s`、`ReadTimeout=30s`、`WriteTimeout=60s`、`IdleTimeout=60s`。
+  如果 JSON encoding 后超出 response limit，host 返回 `413 too_large`。Web UI 仅对 list 和 search 自动减小 page size 再试。
   CLI 传入 `--token` 时会向 stderr 输出暴露风险告警（建议使用 `--token-stdin`）。
 - 禁用 raw HTML 和自动远程资源加载，校验 URL scheme（`sanitizeHref` 拒绝危险
   scheme 与带 userinfo 的 `http`/`https` 链接）。KaTeX 0.19.1 资产全部本地内嵌于

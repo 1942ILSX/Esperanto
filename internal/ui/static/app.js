@@ -53,6 +53,7 @@ import {
   openVerifyModal,
 } from './modals.js';
 import {eventRow, makeSection, overview} from './feed.js';
+import {pageControls, readPage} from './pages.js';
 import {cleanupReader, renderItemDetail, renderPostDetail} from './reader.js';
 
 
@@ -64,6 +65,7 @@ const state = {
   route: {view: 'overview', arg: ''},
   listView: 'overview',
   listArg: '',
+  page: null,
   postsIncludeHistory: false,
   reviewsFilter: 'open',
   trackFilter: 'active',
@@ -170,6 +172,7 @@ function returnToSignIn(message = '') {
   state.route = {view: 'overview', arg: ''};
   state.listView = 'overview';
   state.listArg = '';
+  state.page = null;
   state.postsIncludeHistory = false;
   state.reviewsFilter = 'open';
   state.trackFilter = 'active';
@@ -611,38 +614,7 @@ async function renderPostsView(token) {
     }),
   );
 
-  const rowsEl = byId('rows');
-  showLoading(rowsEl);
-  state.activeRowIndex = -1;
-
-  const epoch = state.sessionEpoch;
-  try {
-    const res = await executeInSession({
-      op: 'list_posts',
-      include_history: state.postsIncludeHistory,
-      limit: 100,
-    });
-    if (token !== state.routeToken || epoch !== state.sessionEpoch) return;
-    clearSyncError();
-    updatePendingFromResult(res);
-    renderNav();
-
-    const posts = Array.isArray(res.posts) ? res.posts : [];
-    if (!posts.length) {
-      rowsEl.replaceChildren(el('div', 'empty-state',
-        el('p', 'muted', 'No posts in this view yet.'),
-        button('New post', () => openNewPost(), 'compose', 'primary')));
-      return;
-    }
-    const list = posts.map(makePostRow);
-    if (res.more) {
-      list.push(el('p', 'muted small empty-inline', `Showing ${posts.length} of ${res.total} posts.`));
-    }
-    rowsEl.replaceChildren(...list);
-  } catch (err) {
-    if (err?.name === 'AbortError' || token !== state.routeToken || epoch !== state.sessionEpoch) return;
-    handleError(err, rowsEl);
-  }
+  return renderResults(token, {op: 'list_posts', include_history: state.postsIncludeHistory});
 }
 
 async function renderReviewsView(token) {
@@ -663,11 +635,7 @@ async function renderReviewsView(token) {
       renderReviewsView(++state.routeToken);
     })));
 
-  const rowsEl = byId('rows');
-  showLoading(rowsEl);
-  state.activeRowIndex = -1;
-
-  const req = {op: 'list_items', limit: 200};
+  const req = {op: 'list_items'};
   if (current === 'open_all') {
     req.filter = 'open';
   } else if (current === 'unverified') {
@@ -676,34 +644,7 @@ async function renderReviewsView(token) {
     req.status = current;
   }
 
-  const epoch = state.sessionEpoch;
-  try {
-    const res = await executeInSession(req);
-    if (token !== state.routeToken || epoch !== state.sessionEpoch) return;
-    updatePendingFromResult(res);
-    const items = Array.isArray(res.items) ? res.items : [];
-    const totalCount = Number(res.total || items.length);
-    const truncated = Boolean(res.more);
-
-    clearSyncError();
-    renderNav();
-
-    const nodes = [];
-    if (truncated) {
-      nodes.push(el('div', 'callout warning',
-        `Showing ${items.length} of ${totalCount} items. Narrow the filter to inspect the rest.`));
-    }
-    if (!items.length) {
-      nodes.push(el('div', 'empty-state',
-        el('p', 'muted', 'No matching review items.')));
-    } else {
-      nodes.push(...items.map(makeItemRow));
-    }
-    rowsEl.replaceChildren(...nodes);
-  } catch (err) {
-    if (err?.name === 'AbortError' || token !== state.routeToken || epoch !== state.sessionEpoch) return;
-    handleError(err, rowsEl);
-  }
+  return renderResults(token, req);
 }
 
 async function renderCatchupView(token) {
@@ -939,60 +880,28 @@ async function renderTrackView(trackName, token) {
     }),
   );
 
-  const rowsEl = byId('rows');
-  showLoading(rowsEl);
-  state.activeRowIndex = -1;
+  const query = state.trackFilter === 'items' ?
+    {op: 'list_items', track: trackName} :
+    {op: 'list_posts', track: trackName, include_history: state.trackFilter === 'history'};
+  return renderResults(token, query);
+}
 
-  const epoch = state.sessionEpoch;
-  try {
-    const [tracksRes, listRes] = await Promise.all([
-      executeInSession({op: 'list_tracks'}),
-      state.trackFilter === 'items' ?
-        executeInSession({op: 'list_items', track: trackName, limit: 100}) :
-        executeInSession({
-          op: 'list_posts',
-          track: trackName,
-          include_history: state.trackFilter === 'history',
-          limit: 100,
-        }),
-    ]);
-    if (token !== state.routeToken || epoch !== state.sessionEpoch) return;
-    clearSyncError();
-    if (Array.isArray(tracksRes.tracks)) state.tracks = tracksRes.tracks;
-    updatePendingFromResult(tracksRes);
-    renderNav();
-
-    const meta = state.tracks.find((t) => t.name === trackName) || {name: trackName};
-    const metaCard = el('div', 'info-card track-card',
-      el('div', 'info-card-top',
-        el('strong', '', meta.headline || `Track #${trackName}`),
-        button('Edit track', () => openTrackModal(sessionOpts({
-          track: meta,
-          project: state.session.project,
-          actor: state.actor,
-          onSuccess: (res) => {
-            if (Array.isArray(res.tracks)) state.tracks = res.tracks;
-            renderTrackView(trackName, ++state.routeToken);
-          },
-        })), 'settings', 'subtle small')),
-      meta.state ? el('div', 'tag-row', el('span', 'tag kind', meta.state)) : null,
-      meta.next_step ? el('p', 'muted', `Next step: ${meta.next_step}`) : null);
-
-    const nodes = [metaCard];
-    if (state.trackFilter === 'items') {
-      const items = Array.isArray(listRes.items) ? listRes.items : [];
-      nodes.push(...(items.length ? items.map(makeItemRow) :
-        [el('p', 'muted empty-inline', 'No items on this track.')]));
-    } else {
-      const posts = Array.isArray(listRes.posts) ? listRes.posts : [];
-      nodes.push(...(posts.length ? posts.map(makePostRow) :
-        [el('p', 'muted empty-inline', 'No posts on this track yet.')]));
-    }
-    rowsEl.replaceChildren(...nodes);
-  } catch (err) {
-    if (err?.name === 'AbortError' || token !== state.routeToken || epoch !== state.sessionEpoch) return;
-    handleError(err, rowsEl);
-  }
+function trackCard(trackName) {
+  const meta = state.tracks.find((t) => t.name === trackName) || {name: trackName};
+  return el('div', 'info-card track-card',
+    el('div', 'info-card-top',
+      el('strong', '', meta.headline || `Track #${trackName}`),
+      button('Edit track', () => openTrackModal(sessionOpts({
+        track: meta,
+        project: state.session.project,
+        actor: state.actor,
+        onSuccess: (res) => {
+          if (Array.isArray(res.tracks)) state.tracks = res.tracks;
+          renderTrackView(trackName, ++state.routeToken);
+        },
+      })), 'settings', 'subtle small')),
+    meta.state ? el('div', 'tag-row', el('span', 'tag kind', meta.state)) : null,
+    meta.next_step ? el('p', 'muted', `Next step: ${meta.next_step}`) : null);
 }
 
 async function renderSearchView(query, token) {
@@ -1027,33 +936,77 @@ async function renderSearchView(query, token) {
     }),
   );
 
-  const rowsEl = byId('rows');
-  showLoading(rowsEl);
-  state.activeRowIndex = -1;
+  return renderResults(token, {op: 'search', query, include_history: state.searchIncludeHistory});
+}
 
+function emptyResults(query) {
+  if (query.track) {
+    return el('p', 'muted empty-inline', query.op === 'list_items' ?
+      'No items on this track.' : 'No posts on this track yet.');
+  }
+  if (query.op === 'list_posts') {
+    return el('div', 'empty-state',
+      el('p', 'muted', 'No posts in this view yet.'),
+      button('New post', openNewPost, 'compose', 'primary'));
+  }
+  return el('div', 'empty-state', el('p', 'muted', query.op === 'search' ?
+    `No posts matched “${query.query}”.` : 'No matching review items.'));
+}
+
+async function renderResults(token, query) {
   const epoch = state.sessionEpoch;
+  const current = () => epoch === state.sessionEpoch && token === state.routeToken;
+  const rows = byId('rows');
+  const filters = byId('filters');
+  filters.querySelector('.pagination')?.remove();
+  showLoading(rows);
+  state.activeRowIndex = -1;
   try {
-    const res = await executeInSession({
-      op: 'search',
-      query,
-      include_history: state.searchIncludeHistory,
-      limit: 50,
-    });
-    if (token !== state.routeToken || epoch !== state.sessionEpoch) return;
+    const send = (request) => {
+      if (!current()) throw new DOMException('Page changed', 'AbortError');
+      return executeInSession(request);
+    };
+    const [page, metadata] = await Promise.all([
+      readPage(send, query, state.page),
+      query.track ? send({op: 'list_tracks'}) : null,
+    ]);
+    if (!current()) return;
+    state.page = page.current;
+    if (Array.isArray(metadata?.tracks)) state.tracks = metadata.tracks;
+    updatePendingFromResult(page.result);
     clearSyncError();
-    const posts = Array.isArray(res.posts) ? res.posts : [];
-    if (!posts.length) {
-      rowsEl.replaceChildren(el('div', 'empty-state',
-        el('p', 'muted', `No posts matched “${query}”.`)));
-      return;
+    renderNav();
+
+    const pager = pageControls(page, async (position) => {
+      if (!current()) return;
+      state.page = position;
+      const next = ++state.routeToken;
+      await renderResults(next, query);
+      if (state.routeToken !== next || isModalOpen()) return;
+      rows.scrollTop = 0;
+      const first = rows.querySelector('.row-card');
+      if (first) {
+        state.activeRowIndex = 0;
+        first.focus({preventScroll: true});
+        first.scrollIntoView({block: 'nearest'});
+      }
+    });
+    if (pager) filters.append(pager);
+    const contents = [];
+    if (query.track) contents.push(trackCard(query.track));
+    if (!page.records.length) {
+      contents.push(emptyResults(query));
+    } else {
+      if (query.op === 'search' && !pager) {
+        const count = page.result.total ?? page.records.length;
+        contents.push(el('p', 'muted small empty-inline', `${count} matching ${count === 1 ? 'post' : 'posts'}`));
+      }
+      contents.push(...page.records.map(query.op === 'list_items' ? makeItemRow : makePostRow));
     }
-    rowsEl.replaceChildren(
-      el('p', 'muted small empty-inline', `${res.total} matching ${res.total === 1 ? 'post' : 'posts'}`),
-      ...posts.map(makePostRow),
-    );
+    rows.replaceChildren(...contents);
   } catch (err) {
-    if (err?.name === 'AbortError' || token !== state.routeToken || epoch !== state.sessionEpoch) return;
-    handleError(err, rowsEl);
+    if (err?.name === 'AbortError' || !current()) return;
+    handleError(err, rows);
   }
 }
 
@@ -1369,6 +1322,7 @@ async function onRouteChange() {
   if (route.view === 'post' || route.view === 'item') {
     const targetChanged = state.route.view !== route.view || state.route.arg !== route.arg;
     if (targetChanged) {
+      byId('reader')?.scrollTo?.(0, 0);
       state.detailHistory = false;
     }
     const prevView = workspace.dataset.view;
@@ -1390,6 +1344,12 @@ async function onRouteChange() {
     return;
   }
 
+  const sameList = state.listView === route.view && state.listArg === route.arg;
+  const returning = sameList && ['post', 'item'].includes(state.route.view) ? state.route : null;
+  if (!sameList) {
+    state.page = null;
+    byId('feed')?.scrollTo?.(0, 0);
+  }
   state.route = route;
   state.listView = route.view;
   state.listArg = route.arg;
@@ -1398,6 +1358,15 @@ async function onRouteChange() {
   renderNav();
   clearReader();
   await refreshList();
+  if (returning && state.route === route && !isModalOpen()) {
+    const rows = [...byId('rows').querySelectorAll('.row-card')];
+    const index = rows.findIndex((r) => r.dataset.id === returning.arg && r.dataset.kind === returning.view);
+    if (index >= 0) {
+      state.activeRowIndex = index;
+      rows[index].focus({preventScroll: true});
+      rows[index].scrollIntoView({block: 'nearest'});
+    }
+  }
 }
 
 export function isEditableTarget(target) {
@@ -1480,8 +1449,7 @@ function wireWorkspaceControls() {
   });
 
   byId('go-back').addEventListener('click', () => {
-    const workspace = byId('workspace');
-    workspace.dataset.view = 'list';
+    byId('workspace').dataset.view = 'list';
     if (state.listView === 'track' && state.listArg) {
       navigate(`#track/${encodeURIComponent(state.listArg)}`);
     } else if (state.listView === 'search' && state.listArg) {
