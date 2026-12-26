@@ -3337,3 +3337,35 @@ func BenchmarkSearchRepeatedA1000(b *testing.B) {
 		}
 	}
 }
+
+// A correlated reply count runs for every displayed post. An empty DB is
+// deliberate here. A new board has no ANALYZE statistics to guide SQLite.
+func TestReplyCountsLookUpParent(t *testing.T) {
+	store := openTestStore(t, "atlas")
+	rows, err := store.reader.QueryContext(t.Context(),
+		`EXPLAIN QUERY PLAN SELECT `+postSelectCols+` FROM posts p WHERE p.id = ?`, "P0001")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	var plan []string
+	for rows.Next() {
+		var id, parent, unused int
+		var detail string
+		if err := rows.Scan(&id, &parent, &unused, &detail); err != nil {
+			t.Fatal(err)
+		}
+		plan = append(plan, detail)
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	// Allow a covering or composite index as long as SQLite constrains
+	// the lookup by parent. Merely filtering on superseded_by is too broad.
+	for _, step := range plan {
+		if strings.Contains(step, "parent_id=?") {
+			return
+		}
+	}
+	t.Fatalf("reply count has no parent lookup: %v", plan)
+}

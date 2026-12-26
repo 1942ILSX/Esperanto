@@ -10,11 +10,14 @@ import (
 	"github.com/1942ILSX/Esperanto/core"
 )
 
+// Most posts have no successor. In reply queries likely() lets SQLite
+// look up the parent first, even on a new database without statistics.
+// Otherwise each row of a post list can revisit every active post.
 const postSelectCols = `
 	p.id, p.author, p.created_at, p.title, p.summary, p.kind, p.track, p.body,
 	p.parent_id, p.relation, p.supersedes, p.superseded_by, p.root_id, p.current_id,
 	p.refs_json, p.version,
-	(SELECT count(*) FROM posts r WHERE r.parent_id = p.id AND r.superseded_by = '')`
+	(SELECT count(*) FROM posts r WHERE r.parent_id = p.id AND likely(r.superseded_by = ''))`
 
 const itemSelectCols = `
 	id, post_id, author, created_at, updated_at, track, kind, body,
@@ -104,7 +107,7 @@ func (r *readTx) ListPosts(q core.PostQuery) ([]core.Post, int, error) {
 
 func (r *readTx) ReplyCount(postID string) (int, error) {
 	var n int
-	if err := r.tx.QueryRow(`SELECT count(*) FROM posts WHERE parent_id = ? AND superseded_by = ''`, postID).Scan(&n); err != nil {
+	if err := r.tx.QueryRow(`SELECT count(*) FROM posts WHERE parent_id = ? AND likely(superseded_by = '')`, postID).Scan(&n); err != nil {
 		return 0, fmt.Errorf("reply count for %q: %w", postID, err)
 	}
 	return n, nil
@@ -113,7 +116,7 @@ func (r *readTx) ReplyCount(postID string) (int, error) {
 func (r *readTx) ListReplies(parentID string, includeHistory bool, limit int) ([]core.Post, error) {
 	querySQL := `SELECT ` + postSelectCols + ` FROM posts p WHERE p.parent_id = ?`
 	if !includeHistory {
-		querySQL += ` AND p.superseded_by = ''`
+		querySQL += ` AND likely(p.superseded_by = '')`
 	}
 	querySQL += ` ORDER BY p.rowid ASC`
 	args := []any{parentID}
