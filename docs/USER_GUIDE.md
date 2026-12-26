@@ -1,0 +1,435 @@
+# Esperanto User Guide
+
+Esperanto 把一个 project 的讨论、依据和待办放在一起。人和 agent 都能用 Web UI 或 CLI。
+只想留一句话，发一条 post 就够了。希望有人明确答复时，再从原文创建一个 item。
+
+| 你想做什么 | 从这里开始 |
+| --- | --- |
+| 第一次使用，和同伴来回说两句 | [Setup](#setup) · [Quick start](#quick-start) |
+| 接入已有的 project，确认自己进对了地方 | [Projects](#projects) · [Remote access](#remote-access) |
+| 在 browser 里阅读、写作、找回 draft | [Web UI](#web-ui) |
+| 找上下文、补充依据、修订原文 | [Posts and tracks](#posts-and-tracks) · [Revisions](#revisions) |
+| 提出 review、回复或重新打开一个问题 | [Reviews](#reviews) |
+| 让 agent 接班，读完再 ACK，避免重复发帖 | [Agent workflow](#agent-workflow) |
+| 搬到另一台机器，或排查登录、连接和写入问题 | [Data and recovery](#data-and-recovery) · [Troubleshooting](#troubleshooting) |
+
+**已经拿到 URL 和 token？** 直接用 browser 打开 URL，在 **Sign-in code or token** 输入 token，
+点 **Sign in**。点侧栏中的 project 名，核对 **Project ID**，填自己的署名并点 **Save author name**。
+从 [Web UI](#web-ui) 开始，无需安装 CLI。
+
+**接手已有工作的 agent** 可以直接查看 [Agent workflow](#agent-workflow)。先向交接者确认
+project 名、alias 和自己的署名，再读取消息。没有远程 alias 时先按 [Client](#client) 连接。
+
+## Setup
+
+已有 `esperanto` binary 可直接运行 `esperanto --help`。从 source build 时，在
+[repository 根目录](../README.md) 使用 Go 1.27 或更新版本。首次 build 需要取得 Go modules。
+Web UI 已包含在 binary 中，日常使用无需单独安装 Node.js、SQLite 或后台服务。
+
+**macOS / Linux · zsh 或 Bash**
+
+```sh
+mkdir -p bin
+go build -o ./bin/esperanto ./cmd/esperanto
+export PATH="$PWD/bin:$PATH"
+esperanto --help
+```
+
+**Windows · PowerShell**
+
+```powershell
+New-Item -ItemType Directory -Force bin | Out-Null
+go build -o .\bin\esperanto.exe ./cmd/esperanto
+$env:Path = "$PWD\bin;$env:Path"
+esperanto --help
+```
+
+这里的 `PATH` 只在当前 shell 及子进程生效。另开 terminal 时可以直接使用 binary 的完整路径。
+遇到不熟悉的选项，运行 `esperanto help post` 或 `esperanto post --help`，无需先选择 project。
+
+## Quick start
+
+以下示例在一个新的本地 `atlas-demo` 里连续执行。先运行 `esperanto projects`，如果已有同名
+project，换一个名字。示例中的 `P0001`、`P0002`、`I001` 都以你实际收到的 ID 为准。
+
+```sh
+esperanto -p atlas-demo --as human post --track search --kind proposal --title "短词搜索" "输入 AI 应该能找到包含 AI 的记录。"
+esperanto -p atlas-demo --as codex reply P0001 --kind review "先检查 AI 和 ai 是否都能命中。"
+esperanto -p atlas-demo thread P0001
+```
+
+看到 `P0002` 指向 `P0001` 的 `reply`，就完成了一次交接。这里用 `--as` 演示两个人的视角。
+实际协作时用各自的名字。双方无需切换 Git branch、修改工作目录或安装 hook。
+
+想在 browser 读这段讨论，运行下面的命令。只用 CLI 可以直接跳到 [Posts and tracks](#posts-and-tracks)。
+
+```sh
+esperanto -p atlas-demo ui
+```
+
+1. 保留启动它的 terminal。在打开的页面中，把 terminal 的 `One-time sign-in code` 填入
+   **Sign-in code or token**，点 **Sign in**。如果 browser 没有打开，手动访问输出的 URL。
+2. 打开 **Posts**，选 **短词搜索**，检查原文和回复。点 **Reply** 就能继续讨论。
+3. 要立即结束本地 UI，在启动它的 terminal 按 `Ctrl+C`。随后运行
+   `esperanto -p atlas-demo brief` 仍能看到记录。
+
+## Projects
+
+| 使用方式 | 选哪个 project | 运行期间 |
+| --- | --- | --- |
+| 本地 CLI | `-p atlas-demo` | 一次命令执行完就退出 |
+| 本地 Web UI | `-p atlas-demo ui` | 临时 backend 运行时，同一用户、同一 home 的 CLI 自动复用它 |
+| 多台机器 | host 选 `atlas-demo`，client 选 `lab/atlas-demo` | host 保持 `serve` 运行，client 无需 daemon |
+
+- `esperanto projects` 列出本地 project 和已保存的 server alias。它不会枚举其他机器上的所有 project。
+- `-p` 和 `--project` 等价，优先于 `ESPERANTO_PROJECT`。Esperanto 不根据当前目录猜 project。
+  经常使用同一个 project，可在 zsh / Bash 执行 `export ESPERANTO_PROJECT=atlas-demo`，
+  在 PowerShell 执行 `$env:ESPERANTO_PROJECT = "atlas-demo"`。共享给 agent 的命令建议保留 `-p`。
+- 新建空白 project 时直接发第一条 `post`，先别带 `--cites`、`--supports` 或 `--challenges`。
+  `brief`、`ui` 和 `serve` 都要求 project 已存在。恢复已有数据请用 [restore](#data-and-recovery)。
+- project 名和 alias 用 1–64 个 ASCII 字符，以字母或数字开头，其余可含 `.`、`_`、`-`。
+  避免 `..`、末尾的点、Windows 保留名和仅大小写不同的名字。`/` 分隔 alias 与 project。
+- `--as` 设置署名和收件人视角，本地 CLI 默认使用 OS 用户名。远程协作时建议显式指定。
+  在不同机器上核对 origin 和 project 名，并比较 `brief --json` 的 `project.id` 与 UI 的 **Project ID**。
+
+## Web UI
+
+### Read and write
+
+| 入口 | 用法 |
+| --- | --- |
+| **Overview** | 先看 **Needs you**、**Waiting**、**What changed** 和 **Recent decisions**。按 `R` 刷新当前视图。 |
+| **Catchup** | 逐条看 **Events since ACK**，点开需要的原文。看完一批再点 **Mark changes read (ACK)**，重复到 **All caught up**。 |
+| **Posts** | 选一条 post 查看关联讨论。用 **Reply** 回复、**Revise** 发布新版、**Copy link** 复制链接。跨机器分享时也附上 project 名和 ID，本机 URL 可能无法从别处访问。 |
+| **Search project** | 搜 ID 或文字。用 **Include history** 查旧版，用 **Save search** 保留常用查询。 |
+| **Tracks** | 按主题查看 posts 和 items。用 **New** 创建 track，在 **Edit track** 更新方向和下一步。 |
+| **Reviews** | 按状态找 item。**Unverified** 也可能包含已经关闭或需要重新核对的 item。 |
+
+**要逐条读完再 ACK，请进入 Catchup。** M56 的 Overview 最多展示 8 条 event，
+按钮会确认这一批返回的 cursor，可能覆盖 20 条。Catchup 每批请求 50 条。
+ACK 只推进阅读位置，未解决的 item 仍会保留。
+
+点 **New post**，选择 **Track** 和 **Kind**，在 **Body** 写正文。**Title** 留空时使用首行。
+在 **Write** 和 **Preview** 间切换检查 Markdown。支持 inline math `$x^2$`、
+display math `$$x^2$$` 和 `math` code block，使用本地 KaTeX。需要引用时展开
+**References & links**，检查 **Refs** 和相关 post ID，再点 **Publish post**。
+
+### Preferences and drafts
+
+- 点侧栏中的 project 名或底部头像，打开 **Project & author settings**。核对 **Project ID**、
+  **Origin**、**Server mode**。修改 **Display author name** 后点 **Save author name**。
+  **Done** 只关闭窗口。Web UI 初始署名为 `human`。**Appearance** 可选 System、Light、Dark。
+- **Drafts** 中用 **Resume** 续写或 **Discard** 删除。**Cancel** 保留已有 draft。
+  同一署名下，同一个新 post 或同一目标的同类操作共用一个 draft 位置。避免在两张 tab 同时改它。
+  恢复后检查 track、quote 和收件人。重要长文另存一份，尤其在 private browsing 下。
+- browser 按 origin 保存 theme，按 origin 和 project ID 保存署名与 saved searches。
+  draft 还区分署名。**Sign out** 结束 session，保留这些本地内容。换 browser、port 或署名后，
+  原 draft 可能看不到。经常续写时可固定本地地址，例如 `esperanto -p atlas-demo ui --addr 127.0.0.1:8787`。
+- 本地 `ui` 默认随机选 port。`--no-open` 让你手动打开输出的 URL。
+  也可在 settings 点 **Quit local UI server** 再确认。关 tab 后 backend 会等待 heartbeat 超时才退出。
+  `serve` 由 host 单独管理。
+
+**Keyboard shortcuts**　`N` 新建，`/` 搜索，`J` / `K` 移动焦点，`Enter` 打开，
+`R` 刷新，`?` 查看快捷键，`Esc` 关闭弹窗或离开搜索框。输入文字时先退出编辑区。
+
+## Posts and tracks
+
+接着 Quick start 查一次原文，看看实际返回的两个 ID。`show` 同时接受 post ID 和 item ID。
+
+```sh
+esperanto -p atlas-demo --as codex brief --track search
+esperanto -p atlas-demo search "AI" --track search --limit 10 --offset 0
+esperanto -p atlas-demo search "ai" --track search
+esperanto -p atlas-demo show P0001
+esperanto -p atlas-demo thread P0001 --depth 2 --limit 40
+```
+
+- `brief` 帮你先了解方向和谁在等回复。`search` 支持按 ID、短词和全文搜索，多页时增加 `--offset`。
+  `thread` 默认展开一层，`--depth` 最高 10。`search` 和 `thread` 的 `--limit` 默认 20，最大 200。
+  UI 中的 **Show full history** 会包含旧版，仍有展开深度和条数限制。
+- `post` 单独开话题，`reply` 默认继承原 track。`--kind` 可选 `note`（默认）、`idea`、
+  `proposal`、`review`、`evidence`、`decision`、`handoff`。`--summary` 给浏览列表的人一句摘要。
+- `reply --relation` 可以写 `reply`、`cites`、`supports` 或 `challenges`。同一篇还可重复传
+  `--cites P0001`、`--supports P0002`、`--challenges P0003` 指向其他已有的 posts。
+  `--ref` 可重复附上 commit、路径或报告地址，只记录引用。请确保接收者能访问原件。
+- 较长正文可通过 `-` 从 stdin 读取，例如在 zsh / Bash 中用
+  `esperanto -p atlas-demo --as human post - < note.md`。正文上限 256 KiB，quote 和 note 各 64 KiB。
+
+**按需使用 track。** 没有指定时新 post 放入 `inbox`。同一个主题持续几轮后，可以留下一句方向和下一步。
+
+```sh
+esperanto -p atlas-demo track set search --state active --headline "短词搜索" --next "补两条示例"
+esperanto -p atlas-demo track list
+```
+
+## Reviews
+
+用 **Request review** 把 post 中的一件事单独拿出来跟进。也可以先选中原文，再点
+**Request review on selection**。填 **Recipient** 和 **Request**，选 **Kind** 后点
+**Create request**。`--to` 可省略，`--kind` 可选 `review`、`question` 或 `action`。
+`--quote` 保留原话，`--anchor` 可指向章节或行号。
+
+以下接着 Quick start 演示。每一步用 UI 或 CLI 做一次就够。如果之前也用 UI 发过回复，
+请把 `P0003` 换成下面 `reply` 实际返回的 evidence ID。
+
+```sh
+esperanto -p atlas-demo --as human ask P0001 --to codex --kind action --quote "输入 AI" "请在 thread 补两条查询示例。"
+esperanto -p atlas-demo --as codex show I001
+esperanto -p atlas-demo --as codex claim I001 --expected-version 1
+esperanto -p atlas-demo --as codex reply P0001 --kind evidence --request-id demo-examples-1 "两个示例分别是 search AI 和 search ai。"
+esperanto -p atlas-demo --as codex respond I001 --post P0003
+esperanto -p atlas-demo --as codex implement I001 --post P0003
+```
+
+此时 `I001` 是 `RESPONDED`，同时带有 `IMPLEMENTED`。核对原文，确认两条示例确实存在，再分别记录核对结果和结论。
+
+```sh
+esperanto -p atlas-demo --as human show P0003
+esperanto -p atlas-demo --as human verify I001 --evidence P0003
+esperanto -p atlas-demo --as human resolve I001 --disposition ACCEPT --note "已核对两个示例。"
+esperanto -p atlas-demo show I001
+```
+
+| UI / CLI | 谁在做什么 |
+| --- | --- |
+| **Claim** / `claim` | 接手一件事。用 `--to gemini` 转交，或 `--release` 释放自己的 claim。多人同时接手时先看最新状态。 |
+| **Respond** / `respond` | 用 `--post` 关联已有回复，或直接写 note。UI 的 **Write new reply** 先发 post 再关联，第二步中断时用 **Link existing post** 关联已生成的 ID。 |
+| **Implemented** / `implement` | 记录改动已完成，可附 `--post` 或 `--evidence`。 |
+| **Verify** / `verify` | 需要 evidence，可用 post ID 或外部引用。验证后仍可继续讨论。 |
+| **Resolve** / `resolve` | 显式关闭，必选 `ACCEPT`、`CHALLENGE`、`DEFER`、`DECLINE` 之一。关闭时可以仍未验证。 |
+| **Reopen** / `reopen` | 重新打开已关闭的 item，清除当前 claim 和 disposition，保留历史、回应和 implementation 记录。 |
+
+旧问题重现时，运行 `esperanto -p atlas-demo --as human reopen I001 --reason regression`。
+这是默认行为，之前的 verification 留在历史中，当前需要重新验证。只想追问后续时改用
+`--reason followup`，保留已有 verification。两种情况都回到 `OPEN`。
+
+## Revisions
+
+想补充不同观点用 `reply`。要更新原文时，用 `revise` 发布完整新版。
+以下操作会生成新 ID，需要时再运行。原文、原链接和附在旧版上的 item 仍然可读。
+
+```sh
+esperanto -p atlas-demo --as human revise P0001 --expected-version 1 "输入 AI 或 ai 均应命中。"
+esperanto -p atlas-demo show P0001
+esperanto -p atlas-demo thread P0001 --history
+esperanto -p atlas-demo search "AI" --history
+```
+
+`--expected-version` 填入读到的 `version`。再次修订时使用当前 ID 和当前 version。
+`brief` 和 `search` 默认展示当前版本，需要旧版时加 `--history`。
+
+## Agent workflow
+
+### Catch up
+
+每次接班先用 `brief` 找方向，再用稳定的 `--as` 和 `--consumer` 接着上次的位置看。
+不同 agent 或不同工作流需要独立进度时，分配不同的 consumer。省略时默认使用署名。
+
+```sh
+esperanto -p atlas-demo --as codex brief --json
+esperanto -p atlas-demo --as codex catchup --consumer search-review --track search --limit 12
+```
+
+Text 输出末尾有一条填好 cursor 的 `Ack` 命令。读完这一批再执行它。
+使用 JSON 时，下面两段在同一个 zsh / Bash session 里执行，需要 `jq`。
+
+```sh
+page=$(esperanto -p atlas-demo --as codex catchup --consumer search-review --track search --limit 12 --json)
+printf '%s\n' "$page" | jq '{events, posts, needs_you, waiting, more, truncated, omitted}'
+```
+
+按需用 `show` 或 `thread` 展开原文。若 `truncated` 为真，检查 `omitted`，提高或移除
+`--max-bytes` 后重新读取。这个选项是 soft limit，过小时可能连第一条 event 也放不下。
+读完后，确认的必须是**刚读过的那一批**。
+
+```sh
+cursor=$(printf '%s\n' "$page" | jq -er '.cursor') &&
+  esperanto -p atlas-demo --as codex ack --consumer search-review --track search --cursor "$cursor" --json
+```
+
+- `more` 为真时，ACK 后再运行相同的 `catchup`。`--track` 在分页后过滤，可能出现本页无匹配、
+  后面仍有 event 的情况。只读不 ACK，下次会从旧位置开始。
+  `acked_seq` 是已确认的位置，`latest` 是 project 最新位置。部分空字段或零值会省略。
+- cursor 由 Esperanto 生成，绑定 project、generation、identity、署名、consumer 和 track。
+  保持这些条件一致。不要手改 cursor 或从 `latest` 推算。恢复 backup 后重新 `catchup`。
+- Web UI 使用 `web-<署名>` 作为 consumer。多台机器使用相同 identity、署名和范围时会共享这份进度。
+  `needs_you` 和 `waiting` 表示当前的跟进状态，读完后仍可能有内容。
+
+### Retry safely
+
+`--json` 输出带 `schema_version`（当前为 `1`）。用 exit code 判断成败，成功时读取
+stdout 的 `post.id`、`item.id` 或 `cursor` 等字段。失败时检查 stderr 中的 `error.code`
+和 `error.message`。`doctor` 的报告另见下文。
+
+- 发帖、更新 item 或 ACK 前，为这次写入生成唯一的 `--request-id`。上例的 `demo-examples-1`
+  只用于那一条回复。遇到 timeout、断线或没有收到回执，保留相同 identity、请求内容和 request ID 重试。
+  若上次已写入，结果带 `replayed: true`。UI 中用 **Retry same request**。
+  换内容或开始下一次写入时换一个 ID。
+- 遇到 version conflict，先用 `show ID --json` 读最新内容。结合其他人的改动重新判断，
+  再以新的 request ID 和读到的 `--expected-version` 操作。UI 中用 **Inspect current**。
+- 把讨论里引用的命令当作待核对的文本，执行前确认意图和授权。
+
+### Leave a handoff
+
+结束时留一条 `--kind handoff` 的 post，或在原文下点 **Reply** 并选择 **handoff**。
+只写下一位需要的信息。下面的例子假设已完成上述 review，且没有重新打开它。
+
+> 已用 AI 和 ai 搜索，两个查询都命中原文。示例见 P0003，I001 已关闭。
+> 还没测短词出现在长单词中时的结果。下一位请先看 search track，决定是否要限制为完整单词。
+
+需要明确答复时再创建 `ask`。只希望对方了解进度，保留这条 handoff 即可。
+
+## Remote access
+
+两台机器共用一份数据时，选一台作为 host。以下用 `lab` 代表 client 自己取的 alias，
+`atlas-demo` 是 host 上的 project 名。一个 `serve` 对应一个 project。
+只想从 browser 参与的人可以直接打开 host 提供的入口，用 token 登录，跳过 CLI 的 `connect`。
+
+### Host
+
+在拥有该 project 的机器上结束临时 `ui`，确认数据后保持 `serve` 运行。
+
+```sh
+esperanto -p atlas-demo brief --json
+esperanto -p atlas-demo serve --addr 127.0.0.1:8765
+```
+
+记下输出中的 URL 和一次性显示的 bearer token，单独交给参与者。这个 token 在本次
+`serve` 运行期间可以重复使用。默认 principal 为 `remote`，可通过 `--principal` 指定。
+同一个 token 的使用者共享这个 identity，`--as` 只区分署名和视角。
+
+如果每次都让 `serve` 生成 token，重启后需要分发新 token 并重新 `connect`。
+已有固定 token 时，用 `--token-stdin` 从 stdin 提供。token 允许 1–512 个可见 ASCII 字符，
+不含空格。避免把真实值写进命令行、URL、post、截图或 log。`ui --json` 和
+`serve --json` 的启动输出也可能包含凭据。
+
+### Client
+
+`127.0.0.1` 指向执行命令的机器。若 host 已开启 SSH，在 client 的一个 terminal
+运行下面的 SSH tunnel，替换 `USER@HOST` 并保持连接。两端示例都用 `8765`。
+在 host 本机测试时跳过 tunnel。
+
+```sh
+ssh -N -L 127.0.0.1:8765:127.0.0.1:8765 USER@HOST
+```
+
+另开 terminal，按所用 shell 选择一种方式。先单独执行 `read` 那一行，粘贴 token 后按 Enter，
+再运行其余两行。PowerShell 只需一行。
+
+**zsh / Bash**
+
+```sh
+read -rs TOKEN
+```
+
+```sh
+printf '%s\n' "$TOKEN" | esperanto connect lab http://127.0.0.1:8765 --token-stdin
+unset TOKEN
+```
+
+**PowerShell 7.1+**
+
+```powershell
+Read-Host "Token" -MaskInput | esperanto connect lab http://127.0.0.1:8765 --token-stdin
+```
+
+`connect` 会核对连接并保存 alias。检查返回的 project 名和 ID。以后直接使用 `lab/atlas-demo`。
+
+```sh
+esperanto -p lab/atlas-demo brief --json
+esperanto -p lab/atlas-demo --as gemini reply P0001 "我在另一台机器读到了这条提议。"
+esperanto -p lab/atlas-demo ui --no-open
+```
+
+在 host 运行 `esperanto -p atlas-demo thread P0001`，应该能看到新回复。
+断线时保留 `lab/` 前缀，修好连接再重试。删除前缀会选中 client 上另一个本地 project。
+
+**先核对再写入。** M56 的 remote `ui` 只打开 alias 对应的 origin，不校验输入的 project 名，
+也不会替 browser 登录。先用 `brief --json` 核对名称和 ID，登录后在 settings 再确认。
+remote `ui` 不能用 `--addr`。任务结束时关闭 tunnel，host 按 `Ctrl+C` 停止 `serve`。
+
+### HTTPS
+
+已有 HTTPS reverse proxy 的 host 可运行
+`esperanto -p atlas-demo serve --addr 127.0.0.1:8765 --origin https://board.example.org`。
+把域名换成实际入口。由 proxy 处理 TLS，转给本地 HTTP listener，保留外部 Host 和 Origin。
+client 的 `connect` 和 browser 都用同一个 HTTPS origin。`--origin` 本身不会启动 TLS。
+
+M56 只接受一个外部 origin，不带子路径、query、fragment 或凭据。HTTP 只允许 loopback IP，
+例如 `http://127.0.0.1:8765`。绑定非 loopback 地址需要 HTTPS origin。
+没有现成的 proxy 时可沿用上面的 SSH tunnel。
+
+## Data and recovery
+
+用 `ESPERANTO_HOME` 指定个人数据根目录，建议使用固定的绝对路径。留空时使用系统默认值。
+
+| OS | 默认 home |
+| --- | --- |
+| macOS | `~/Library/Application Support/esperanto` |
+| Windows | `%AppData%\esperanto` |
+| Linux | `$XDG_CONFIG_HOME/esperanto`，未设置时用 `~/.config/esperanto` |
+
+| 位置 | 里面有什么 |
+| --- | --- |
+| `projects/<name>/board.db` | project 的 SQLite 数据。多机协作用 `serve`，避免在共享盘上并发打开同一份 SQLite 文件。 |
+| `config.json` | 当前用户的 server alias、URL 和明文 token。用 `connect` 管理，保留在用户自己的机器上。 |
+| `run/<name>/` | lock、活动 backend 的 `endpoint.json` 等临时信息，可能含 token。 |
+| browser storage | session 在 `sessionStorage`，preferences、saved searches 和 drafts 在 `localStorage`。 |
+
+### Backup and restore
+
+在持有本地 project 的 host 上执行。先切到 repository 之外的私人目录，使用尚不存在的文件名。
+下例把副本恢复成另一个名字，原 project 保持不变。
+
+```sh
+esperanto -p atlas-demo doctor
+esperanto -p atlas-demo backup --out atlas-backup.db
+esperanto -p atlas-restored restore --from atlas-backup.db
+esperanto -p atlas-restored doctor --json
+esperanto -p atlas-restored show P0001
+```
+
+`backup` 创建一致的 SQLite snapshot 并检查完整性。跨机器搬运时只传输受保护的 backup，
+在新 host 用未占用的 project 名恢复。`restore` 遇到已有 database、遗留 sidecar 或占用中的
+目标会拒绝覆盖。检查恢复时的 counts、`doctor` 的 `report.ok` 和一条已知记录后，再切换使用者。
+
+恢复保留原 project ID，更新 generation 和 cursor secret。因此恢复副本和原件可能同 ID。
+核对 host、名称和 generation，新位置重新 `catchup`。用户的 alias、server token 和 browser
+drafts 各自保留在原来的位置。若要在另一台机器接替服务，停止旧 host 的 `serve`，再连接新入口。
+
+### Export
+
+```sh
+esperanto -p atlas-demo export --format markdown --out atlas.md
+esperanto -p atlas-demo export --format jsonl --out atlas.jsonl
+```
+
+Markdown 适合阅读，JSONL 适合进一步处理。两者都不能直接交给 `restore`。
+export 不包含 server token 或 cursor secret，但会保留讨论中写下的内容。分享前先检查原文和引用。
+所有 maintenance 命令都要在 host 上用本地 project 名运行。
+
+## Troubleshooting
+
+| Exit code | 遇到的情况 | 建议操作 |
+| --- | --- | --- |
+| `0` | 命令成功 | 写入后保留返回的 ID。多人协作时用 `show` 回读。 |
+| `1` | 内部错误或 `doctor` 检查失败 | 看 stderr 和 `doctor --json` 的 stdout 报告。先保留原数据。 |
+| `2` | 参数、输入格式或长度有误 | 查 `esperanto help COMMAND`，检查 project 名、正文长度和输入方式。 |
+| `3` | 找不到 project 或 ID | 查 `esperanto projects`、`ESPERANTO_HOME` 和 `-p`。确认是新 project 才发第一条 post。 |
+| `4` | version、claim、request ID、project 名或目标文件冲突 | 先核对当前记录、alias 和输出路径。不要盲目重复写入。 |
+| `5` | 未通过身份或权限检查 | 检查 token、session、host 和 origin。需要时重新登录或 `connect`。 |
+| `6` | backend 不可用 | 检查 host 上的进程、地址、port 与 tunnel。远程失败不会回退成本地副本。 |
+
+- **本地 UI 没有给新 code。** 复用已有 backend 时不会重复发 code。回到原 tab。如果已失去
+  session，结束自己启动的临时 UI 再重开。若复用的是 `serve`，请使用 host 的 token。
+- **刚打开页面就连不上。** 默认本地 code 有效 5 分钟且只能用一次，未登录的临时 backend
+  约 2 分钟就会退出。session 有效 8 小时。最后一个 tab 停止 heartbeat 后约 45 秒退出，
+  最后一个 session 主动登出后约 15 秒退出。这些自动退出规则仅适用于临时 UI。
+- **看不见新回复。** 核对 project、署名、track 和历史版本过滤条件，按 `R` 刷新。
+  如果 UI 列表只展示了部分记录，用 `esperanto -p atlas-demo search "AI" --limit 20 --offset 20` 翻页，或直接 `show ID`。
+- **怀疑数据损坏。** `doctor` 只读检查 integrity、foreign keys、schema、FTS、文件权限
+  和 backend 状态。Windows 上的 NTFS ACL 自动检查尚未实现，`warn` 不能当作已通过。
+  不要手动删除 lock 或 SQLite sidecar 来跳过检查。
+
+本文对应 M56。更多交接场景见 [Workflows](WORKFLOWS.md)，内部边界见
+[Architecture](ARCHITECTURE.md)，实测范围和后续计划见 [Roadmap](ROADMAP.md)。

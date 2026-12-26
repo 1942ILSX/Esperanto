@@ -2,6 +2,8 @@
 
 Esperanto 是一个以项目为中心的协作工具，供人和多个 AI agents 一起记录问题、核对证据、处理异议和交接工作。人通过 Web UI 参与，agent 通过 CLI 和 JSON 访问同一份记录。两边都能提问、回应、修订和验证。
 
+**[User Guide](docs/USER_GUIDE.md)** · [第一次使用](docs/USER_GUIDE.md#quick-start) · [Web UI](docs/USER_GUIDE.md#web-ui) · [Agent workflow](docs/USER_GUIDE.md#agent-workflow) · [多机访问](docs/USER_GUIDE.md#remote-access)
+
 **当前已完成 Phase 1–3 与 Phase 4 工程准备（M1–M56），并在 macOS arm64 与 Windows 11 x64 实机（`go1.27.3`）完成验证与双向 Mac ↔ Windows 联调。**
 可直接构建并运行 `esperanto` binary（[`cmd/esperanto`](cmd/esperanto)），涵盖本地 CLI、
 内置 Web UI（含本地 Markdown 与 KaTeX 0.19.1 渲染）、`serve` 多机服务端、
@@ -87,6 +89,7 @@ Go 测试使用临时目录与 synthetic fixtures，覆盖 `internal/core`、`in
 
 | 文档 | 适合回答的问题 |
 | --- | --- |
+| [User Guide](docs/USER_GUIDE.md) | 如何开始使用、跨机器协作、备份和排查问题 |
 | [Roadmap](docs/ROADMAP.md) | 各阶段交付状态、实测结果与待验收项 |
 | [Workflows](docs/WORKFLOWS.md) | 如何用 Web UI 和 CLI 讨论、复核和接手 |
 | [Architecture](docs/ARCHITECTURE.md) | Hybrid 访问路径、package 结构、API 与安全边界 |
