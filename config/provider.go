@@ -29,6 +29,9 @@ type ServerConfig struct {
 	Name  string `json:"name"`
 	URL   string `json:"url"`
 	Token string `json:"token,omitempty"`
+	// ProjectID binds an alias to the project verified at connect time.
+	// An empty value keeps aliases saved before ID binding readable.
+	ProjectID string `json:"project_id,omitempty"`
 }
 
 // String redacts Token and URL userinfo so logging never exposes secrets.

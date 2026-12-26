@@ -30,9 +30,6 @@ func Connect(ctx context.Context, settings config.Provider, alias, rawURL, token
 	if settings == nil {
 		return core.Project{}, &core.Error{Code: core.ErrUnavailable, Message: "configuration provider is not configured"}
 	}
-	if _, err := settings.Paths(); err != nil {
-		return core.Project{}, profileError(err)
-	}
 	if err := core.ValidateProjectName(alias); err != nil {
 		return core.Project{}, &core.Error{Code: core.ErrInvalid, Message: fmt.Sprintf("invalid server alias: %v", err)}
 	}
@@ -42,6 +39,12 @@ func Connect(ctx context.Context, settings config.Provider, alias, rawURL, token
 	}
 	if !web.ValidToken(token) {
 		return core.Project{}, &core.Error{Code: core.ErrInvalid, Message: "a valid authentication token is required"}
+	}
+
+	// Check that the profile is readable before contacting the server.
+	// Remote profiles may have no filesystem paths at all.
+	if _, _, err := settings.LookupServer(ctx, alias); err != nil {
+		return core.Project{}, profileError(err)
 	}
 
 	normalizedURL := origin.String()
@@ -61,7 +64,9 @@ func Connect(ctx context.Context, settings config.Provider, alias, rawURL, token
 		return core.Project{}, err
 	}
 
-	err = settings.PutServer(ctx, config.ServerConfig{Name: alias, URL: normalizedURL, Token: token})
+	err = settings.PutServer(ctx, config.ServerConfig{
+		Name: alias, URL: normalizedURL, Token: token, ProjectID: proj.ID,
+	})
 	if err != nil {
 		return core.Project{}, profileError(err)
 	}

@@ -91,6 +91,13 @@ func (b *memoryBoard) Execute(ctx context.Context, r core.Request) (core.Result,
 	return out, nil
 }
 
+// An API client with an in-memory profile needs no local state directory.
+type remoteProfile struct{ *memoryProfile }
+
+func (remoteProfile) Paths() (config.Paths, error) {
+	return config.Paths{}, config.ErrInvalidHome
+}
+
 func TestReplaceableModules(t *testing.T) {
 	profile := &memoryProfile{home: filepath.Join(t.TempDir(), "profile")}
 	board := &memoryBoard{}
@@ -190,7 +197,11 @@ func TestReplaceableModules(t *testing.T) {
 	run(6, "", "brief")
 	run(6, "", "ui", "--no-open")
 	run(6, "", "serve", "--addr", "127.0.0.1:0")
+	modules.Config = remoteProfile{profile}
 	run(0, host.Token+"\n", "connect", "peer", host.Origin, "--token-stdin")
+	if profile.alias.ProjectID != board.Project().ID {
+		t.Fatal("connected alias lost its project ID")
+	}
 	assertBrief("remote-reader", "peer/Example")
 	run(6, "", "--project", "peer/Example", "ui", "--no-open")
 	var list cli.ProjectsResult
@@ -200,6 +211,7 @@ func TestReplaceableModules(t *testing.T) {
 	if list.Projects == nil || len(list.Projects) != 0 || len(list.Servers) != 1 || list.Servers[0].Name != "peer" || list.Servers[0].URL != host.Origin {
 		t.Fatalf("wrong catalog: %+v", list)
 	}
+	modules.Config = profile
 	modules.Backend = board
 	if err := json.Unmarshal([]byte(run(0, "", "projects")), &list); err != nil {
 		t.Fatal(err)

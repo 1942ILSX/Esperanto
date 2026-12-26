@@ -404,9 +404,11 @@ esperanto -p lab/atlas-demo ui --no-open
 在 host 运行 `esperanto -p atlas-demo thread P0001`，应该能看到新回复。
 断线时保留 `lab/` 前缀，修好连接再重试。删除前缀会选中 client 上另一个本地 project。
 
-remote `ui` 和 `brief` 都会先核验 server 返回的 project 名。名称不符时返回 exit code 4，
-认证失败返回 5，连接失败返回 6。`ui --json` 输出当前 project ID，browser 仍需单独登录。
-如果 server 更换了同名 project，请将 ID 与 `connect` 时的结果比对。
+remote command 会先核验 project 名和 `connect` 保存的 project ID。两者之一不符时
+返回 exit code 4，认证失败返回 5，连接失败返回 6。即使新 project 也叫 `atlas-demo`，
+原 alias 仍会拒绝访问。确认 host 和目标 ID 后，重新运行 `connect` 才会更新绑定。
+旧 alias 没有保存 ID，继续按名称核验。可主动运行一次 `connect` 补上绑定。
+`ui --json` 输出当前 project ID，browser 仍需单独登录。
 remote `ui` 不能用 `--addr`。任务结束时关闭 tunnel，host 按 `Ctrl+C` 停止 `serve`。
 
 ### HTTPS

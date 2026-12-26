@@ -35,7 +35,7 @@ func (m Modules) Connector() *HybridConnector {
 	return &HybridConnector{settings: m.Config, backend: m.Backend}
 }
 
-// Open returns a access.Session for ref without ever falling back to direct mode when
+// Open returns an access.Session for ref without ever falling back to direct mode when
 // a remote reference is used or a local backend lock is held.
 func (c *HybridConnector) Open(ctx context.Context, ref config.ProjectRef, createIfMissing bool) (access.Session, error) {
 	if ctx == nil {
@@ -86,7 +86,7 @@ func resolveRemote(ctx context.Context, settings config.Provider, ref config.Pro
 		return web.ClientConfig{}, &core.Error{Code: core.ErrConflict, Message: "configuration provider returned a different server alias"}
 	}
 	probeClient, err := web.NewClient(web.ClientConfig{
-		Project: core.Project{Name: ref.Name},
+		Project: core.Project{Name: ref.Name, ID: srv.ProjectID},
 		Origin:  srv.URL,
 		Token:   srv.Token,
 	})

@@ -540,9 +540,10 @@ Example:
 
 	"connect": `Usage: esperanto connect NAME URL [flags]
 
-Save a remote Esperanto server alias in the current user's private config file
-so remote projects can be addressed as NAME/PROJECT. Requires --token or
---token-stdin.
+Verify a remote project and save its address, ID and token under NAME.
+Use NAME/PROJECT for remote commands. A different project ID returns a
+conflict even if the project name matches. Confirm the new destination
+before running connect again. Requires --token or --token-stdin.
 
 Flags:
   --token SECRET         Bearer token to store in user config (0600; prefer --token-stdin)

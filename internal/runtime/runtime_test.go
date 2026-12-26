@@ -14,6 +14,7 @@ import (
 	"runtime"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"testing/iotest"
 	"time"
@@ -21,6 +22,7 @@ import (
 	"github.com/1942ILSX/Esperanto/config"
 	"github.com/1942ILSX/Esperanto/config/fileconfig"
 	"github.com/1942ILSX/Esperanto/core"
+	"github.com/1942ILSX/Esperanto/internal/access"
 	"github.com/1942ILSX/Esperanto/internal/cli"
 	"github.com/1942ILSX/Esperanto/internal/filelock"
 	"github.com/1942ILSX/Esperanto/internal/sqlite"
@@ -730,7 +732,7 @@ func TestConcurrentConnectPreservesAllAliases(t *testing.T) {
 		if !ok {
 			t.Fatalf("missing alias %q in config.json", tgt.alias)
 		}
-		if got.Name != tgt.alias || got.URL != tgt.srv.URL || got.Token != tgt.token {
+		if got.Name != tgt.alias || got.URL != tgt.srv.URL || got.Token != tgt.token || got.ProjectID != tgt.proj.ID {
 			t.Fatalf("server %q mismatch: got %+v, want name=%q url=%q token set", tgt.alias, got, tgt.alias, tgt.srv.URL)
 		}
 	}
@@ -3420,4 +3422,64 @@ func TestRejectUnexpectedProfileAliasBeforeDial(t *testing.T) {
 			t.Fatal("alias conflict included a credential")
 		}
 	}
+}
+
+func TestConnectAliasRemembersProjectID(t *testing.T) {
+	// A tunnel can be repointed to another server with the same project
+	// name and token. Only a new explicit connect should trust its ID.
+	var replaced atomic.Bool
+	var dispatched atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/v1/project" {
+			dispatched.Add(1)
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		w.Header().Set(web.VersionHeader, web.APIVersion)
+		p := core.Project{Name: "atlas", ID: "original"}
+		if replaced.Load() {
+			p.ID = "replacement"
+		}
+		_ = json.NewEncoder(w).Encode(p)
+	}))
+	t.Cleanup(srv.Close)
+
+	profile := fileconfig.At(config.Paths{Home: t.TempDir()})
+	ctx := t.Context()
+	ref := config.ProjectRef{Server: "lab", Name: "atlas"}
+	connect := func(want string) {
+		t.Helper()
+		p, err := Connect(ctx, profile, ref.Server, srv.URL, "test-token")
+		if err != nil || p.ID != want {
+			t.Fatalf("connect got %+v, %v", p, err)
+		}
+	}
+	connect("original")
+	replaced.Store(true)
+	_, err := resolveRemote(ctx, profile, ref, true)
+	assertCoreCode(t, err, core.ErrConflict)
+	connector := (Modules{Config: profile}).Connector()
+	_, err = access.Execute(ctx, connector, ref, core.Request{Op: core.OpPost, Body: "Keep private"})
+	assertCoreCode(t, err, core.ErrConflict)
+	if dispatched.Load() != 0 {
+		t.Error("sent an operation to the wrong project")
+	}
+	connect("replacement")
+	client, err := resolveRemote(ctx, profile, ref, false)
+	if err != nil || client.Project.ID != "replacement" {
+		t.Fatalf("explicit reconnect got %+v, %v", client.Project, err)
+	}
+
+	legacy := config.ServerConfig{Name: "old", URL: srv.URL, Token: "test-token"}
+	if err := profile.PutServer(ctx, legacy); err != nil {
+		t.Fatal(err)
+	}
+	ref.Server = legacy.Name
+	if _, err := resolveRemote(ctx, profile, ref, false); err != nil {
+		t.Fatalf("old alias: %v", err)
+	}
+	ref.Name = "other"
+	_, err = resolveRemote(ctx, profile, ref, false)
+	assertCoreCode(t, err, core.ErrConflict)
 }

@@ -108,6 +108,9 @@ go build -tags=headless -o esperanto ./cmd/esperanto
 Config provider 按需返回 `Paths`、`Identity`、`DefaultProject`。显式 `--project` 优先。
 `Servers` 只返回用于展示的 alias 和 URL。`LookupServer` 读取单个 alias 的 credential。
 `PutServer` 在认证成功后合并一条记录，保留并发写入的其他 alias。
+新建的 alias 带有 `ServerConfig.ProjectID`，存取时保留它。旧 alias 的 ID 为空，
+在下次显式 `connect` 时绑定。remote-only client 的 `connect`、`projects` 和
+remote 操作都只依赖 profile，不要求能读写 local project 的目录。
 默认 provider 只在合并和原子替换期间持有 `config.lock`。
 
 Browser 无权读取 host profile。Display author 不改变 principal。
