@@ -1,0 +1,119 @@
+// Optional live handoff against the actual executable. The runtime and the
+// ordinary JS unit tests have no dependency on Playwright or a browser.
+import assert from 'node:assert/strict';
+import {execFileSync, spawn} from 'node:child_process';
+import {once} from 'node:events';
+import {mkdtemp, rm} from 'node:fs/promises';
+import {createRequire} from 'node:module';
+import {tmpdir} from 'node:os';
+import {join, resolve} from 'node:path';
+import {createInterface} from 'node:readline';
+import {test} from 'node:test';
+
+const {chromium} = createRequire(import.meta.url)('playwright');
+const binary = resolve(process.env.ESPERANTO_TEST_BIN ||
+    (process.platform === 'win32' ? 'esperanto.exe' : 'esperanto'));
+
+function command(env, args, input = '') {
+  const data = execFileSync(binary, ['-p', 'atlas', '--as', 'Delta', '--json', ...args],
+      {env, input, encoding: 'utf8', timeout: 10000});
+  return JSON.parse(data);
+}
+
+async function startup(host) {
+  let output = '';
+  for await (const line of createInterface({input: host.stdout})) {
+    output += line;
+    if (!line.trimEnd().endsWith('}')) continue;
+    try {
+      const data = JSON.parse(output);
+      if (data.origin && data.login_code) return data;
+    } catch {
+      // A pretty-printed nested object can end before the outer object.
+    }
+  }
+  throw new Error('Local UI exited before sending its sign-in code.');
+}
+
+async function handoff(browser, env, server, viewport) {
+  const page = await browser.newPage({viewport, hasTouch: viewport.width < 600});
+  const failures = [];
+  page.on('pageerror', (err) => failures.push(err.message));
+  page.on('response', (res) => {
+    if (res.status() >= 400) failures.push(res.status() + ' ' + new URL(res.url()).pathname);
+  });
+  await page.route('**/*', (route) => {
+    if (new URL(route.request().url()).origin === server.origin) return route.continue();
+    failures.push('Unexpected external request');
+    return route.abort();
+  });
+  // Keep both the test and its synthetic data off the system clipboard.
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'clipboard', {
+      value: {async writeText(text) { window.copied = text; }},
+    });
+  });
+  page.setDefaultTimeout(5000);
+  const modal = page.locator('#modal');
+  const reader = page.locator('#reading');
+  const click = (root, name) => root.getByRole('button', {name, exact: true}).click();
+  const submit = async (name) => {
+    await click(modal, name);
+    await modal.waitFor({state: 'hidden'});
+  };
+  await page.goto(server.origin);
+  await page.getByLabel('Sign-in code or token', {exact: true}).fill(server.login_code);
+  await click(page, 'Sign in');
+  await page.locator('#workspace').waitFor();
+  await page.evaluate(() => { location.hash = 'post/P0001'; });
+  await click(page.locator('#tools'), 'Request review');
+  await modal.getByLabel('Recipient (optional)').fill('Delta');
+  await modal.getByLabel('Request', {exact: true}).fill('Verify the two-character query.');
+  await submit('Create request');
+  await click(reader, 'I001');
+  await click(reader, 'Copy reference for I001');
+
+  const reference = await page.evaluate(() => window.copied);
+  const item = command(env, ['show', '-', '--compact'], reference).item;
+  assert.equal(item.recipient, 'Delta');
+  const evidence = command(env, ['reply', item.post_id, '--kind', 'evidence', '找到了「对空」。']).post;
+  command(env, ['respond', item.id, '--post', evidence.id]);
+
+  await page.reload();
+  await reader.getByText('Responded', {exact: true}).first().waitFor();
+  await click(reader, 'Verify');
+  await modal.getByLabel('Evidence (required post ID or ref)').fill(evidence.id);
+  await submit('Mark Verified');
+  await reader.getByText('Verified', {exact: true}).first().waitFor();
+  const checked = command(env, ['show', item.id]).item;
+  assert.equal(checked.status, 'RESPONDED');
+  assert.equal(checked.verified, true);
+  assert.equal(checked.evidence_id, evidence.id);
+  assert.deepEqual(failures, []);
+}
+
+for (const viewport of [{width: 1440, height: 900}, {width: 375, height: 752}]) {
+  test('Web and CLI handoff at width ' + viewport.width, {timeout: 60000}, async () => {
+    const home = await mkdtemp(join(tmpdir(), 'esperanto-browser-'));
+    const env = {...process.env, ESPERANTO_HOME: home};
+    let host;
+    let browser;
+    try {
+      command(env, ['post', 'Check search results for 对空.']);
+      const args = ['-p', 'atlas', '--json', 'ui', '--addr', '127.0.0.1:0', '--no-open'];
+      if (env.ESPERANTO_TEST_UI_DIR) args.push('--ui-dir', env.ESPERANTO_TEST_UI_DIR);
+      host = spawn(binary, args, {env, stdio: ['ignore', 'pipe', 'inherit'], timeout: 45000});
+      const server = await startup(host);
+      browser = await chromium.launch({executablePath: env.ESPERANTO_TEST_BROWSER});
+      await handoff(browser, env, server, viewport);
+    } finally {
+      if (host?.pid && host.exitCode === null && host.signalCode === null) {
+        const stopped = once(host, 'exit');
+        host.kill();
+        await stopped;
+      }
+      await browser?.close();
+      await rm(home, {recursive: true, force: true});
+    }
+  });
+}

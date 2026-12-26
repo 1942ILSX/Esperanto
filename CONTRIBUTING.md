@@ -54,6 +54,28 @@ CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go test -c -o bin/probe.test.exe ./probe
 Windows 上的 ACL、`LockFileEx` 文件锁、路径规则和进程中断仍需在 Windows 实机验证。
 记录结果时注明运行平台、Go 版本及测试范围。
 
+## 可选的 Browser smoke test
+
+[Handoff](ui/browser_test/handoff.mjs) 用临时 `ESPERANTO_HOME`、loopback server 和
+独立 browser profile，在 1440 px 和 375 px 下验证 Web UI 发出 Review、CLI
+读取 reference 并回复、Web UI 核验 evidence、CLI 回读状态的完整过程。
+测试使用 synthetic data，拦截页面的外部请求，不读写系统 clipboard。
+
+本项单独需要 Node.js、Playwright 和 Chromium。可以用已有的 Playwright 环境，
+或在 repository 外安装它并用 `NODE_PATH` 指向对应的 `node_modules`。
+默认启动 Playwright 的 Chromium。也可设置 `ESPERANTO_TEST_BROWSER` 指向本地 Chrome executable。
+常规 `go test` 和 `node --test ui/js_test/*.test.mjs` 均不需要 Playwright。
+
+```sh
+go build -o esperanto ./cmd/esperanto
+node --test ui/browser_test/handoff.mjs
+
+# 用独立的 UI directory 和 headless binary 重跑同一条路径
+go build -tags=headless -o esperanto-headless ./cmd/esperanto
+ESPERANTO_TEST_BIN=./esperanto-headless ESPERANTO_TEST_UI_DIR=./ui/static \
+  node --test ui/browser_test/handoff.mjs
+```
+
 ## 变更与验证
 
 - 修改 CLI 时一并更新 `--help` 和示例。用 synthetic fixtures 检查 stdout、stderr、
