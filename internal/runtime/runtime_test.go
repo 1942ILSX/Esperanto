@@ -29,7 +29,7 @@ import (
 
 func seedLocalProject(t *testing.T, paths config.Paths, name string) core.Project {
 	t.Helper()
-	dbPath, err := paths.ProjectDB(name)
+	dbPath, err := sqlite.ProjectDB(paths.Home, name)
 	if err != nil {
 		t.Fatalf("ProjectDB(%q): %v", name, err)
 	}
@@ -355,7 +355,7 @@ func TestStartServeAndConnect(t *testing.T) {
 	clientPaths := config.Paths{Home: t.TempDir()}
 	_, err = Connect(ctx, fileconfig.At(clientPaths), "lab", h.Origin, "wrong-token")
 	assertCoreCode(t, err, core.ErrUnauthorized)
-	if _, statErr := os.Stat(clientPaths.ConfigFile()); !errors.Is(statErr, os.ErrNotExist) {
+	if _, statErr := os.Stat(fileconfig.ConfigFile(clientPaths.Home)); !errors.Is(statErr, os.ErrNotExist) {
 		t.Fatalf("failed Connect modified config.json: err=%v", statErr)
 	}
 
@@ -718,7 +718,7 @@ func TestConcurrentConnectPreservesAllAliases(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	cfg, err := fileconfig.LoadConfig(paths.ConfigFile())
+	cfg, err := fileconfig.LoadConfig(fileconfig.ConfigFile(paths.Home))
 	if err != nil {
 		t.Fatalf("LoadConfig: %v", err)
 	}
@@ -889,7 +889,7 @@ func TestHybridConnectorErrorCases(t *testing.T) {
 	assertCoreCode(t, err, core.ErrUnavailable)
 
 	// Invalid remote server config.
-	if err := fileconfig.SaveConfig(paths.ConfigFile(), fileconfig.Config{
+	if err := fileconfig.SaveConfig(fileconfig.ConfigFile(paths.Home), fileconfig.Config{
 		Version: fileconfig.ConfigVersion,
 		Servers: map[string]config.ServerConfig{
 			"bad": {Name: "bad", URL: "http://example.org", Token: "valid-secret-tok"},
@@ -1275,7 +1275,7 @@ func TestRemoteUICommandValidationAndOriginCheck(t *testing.T) {
 		for _, tc := range cases {
 			t.Run(tc.name, func(t *testing.T) {
 				paths := config.Paths{Home: t.TempDir()}
-				if err := fileconfig.SaveConfig(paths.ConfigFile(), fileconfig.Config{
+				if err := fileconfig.SaveConfig(fileconfig.ConfigFile(paths.Home), fileconfig.Config{
 					Version: fileconfig.ConfigVersion,
 					Servers: map[string]config.ServerConfig{
 						tc.alias: {Name: tc.alias, URL: tc.rawURL, Token: "synthetic-tok"},
@@ -1329,15 +1329,15 @@ func TestRemoteUICommandValidationAndOriginCheck(t *testing.T) {
 					}
 				}
 
-				dbPath, err := paths.ProjectDB("atlas")
+				dbPath, err := sqlite.ProjectDB(paths.Home, "atlas")
 				if err != nil {
 					t.Fatalf("ProjectDB: %v", err)
 				}
 				if _, err := os.Stat(dbPath); !errors.Is(err, os.ErrNotExist) {
 					t.Fatalf("remote ui created local DB %q (stat err=%v)", dbPath, err)
 				}
-				if _, err := os.Stat(paths.ProjectsDir()); !errors.Is(err, os.ErrNotExist) {
-					t.Fatalf("remote ui created projects dir %q (stat err=%v)", paths.ProjectsDir(), err)
+				if _, err := os.Stat(filepath.Join(paths.Home, "projects")); !errors.Is(err, os.ErrNotExist) {
+					t.Fatalf("remote ui created projects dir %q (stat err=%v)", filepath.Join(paths.Home, "projects"), err)
 				}
 			})
 		}
@@ -1346,8 +1346,8 @@ func TestRemoteUICommandValidationAndOriginCheck(t *testing.T) {
 	t.Run("rejects addr flag with exit code 2 without opening browser or loading config", func(t *testing.T) {
 		paths := config.Paths{Home: t.TempDir()}
 		// Write malformed JSON to prove --addr validation runs before fileconfig.LoadConfig.
-		if err := os.WriteFile(paths.ConfigFile(), []byte("{not valid json"), 0o600); err != nil {
-			t.Fatalf("WriteFile(%q): %v", paths.ConfigFile(), err)
+		if err := os.WriteFile(fileconfig.ConfigFile(paths.Home), []byte("{not valid json"), 0o600); err != nil {
+			t.Fatalf("WriteFile(%q): %v", fileconfig.ConfigFile(paths.Home), err)
 		}
 
 		for _, tc := range []struct {
@@ -1420,14 +1420,14 @@ func TestRemoteUICommandValidationAndOriginCheck(t *testing.T) {
 				}
 			}
 			paths, _ := profile.Paths()
-			if _, err := os.Stat(paths.ProjectsDir()); !errors.Is(err, os.ErrNotExist) {
+			if _, err := os.Stat(filepath.Join(paths.Home, "projects")); !errors.Is(err, os.ErrNotExist) {
 				t.Fatalf("failed remote invocation created local state: %v", err)
 			}
 		}
 	})
 	t.Run("no-open skips openBrowser on remote ui", func(t *testing.T) {
 		paths := config.Paths{Home: t.TempDir()}
-		if err := fileconfig.SaveConfig(paths.ConfigFile(), fileconfig.Config{
+		if err := fileconfig.SaveConfig(fileconfig.ConfigFile(paths.Home), fileconfig.Config{
 			Version: fileconfig.ConfigVersion,
 			Servers: map[string]config.ServerConfig{
 				"lab": {Name: "lab", URL: origin, Token: "synthetic-tok"},
@@ -1470,7 +1470,7 @@ func TestRemoteUICommandValidationAndOriginCheck(t *testing.T) {
 
 	t.Run("json output remains valid when openBrowser returns an error", func(t *testing.T) {
 		paths := config.Paths{Home: t.TempDir()}
-		if err := fileconfig.SaveConfig(paths.ConfigFile(), fileconfig.Config{
+		if err := fileconfig.SaveConfig(fileconfig.ConfigFile(paths.Home), fileconfig.Config{
 			Version: fileconfig.ConfigVersion,
 			Servers: map[string]config.ServerConfig{
 				"lab": {Name: "lab", URL: origin, Token: "synthetic-tok"},
@@ -1560,8 +1560,8 @@ func TestRemoteUICommandValidationAndOriginCheck(t *testing.T) {
 					t.Fatalf("marshal tampered config: %v", err)
 				}
 				// Write raw JSON directly to bypass SaveConfig validation and simulate a tampered config.json.
-				if err := os.WriteFile(paths.ConfigFile(), rawCfg, 0o600); err != nil {
-					t.Fatalf("WriteFile(%q): %v", paths.ConfigFile(), err)
+				if err := os.WriteFile(fileconfig.ConfigFile(paths.Home), rawCfg, 0o600); err != nil {
+					t.Fatalf("WriteFile(%q): %v", fileconfig.ConfigFile(paths.Home), err)
 				}
 
 				for _, jsonMode := range []bool{false, true} {
@@ -1966,7 +1966,7 @@ func TestHybridConnectorErrorAndStaleCleanupPaths(t *testing.T) {
 		}))
 		defer ts.Close()
 
-		if err := fileconfig.SaveConfig(paths.ConfigFile(), fileconfig.Config{
+		if err := fileconfig.SaveConfig(fileconfig.ConfigFile(paths.Home), fileconfig.Config{
 			Version: fileconfig.ConfigVersion,
 			Servers: map[string]config.ServerConfig{
 				"lab": {Name: "lab", URL: ts.URL, Token: "valid-secret-tok"},
@@ -1978,7 +1978,7 @@ func TestHybridConnectorErrorAndStaleCleanupPaths(t *testing.T) {
 		_, err = resolveRemote(context.Background(), fileconfig.At(paths), config.ProjectRef{Server: "lab", Name: "atlas"}, false)
 		assertCoreCode(t, err, core.ErrConflict)
 
-		dbPath, err := paths.ProjectDB("atlas")
+		dbPath, err := sqlite.ProjectDB(paths.Home, "atlas")
 		if err != nil {
 			t.Fatalf("ProjectDB: %v", err)
 		}
@@ -2166,7 +2166,7 @@ func TestCLIHandlersServeRejectsRemote(t *testing.T) {
 	if !strings.Contains(err.Error(), "lab/atlas") {
 		t.Fatalf("error = %q, want remote project name lab/atlas", err.Error())
 	}
-	if _, statErr := os.Stat(paths.ProjectsDir()); !errors.Is(statErr, os.ErrNotExist) {
+	if _, statErr := os.Stat(filepath.Join(paths.Home, "projects")); !errors.Is(statErr, os.ErrNotExist) {
 		t.Fatalf("remote serve created projects dir: stat err=%v", statErr)
 	}
 }
@@ -2264,7 +2264,7 @@ func TestCLIHandlersStdoutWriteErrors(t *testing.T) {
 
 	t.Run("remote ui returns ErrInternal on stdout failure", func(t *testing.T) {
 		paths := config.Paths{Home: t.TempDir()}
-		if err := fileconfig.SaveConfig(paths.ConfigFile(), fileconfig.Config{
+		if err := fileconfig.SaveConfig(fileconfig.ConfigFile(paths.Home), fileconfig.Config{
 			Version: fileconfig.ConfigVersion,
 			Servers: map[string]config.ServerConfig{
 				"lab": {Name: "lab", URL: remoteUIOrigin(t), Token: "synthetic-tok"},
@@ -2421,7 +2421,7 @@ func TestStartServeLocalIdentityAndDistinctToken(t *testing.T) {
 			paths := config.Paths{Home: t.TempDir()}
 			seedLocalProject(t, paths, "atlas")
 
-			dbPath, err := paths.ProjectDB("atlas")
+			dbPath, err := sqlite.ProjectDB(paths.Home, "atlas")
 			if err != nil {
 				t.Fatalf("ProjectDB: %v", err)
 			}
@@ -3107,7 +3107,7 @@ func TestCLIHandlerErrorPaths(t *testing.T) {
 
 		home := t.TempDir()
 		paths := config.Paths{Home: home}
-		if err := os.WriteFile(paths.ConfigFile(), []byte("{not-json"), 0o600); err != nil {
+		if err := os.WriteFile(fileconfig.ConfigFile(paths.Home), []byte("{not-json"), 0o600); err != nil {
 			t.Fatalf("write corrupt config: %v", err)
 		}
 		corruptApp := newApp(t, &paths, nil)
@@ -3200,7 +3200,7 @@ func TestConnectValidationErrorTypes(t *testing.T) {
 
 func TestHybridConnectorCaseCollisionReturnsConflict(t *testing.T) {
 	paths := config.Paths{Home: t.TempDir()}
-	dbPath, err := paths.ProjectDB("atlas")
+	dbPath, err := sqlite.ProjectDB(paths.Home, "atlas")
 	if err != nil {
 		t.Fatalf("ProjectDB: %v", err)
 	}

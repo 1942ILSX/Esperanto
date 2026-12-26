@@ -121,7 +121,7 @@ func TestRemoteServeContract(t *testing.T) {
 	RunSuite(t, func(t *testing.T, name string) core.Executor {
 		t.Helper()
 		paths := config.Paths{Home: t.TempDir()}
-		dbPath, err := paths.ProjectDB(name)
+		dbPath, err := sqlite.ProjectDB(paths.Home, name)
 		if err != nil {
 			t.Fatalf("ProjectDB(%q): %v", name, err)
 		}

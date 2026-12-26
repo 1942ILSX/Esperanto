@@ -5,7 +5,6 @@ package backend
 import (
 	"context"
 
-	"github.com/1942ILSX/Esperanto/internal/config"
 	"github.com/1942ILSX/Esperanto/internal/core"
 )
 
@@ -18,25 +17,27 @@ type Project interface {
 }
 
 // Provider owns project discovery and storage. List and Check must not create
-// state. Check verifies an existing project before a host takes a runtime lock.
+// state. The host passes the selected home directory as a storage namespace.
+// A provider with its own namespace can ignore home.
+// Check verifies an existing project before a host takes a runtime lock.
 // Open must recheck existence and may only create a project when asked.
 // Return *core.Error for failures with a specific CLI or HTTP status.
 type Provider interface {
-	List(ctx context.Context, paths config.Paths) ([]string, error)
-	Check(ctx context.Context, paths config.Paths, name string) error
-	Open(ctx context.Context, paths config.Paths, name string, create bool) (Project, error)
+	List(ctx context.Context, home string) ([]string, error)
+	Check(ctx context.Context, home, name string) error
+	Open(ctx context.Context, home, name string, create bool) (Project, error)
 }
 
 // Open verifies the selected project before exposing it to a command or host.
 // A broken adapter must not silently route requests to a different board.
-func Open(ctx context.Context, provider Provider, paths config.Paths, name string, create bool) (Project, error) {
+func Open(ctx context.Context, provider Provider, home, name string, create bool) (Project, error) {
 	if provider == nil {
 		return nil, Unavailable()
 	}
-	if err := config.ValidateName(name); err != nil {
+	if err := core.ValidateProjectName(name); err != nil {
 		return nil, &core.Error{Code: core.ErrInvalid, Message: err.Error()}
 	}
-	project, err := provider.Open(ctx, paths, name, create)
+	project, err := provider.Open(ctx, home, name, create)
 	if err != nil {
 		return nil, err
 	}

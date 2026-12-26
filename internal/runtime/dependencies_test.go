@@ -10,7 +10,8 @@ import (
 // accidentally importing a default implementation would force every build to
 // ship that implementation, even an API-only host with a different backend.
 func TestModuleDependencies(t *testing.T) {
-	cmd := exec.CommandContext(t.Context(), "go", "list", "-mod=readonly", "-f", `{{.ImportPath}} {{join .Deps " "}}`, ".", "../web", "../core", "../ui", "../config/fileconfig", "../sqlite", "../cli")
+	cmd := exec.CommandContext(t.Context(), "go", "list", "-mod=readonly", "-f", `{{.ImportPath}} {{join .Deps " "}}`,
+		".", "../web", "../core", "../backend", "../config", "../ui", "../config/fileconfig", "../sqlite", "../cli")
 	data, err := cmd.CombinedOutput()
 	if err != nil {
 		t.Fatalf("go list: %v\n%s", err, data)
@@ -32,11 +33,11 @@ func TestModuleDependencies(t *testing.T) {
 				t.Errorf("%s imports default implementation %s", pkg, name)
 			case pkg == "core", pkg == "ui":
 				t.Errorf("%s depends on internal package %s", pkg, name)
-			case pkg == "web" && name != "core":
-				t.Errorf("transport depends on %s", name)
-			case pkg == "sqlite" && (name == "cli" || name == "runtime" || name == "web"):
+			case (pkg == "web" || pkg == "config" || pkg == "backend") && name != "core":
+				t.Errorf("%s depends on %s", pkg, name)
+			case pkg == "sqlite" && name != "core" && name != "backend":
 				t.Errorf("storage depends on %s", name)
-			case pkg == "config/fileconfig" && name != "config" && name != "filelock":
+			case pkg == "config/fileconfig" && name != "config" && name != "filelock" && name != "core":
 				t.Errorf("configuration depends on %s", name)
 			}
 		}

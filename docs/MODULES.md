@@ -49,6 +49,10 @@ Browser 无权读取 host profile。Display author 不改变 principal。
 
 ## Backend
 
+Backend 可以把 `home` 当作 storage namespace，也可以忽略它。只有
+[SQLite adapter](../internal/sqlite/paths.go) 需要知道 `projects/<name>/board.db`。
+[File profile](../internal/config/fileconfig/paths.go) 独立决定如何定位 `config.json` 和解析 OS identity。
+
 `List` 枚举 project。`Check` 在新 host 获取 lock 前检查目标，两者都不应创建状态。
 `Open` 只在 `create` 为真时允许新建，返回稳定的 project identity 和并发安全的 executor。
 相同 project 通过 direct、UI reuse 和 remote 三条路径应遵循同一套

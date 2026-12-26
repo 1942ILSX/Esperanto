@@ -53,17 +53,17 @@ type memoryBoard struct {
 	opens, closes atomic.Int32
 }
 
-func (*memoryBoard) List(context.Context, config.Paths) ([]string, error) {
+func (*memoryBoard) List(context.Context, string) ([]string, error) {
 	return []string{"Example"}, nil
 }
-func (*memoryBoard) Check(_ context.Context, _ config.Paths, name string) error {
+func (*memoryBoard) Check(_ context.Context, _ string, name string) error {
 	if name != "Example" {
 		return &core.Error{Code: core.ErrNotFound, Message: "missing"}
 	}
 	return nil
 }
-func (b *memoryBoard) Open(ctx context.Context, paths config.Paths, name string, create bool) (backend.Project, error) {
-	if err := b.Check(ctx, paths, name); err != nil {
+func (b *memoryBoard) Open(ctx context.Context, home, name string, create bool) (backend.Project, error) {
+	if err := b.Check(ctx, home, name); err != nil {
 		return nil, err
 	}
 	if b.opens.Add(1) == 1 && !create {
@@ -180,7 +180,7 @@ func TestReplaceableModules(t *testing.T) {
 	if board.opens.Load() != 4 || board.closes.Load() != 4 {
 		t.Fatalf("direct, UI and serve opened %d, closed %d", board.opens.Load(), board.closes.Load())
 	}
-	for _, path := range []string{paths.ProjectsDir(), paths.ConfigFile(), os.Getenv("ESPERANTO_HOME")} {
+	for _, path := range []string{filepath.Join(paths.Home, "projects"), filepath.Join(paths.Home, "config.json"), os.Getenv("ESPERANTO_HOME")} {
 		if _, err := os.Stat(path); !os.IsNotExist(err) {
 			t.Fatalf("unexpected default adapter state at %q", path)
 		}

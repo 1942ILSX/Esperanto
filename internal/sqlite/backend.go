@@ -7,7 +7,6 @@ import (
 	"os"
 
 	"github.com/1942ILSX/Esperanto/internal/backend"
-	"github.com/1942ILSX/Esperanto/internal/config"
 	"github.com/1942ILSX/Esperanto/internal/core"
 )
 
@@ -16,31 +15,34 @@ type Backend struct{}
 
 var _ backend.Provider = Backend{}
 
-func (Backend) List(ctx context.Context, paths config.Paths) ([]string, error) {
+func (Backend) List(ctx context.Context, home string) ([]string, error) {
 	if err := contextError(ctx); err != nil {
 		return nil, err
 	}
-	return paths.ListLocalProjects()
+	return listLocalProjects(home)
 }
 
 // CheckName protects case-insensitive filesystems from aliasing projects,
 // including when restoring a project that does not yet exist.
-func CheckName(paths config.Paths, name string) error {
-	if err := config.CheckProjectNameCase(paths.ProjectsDir(), name); err != nil {
+func CheckName(home, name string) error {
+	if err := checkHome(home); err != nil {
+		return err
+	}
+	if err := checkProjectNameCase(projectsDir(home), name); err != nil {
 		return projectError(name, err)
 	}
 	return nil
 }
 
-func (Backend) Check(ctx context.Context, paths config.Paths, name string) error {
+func (Backend) Check(ctx context.Context, home, name string) error {
 	if err := contextError(ctx); err != nil {
 		return err
 	}
-	path, err := paths.ProjectDB(name)
+	path, err := ProjectDB(home, name)
 	if err != nil {
 		return &core.Error{Code: core.ErrInvalid, Message: err.Error()}
 	}
-	if err := CheckName(paths, name); err != nil {
+	if err := CheckName(home, name); err != nil {
 		return err
 	}
 	if _, err := os.Stat(path); err != nil {
@@ -49,11 +51,11 @@ func (Backend) Check(ctx context.Context, paths config.Paths, name string) error
 	return nil
 }
 
-func (Backend) Open(ctx context.Context, paths config.Paths, name string, create bool) (backend.Project, error) {
+func (Backend) Open(ctx context.Context, home, name string, create bool) (backend.Project, error) {
 	if err := contextError(ctx); err != nil {
 		return nil, err
 	}
-	path, err := paths.ProjectDB(name)
+	path, err := ProjectDB(home, name)
 	if err != nil {
 		return nil, &core.Error{Code: core.ErrInvalid, Message: err.Error()}
 	}

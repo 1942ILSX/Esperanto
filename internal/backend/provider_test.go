@@ -6,7 +6,6 @@ import (
 	"testing"
 
 	"github.com/1942ILSX/Esperanto/internal/backend"
-	"github.com/1942ILSX/Esperanto/internal/config"
 	"github.com/1942ILSX/Esperanto/internal/core"
 )
 
@@ -25,7 +24,7 @@ type brokenProvider struct {
 	project backend.Project
 }
 
-func (p brokenProvider) Open(context.Context, config.Paths, string, bool) (backend.Project, error) {
+func (p brokenProvider) Open(context.Context, string, string, bool) (backend.Project, error) {
 	return p.project, nil
 }
 
@@ -39,7 +38,7 @@ func TestOpenFailsClosed(t *testing.T) {
 		{brokenProvider{}, core.ErrUnavailable},
 		{brokenProvider{project: bad}, core.ErrConflict},
 	} {
-		p, err := backend.Open(t.Context(), tc.provider, config.Paths{}, "Example", false)
+		p, err := backend.Open(t.Context(), tc.provider, "", "Example", false)
 		var detail *core.Error
 		if p != nil || !errors.As(err, &detail) || detail.Code != tc.code {
 			t.Fatalf("Open = %v, %v, want %s", p, err, tc.code)

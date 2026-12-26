@@ -151,7 +151,7 @@ func (m Modules) StartUI(ctx context.Context, opts UIOptions) (*ServerHandle, er
 	if ctx == nil {
 		ctx = context.Background()
 	}
-	if err := config.ValidateName(opts.ProjectName); err != nil {
+	if err := core.ValidateProjectName(opts.ProjectName); err != nil {
 		return nil, &core.Error{Code: core.ErrInvalid, Message: fmt.Sprintf("invalid project name: %v", err)}
 	}
 	addr := opts.Addr
@@ -192,7 +192,7 @@ func (m Modules) StartUI(ctx context.Context, opts UIOptions) (*ServerHandle, er
 	if m.Backend == nil {
 		return nil, backend.Unavailable()
 	}
-	if err := m.Backend.Check(ctx, opts.Paths, opts.ProjectName); err != nil {
+	if err := m.Backend.Check(ctx, opts.Paths.Home, opts.ProjectName); err != nil {
 		return nil, err
 	}
 	lockPath := filepath.Join(runDir, "backend.lock")
@@ -221,7 +221,7 @@ func (m Modules) StartUI(ctx context.Context, opts UIOptions) (*ServerHandle, er
 		}
 	}()
 
-	project, err := backend.Open(ctx, m.Backend, opts.Paths, opts.ProjectName, false)
+	project, err := backend.Open(ctx, m.Backend, opts.Paths.Home, opts.ProjectName, false)
 	if err != nil {
 		return nil, err
 	}
@@ -379,7 +379,7 @@ func (m Modules) StartServe(ctx context.Context, opts ServeOptions) (*ServerHand
 	if ctx == nil {
 		ctx = context.Background()
 	}
-	if err := config.ValidateName(opts.ProjectName); err != nil {
+	if err := core.ValidateProjectName(opts.ProjectName); err != nil {
 		return nil, &core.Error{Code: core.ErrInvalid, Message: fmt.Sprintf("invalid project name: %v", err)}
 	}
 	addr := opts.Addr
@@ -437,7 +437,7 @@ func (m Modules) StartServe(ctx context.Context, opts ServeOptions) (*ServerHand
 	if m.Backend == nil {
 		return nil, backend.Unavailable()
 	}
-	if err := m.Backend.Check(ctx, opts.Paths, opts.ProjectName); err != nil {
+	if err := m.Backend.Check(ctx, opts.Paths.Home, opts.ProjectName); err != nil {
 		return nil, err
 	}
 	lockPath := filepath.Join(runDir, "backend.lock")
@@ -471,7 +471,7 @@ func (m Modules) StartServe(ctx context.Context, opts ServeOptions) (*ServerHand
 		}
 	}()
 
-	project, err := backend.Open(ctx, m.Backend, opts.Paths, opts.ProjectName, false)
+	project, err := backend.Open(ctx, m.Backend, opts.Paths.Home, opts.ProjectName, false)
 	if err != nil {
 		return nil, err
 	}

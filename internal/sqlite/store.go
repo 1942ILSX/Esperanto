@@ -15,7 +15,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/1942ILSX/Esperanto/internal/config"
 	"github.com/1942ILSX/Esperanto/internal/core"
 	moderncsqlite "modernc.org/sqlite" // Register the pure-Go SQLite database/sql driver.
 	sqliteLib "modernc.org/sqlite/lib"
@@ -75,7 +74,7 @@ func Open(path string, opts OpenOptions) (*Store, error) {
 		trimmedName := strings.TrimSpace(opts.Name)
 		switch {
 		case trimmedName != "" && strings.EqualFold(dirName, trimmedName):
-			if err := config.CheckProjectNameCase(projectsDir, trimmedName); err != nil {
+			if err := checkProjectNameCase(projectsDir, trimmedName); err != nil {
 				return nil, fmt.Errorf("open store %q: %w", absPath, err)
 			}
 		case trimmedName == "" && filepath.Base(projectsDir) == "projects":
@@ -83,7 +82,7 @@ func Open(path string, opts OpenOptions) (*Store, error) {
 			if strings.EqualFold(requestedDirName, dirName) {
 				checkName = requestedDirName
 			}
-			if err := config.CheckProjectNameCase(projectsDir, checkName); err != nil {
+			if err := checkProjectNameCase(projectsDir, checkName); err != nil {
 				return nil, fmt.Errorf("open store %q: %w", absPath, err)
 			}
 		}

@@ -54,7 +54,7 @@ type projectSnapshot struct {
 
 func readProjectSnapshot(t *testing.T, paths config.Paths, projectName string) projectSnapshot {
 	t.Helper()
-	dbPath, err := paths.ProjectDB(projectName)
+	dbPath, err := sqlite.ProjectDB(paths.Home, projectName)
 	if err != nil {
 		t.Fatalf("ProjectDB(%q): %v", projectName, err)
 	}

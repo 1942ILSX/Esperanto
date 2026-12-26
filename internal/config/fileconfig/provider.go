@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/1942ILSX/Esperanto/internal/config"
+	"github.com/1942ILSX/Esperanto/internal/core"
 	"github.com/1942ILSX/Esperanto/internal/filelock"
 )
 
@@ -29,7 +30,7 @@ func At(paths config.Paths) Provider {
 
 func (p Provider) Paths() (config.Paths, error) {
 	if p.paths == nil {
-		return config.ResolvePaths(p.Getenv)
+		return ResolvePaths(p.Getenv)
 	}
 	if strings.TrimSpace(p.paths.Home) == "" || strings.ContainsRune(p.paths.Home, 0) {
 		return config.Paths{}, config.ErrInvalidHome
@@ -37,7 +38,7 @@ func (p Provider) Paths() (config.Paths, error) {
 	return *p.paths, nil
 }
 
-func (p Provider) Identity() string { return config.CurrentIdentity(p.Getenv) }
+func (p Provider) Identity() string { return CurrentIdentity(p.Getenv) }
 
 func (p Provider) DefaultProject() string {
 	if p.Getenv != nil {
@@ -54,7 +55,7 @@ func (p Provider) read(ctx context.Context) (Config, error) {
 	if err != nil {
 		return Config{}, err
 	}
-	return LoadConfig(paths.ConfigFile())
+	return LoadConfig(ConfigFile(paths.Home))
 }
 
 func (p Provider) Servers(ctx context.Context) (map[string]string, error) {
@@ -85,7 +86,7 @@ func (p Provider) PutServer(ctx context.Context, server config.ServerConfig) err
 	if err != nil {
 		return err
 	}
-	if err := config.ValidateName(server.Name); err != nil {
+	if err := core.ValidateProjectName(server.Name); err != nil {
 		return err
 	}
 	if err := config.ValidateServerURL(server.URL); err != nil {
@@ -99,7 +100,7 @@ func (p Provider) PutServer(ctx context.Context, server config.ServerConfig) err
 		return config.ErrBusy
 	}
 	defer func() { _ = lock.Release() }()
-	path := paths.ConfigFile()
+	path := ConfigFile(paths.Home)
 	cfg, err := LoadConfig(path)
 	if err != nil {
 		return fmt.Errorf("load config: %w", err)

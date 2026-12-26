@@ -317,7 +317,7 @@ func (c *DirectConnector) Open(ctx context.Context, ref config.ProjectRef, creat
 
 // OpenDirect opens the selected backend after any local discovery checks.
 func OpenDirect(ctx context.Context, b backend.Provider, paths config.Paths, name string, create bool) (Session, error) {
-	project, err := backend.Open(ctx, b, paths, name, create)
+	project, err := backend.Open(ctx, b, paths.Home, name, create)
 	if err != nil {
 		return Session{}, err
 	}

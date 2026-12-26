@@ -701,7 +701,7 @@ func TestRemoteFailureNeverCreatesLocalCopy(t *testing.T) {
 
 	deadOrigin := closedLoopbackOrigin(t)
 	clientPaths := config.Paths{Home: t.TempDir()}
-	if err := fileconfig.SaveConfig(clientPaths.ConfigFile(), fileconfig.Config{
+	if err := fileconfig.SaveConfig(fileconfig.ConfigFile(clientPaths.Home), fileconfig.Config{
 		Version: 1,
 		Servers: map[string]config.ServerConfig{
 			"badtok": {Name: "badtok", URL: handle.Origin, Token: rand.Text()},
@@ -741,12 +741,12 @@ func TestRemoteFailureNeverCreatesLocalCopy(t *testing.T) {
 	}
 
 	for _, name := range []string{"atlas", "other"} {
-		dir := filepath.Join(clientPaths.ProjectsDir(), name)
+		dir := filepath.Join(clientPaths.Home, "projects", name)
 		if _, err := os.Stat(dir); !errors.Is(err, os.ErrNotExist) {
 			t.Fatalf("remote failure created local project dir %q: err=%v", dir, err)
 		}
 	}
-	projects, err := clientPaths.ListLocalProjects()
+	projects, err := (sqlite.Backend{}).List(t.Context(), clientPaths.Home)
 	if err != nil || len(projects) != 0 {
 		t.Fatalf("client local projects = (%v, %v), want empty", projects, err)
 	}
@@ -879,7 +879,7 @@ func TestEndToEndConnectAndRemoteCLI(t *testing.T) {
 	}
 
 	// Client projects directory must remain absent or completely empty.
-	entries, err := os.ReadDir(clientPaths.ProjectsDir())
+	entries, err := os.ReadDir(filepath.Join(clientPaths.Home, "projects"))
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("ReadDir(client projects): %v", err)
 	}

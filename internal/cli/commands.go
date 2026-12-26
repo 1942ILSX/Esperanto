@@ -312,7 +312,7 @@ func (a *App) runProjects(ctx context.Context, combined []string) (bool, error) 
 	if a.backend == nil {
 		return jsonMode, backend.Unavailable()
 	}
-	localProjects, err := a.backend.List(ctx, paths)
+	localProjects, err := a.backend.List(ctx, paths.Home)
 	if err != nil {
 		return jsonMode, err
 	}

@@ -33,7 +33,7 @@ func Connect(ctx context.Context, settings config.Provider, alias, rawURL, token
 	if _, err := settings.Paths(); err != nil {
 		return core.Project{}, profileError(err)
 	}
-	if err := config.ValidateName(alias); err != nil {
+	if err := core.ValidateProjectName(alias); err != nil {
 		return core.Project{}, &core.Error{Code: core.ErrInvalid, Message: fmt.Sprintf("invalid server alias: %v", err)}
 	}
 	origin, err := web.ParseOrigin(rawURL)

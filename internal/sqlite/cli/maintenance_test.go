@@ -44,7 +44,7 @@ func newMaintenanceTestApp(t *testing.T) (*cli.App, config.Paths, *bytes.Buffer,
 
 func seedMaintenanceProject(t *testing.T, paths config.Paths, name string) (string, core.Project) {
 	t.Helper()
-	dbPath, err := paths.ProjectDB(name)
+	dbPath, err := sqlite.ProjectDB(paths.Home, name)
 	if err != nil {
 		t.Fatalf("ProjectDB(%q): %v", name, err)
 	}
@@ -171,7 +171,7 @@ func TestRestoreCorruptBackupReturnsInvalidWithoutCreatingDB(t *testing.T) {
 		t.Fatalf("expected invalid error code in stderr, got %s", stderr.String())
 	}
 
-	dbPath, err := paths.ProjectDB("fresh")
+	dbPath, err := sqlite.ProjectDB(paths.Home, "fresh")
 	if err != nil {
 		t.Fatalf("ProjectDB: %v", err)
 	}
@@ -188,7 +188,7 @@ func TestRestoreCorruptBackupReturnsInvalidWithoutCreatingDB(t *testing.T) {
 		t.Fatalf("expected backend.lock released after failed restore, locked=%v err=%v", locked, err)
 	}
 
-	projects, err := paths.ListLocalProjects()
+	projects, err := (sqlite.Backend{}).List(t.Context(), paths.Home)
 	if err != nil {
 		t.Fatalf("ListLocalProjects: %v", err)
 	}
@@ -1428,7 +1428,7 @@ func TestRestorePreflightFailsBeforeAcquiringLock(t *testing.T) {
 			name := "db" + suffix
 			t.Run(name, func(t *testing.T) {
 				app, paths, stdout, stderr := newMaintenanceTestApp(t)
-				dbPath, err := paths.ProjectDB("occupied")
+				dbPath, err := sqlite.ProjectDB(paths.Home, "occupied")
 				if err != nil {
 					t.Fatalf("ProjectDB: %v", err)
 				}

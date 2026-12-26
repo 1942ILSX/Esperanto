@@ -69,7 +69,7 @@ func buildEsperantoBinary(t *testing.T) string {
 func seedBench10kProject(t *testing.T, paths config.Paths, projectName string) {
 	t.Helper()
 	start := time.Now()
-	dbPath, err := paths.ProjectDB(projectName)
+	dbPath, err := sqlite.ProjectDB(paths.Home, projectName)
 	if err != nil {
 		t.Fatalf("ProjectDB(%q): %v", projectName, err)
 	}
@@ -442,7 +442,7 @@ func TestBench10kPostsCLI(t *testing.T) {
 
 	clientHome := t.TempDir()
 	clientPaths := config.Paths{Home: clientHome}
-	if err := fileconfig.SaveConfig(clientPaths.ConfigFile(), fileconfig.Config{
+	if err := fileconfig.SaveConfig(fileconfig.ConfigFile(clientPaths.Home), fileconfig.Config{
 		Version: 1,
 		Servers: map[string]config.ServerConfig{
 			"lab": {Name: "lab", URL: serveHandle.Origin, Token: serveHandle.Token},

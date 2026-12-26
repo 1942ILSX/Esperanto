@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/1942ILSX/Esperanto/internal/config"
+	"github.com/1942ILSX/Esperanto/internal/core"
 )
 
 // ConfigVersion is the current user configuration file schema version.
@@ -91,7 +92,7 @@ func SaveConfig(path string, cfg Config) error {
 		Servers: make(map[string]config.ServerConfig, len(cfg.Servers)),
 	}
 	for alias, srv := range cfg.Servers {
-		if err := config.ValidateName(alias); err != nil {
+		if err := core.ValidateProjectName(alias); err != nil {
 			return fmt.Errorf("invalid server alias: %w", err)
 		}
 		if srv.Name != "" && srv.Name != alias {

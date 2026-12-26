@@ -1214,7 +1214,7 @@ func TestFullAtlasHandoffForwardAndReversed(t *testing.T) {
 	env.mustRunJSON("--project", "beta", "--json", "post", "Second project seed")
 	const secretToken = "secret-do-not-print"
 	paths := config.Paths{Home: env.home}
-	if err := fileconfig.SaveConfig(paths.ConfigFile(), fileconfig.Config{
+	if err := fileconfig.SaveConfig(fileconfig.ConfigFile(paths.Home), fileconfig.Config{
 		Version: fileconfig.ConfigVersion,
 		Servers: map[string]config.ServerConfig{
 			"lab": {

@@ -40,7 +40,7 @@ type soakWorkerResult struct {
 
 func seedSoakProject(t *testing.T, paths config.Paths, projectName string) (core.Project, []string) {
 	t.Helper()
-	dbPath, err := paths.ProjectDB(projectName)
+	dbPath, err := sqlite.ProjectDB(paths.Home, projectName)
 	if err != nil {
 		t.Fatalf("ProjectDB(%q): %v", projectName, err)
 	}
@@ -316,7 +316,7 @@ func assertSoakInvariants(t *testing.T, paths config.Paths, projectName string, 
 		}
 	}
 
-	dbPath, err := paths.ProjectDB(projectName)
+	dbPath, err := sqlite.ProjectDB(paths.Home, projectName)
 	if err != nil {
 		t.Fatalf("ProjectDB(%q): %v", projectName, err)
 	}

@@ -466,11 +466,11 @@ func resolveMaintenancePaths(app *cli.App, ref config.ProjectRef) (config.Paths,
 		}
 		return config.Paths{}, "", &core.Error{Code: code, Message: err.Error()}
 	}
-	dbPath, err := paths.ProjectDB(ref.Name)
+	dbPath, err := sqlite.ProjectDB(paths.Home, ref.Name)
 	if err != nil {
 		return config.Paths{}, "", &core.Error{Code: core.ErrInvalid, Message: err.Error()}
 	}
-	if err := sqlite.CheckName(paths, ref.Name); err != nil {
+	if err := sqlite.CheckName(paths.Home, ref.Name); err != nil {
 		return config.Paths{}, "", err
 	}
 	return paths, dbPath, nil
