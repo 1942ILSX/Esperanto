@@ -3,7 +3,7 @@
 ## 开始工作
 
 用 GoLand 打开包含 [go.mod](go.mod) 的 repository 根目录。
-当前 Go module 为 `github.com/1942ILSX/Esperanto`，最低版本为 Go 1.27，
+当前 Go module 为 `github.com/1942ILSX/Esperanto`，最低版本为 Go 1.27.5，
 唯一直接外部依赖为 `modernc.org/sqlite v1.64.0`。
 从[公开 Go 入口](esperanto.go)选择 UI、Config 和 Backend。修改 provider 时先看[替换说明](docs/MODULES.md)。
 可执行应用程序入口位于 [`cmd/esperanto`](cmd/esperanto)，历史存储验证保留在
@@ -59,6 +59,8 @@ Windows 上的 ACL、`LockFileEx` 文件锁、路径规则和进程中断仍需�
 [Handoff](ui/browser_test/handoff.mjs) 用临时 `ESPERANTO_HOME`、loopback server 和
 独立 browser profile，在 1440 px 和 375 px 下验证 Web UI 发出 Review、CLI
 读取 reference 并回复、Web UI 核验 evidence、CLI 回读状态的完整过程。
+交换角色后，CLI 提出 Review，Web UI 在刷新后恢复 draft 并提交回复。CLI 核验后，
+Web UI 再执行 ACK，并确认另一位 consumer 的进度保持独立。
 测试使用 synthetic data，拦截页面的外部请求，不读写系统 clipboard。
 
 本项单独需要 Node.js、Playwright 和 Chromium。可以用已有的 Playwright 环境，

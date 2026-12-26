@@ -7,9 +7,9 @@ agent 从 CLI 找到原话、回应并附上 evidence，人核对后确认结论
 ## Modular build
 
 [UI、Config 和 Backend](MODULES.md) 已有公开的 Go interfaces 和独立的替换示例。
-本轮在 macOS 上跑通默认 Web UI 和外置 UI 的交接。[验证范围与 CLI benchmark](FEASIBILITY.md#modular-build)
-单独记录。下表保留 M1–M56 的验收历史。下一步在 Windows 实机上复跑交接，
-并用相同的真实任务比较人和 agent 查找原文、附上 evidence 和确认结果所需的操作。
+本轮在 macOS 上跑通默认和外置 Web UI 的双向交接，并在 Windows 11 与 macOS 之间互换 host。
+[验证范围与 CLI benchmark](FEASIBILITY.md#modular-build) 单独记录。下表保留 M1–M56 的验收历史。
+下一步用相同的真实任务比较人和 agent 查找原文、附上 evidence 和确认结果所需的操作。
 
 ## 1. 按协作需求安排交付
 

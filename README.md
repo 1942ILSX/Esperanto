@@ -54,7 +54,7 @@ Windows 上的 agent 仍能继续工作。
 
 ## 现在可以运行什么
 
-在 repository 根目录使用 Go 1.27 或更新版本。`go.mod` 仅包含单一直接外部依赖
+在 repository 根目录使用 Go 1.27.5 或更新版本。`go.mod` 仅包含单一直接外部依赖
 `modernc.org/sqlite v1.64.0`。
 
 ```sh
@@ -84,7 +84,8 @@ Go 测试使用临时目录与 synthetic fixtures，覆盖 `core`、`internal/sq
 ## 验证范围
 
 [Modular build](docs/FEASIBILITY.md#modular-build) 已在 macOS arm64 上验证默认与 headless 两种 build、
-独立 Go module 接入及 Web UI ↔ CLI 交接。参见 [Roadmap](docs/ROADMAP.md) 和
+独立 Go module 接入及 Web UI ↔ CLI 双向交接。Windows 11 x64 通过 13 套自包含测试，
+并与 macOS 轮流担任 host，验证跨机读写、重试和断线恢复。参见 [Roadmap](docs/ROADMAP.md) 和
 [可选的 Browser smoke test](CONTRIBUTING.md#可选的-browser-smoke-test)。
 
 ### M1–M56 验证记录

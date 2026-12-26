@@ -102,6 +102,45 @@ async function handoff(browser, env, server, viewport) {
   assert.equal(checked.status, 'RESPONDED');
   assert.equal(checked.verified, true);
   assert.equal(checked.evidence_id, evidence.id);
+
+  // Reverse the roles. The browser must preserve the draft across a reload
+  // and leave verification to the requester on the CLI.
+  const request = command(env, [
+    'ask', item.post_id, '--to', 'human', '--kind', 'action', 'Confirm the search result.',
+  ]).item;
+  await page.evaluate((id) => { location.hash = 'item/' + id; }, request.id);
+  const badge = reader.getByRole('button', {name: 'Copy reference for ' + request.id});
+  const openReply = async () => {
+    await badge.waitFor();
+    await click(reader, 'Respond');
+    await modal.getByRole('tab', {name: 'Write new reply'}).click();
+  };
+  const body = '搜索「对空」能找到原文。';
+  const draft = modal.getByPlaceholder('Write your reply…');
+  await openReply();
+  await draft.fill(body);
+  await modal.getByText('Draft saved locally.', {exact: true}).waitFor();
+  await click(modal, 'Cancel');
+  await page.reload();
+  await openReply();
+  assert.equal(await draft.inputValue(), body);
+  await submit('Submit response');
+  await reader.getByText('Responded', {exact: true}).first().waitFor();
+  const answered = command(env, ['show', request.id]).item;
+  assert.equal(answered.status, 'RESPONDED');
+  assert.ok(!answered.verified);
+  assert.equal(command(env, ['show', answered.response_id]).post.body, body);
+  command(env, ['verify', request.id, '--evidence', answered.response_id]);
+  await page.reload();
+  await reader.getByText('Verified', {exact: true}).first().waitFor();
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+
+  // Reading changes in one consumer must not advance another's cursor.
+  await page.evaluate(() => { location.hash = 'catchup'; });
+  await click(page, 'Mark changes read (ACK)');
+  await page.getByText('All caught up', {exact: true}).first().waitFor();
+  assert.ok(command(env, ['catchup', '--consumer', 'delta-independent']).events.length > 0);
+  assert.equal(command(env, ['show', request.id]).item.verified, true);
   assert.deepEqual(failures, []);
 }
 

@@ -5,14 +5,25 @@
 
 ## Modular build
 
-2026-12-26 在 macOS arm64、Go 1.27.3 上验证，使用 synthetic fixtures。
+2026-12-26 至 27 日使用 Go 1.27.5 和 synthetic fixtures 验证。以下为当前 build 的结果，
+M1–M56 的历史数据另列在下文。
 
 - 一个外部 Go module 同时换掉三个默认实现。在移除默认 UI、fileconfig 和 SQLite 实现的
   checkout 上，local direct、host reuse 和 remote client 仍能读写。维护操作按 Backend 的能力开放。
   [Modules](MODULES.md) 列出接口和可复跑的 contract tests。
+- macOS arm64 的 standard、headless 和 `-race` 三轮各通过 1,715 个 test 和 subtest。
+  184 项 JavaScript tests 通过。9 个 Go fuzz targets 各跑 10 秒，共 4,635,128 次执行，未发生 crash。
 - Chrome 在 1440 px 和 375 px 下分别用默认 binary 和 `headless` + `--ui-dir`
-  跑通 [Web UI ↔ CLI 交接](../ui/browser_test/handoff.mjs)。Windows amd64 默认 build
-  和 Linux amd64 headless build 本轮只做 cross-build。M1–M56 的实机验证数据另列在下文。
+  跑通 [Web UI ↔ CLI 双向交接](../ui/browser_test/handoff.mjs)，包括 draft 恢复和独立 ACK。
+- Windows 11 x64 运行了 13 套自包含测试，共 1,661 项通过。11 项 skip 涉及 POSIX、symlink
+  和独立 benchmark。需要 Go toolchain 的 dependency test 和 CLI build tests 在 macOS 上执行。
+  Linux amd64 的两种 build 仅做 cross-build 和 `go vet`。
+- macOS 和 Windows 经 SSH tunnel 轮流担任 host。重复提交同一个 request ID 只生成一条回复，
+  断线后未创建本地副本。强制结束 Windows host 后，直接读取的内容一致，`doctor` 通过。
+  Windows 的 NTFS ACL 自动检查仍为 `warn`。
+- 在 macOS 上用 M56 和新版互换 host 和 client，共有的 CLI 命令能读写同一个 project。
+  新版可继续写入旧 project，保留已核验的 Review。旧 host 忽略 thread offset 时，
+  新 client 返回 exit code 4。升级顺序见 [User Guide](USER_GUIDE.md#client)。
 
 [CLI benchmark](../internal/runtime/bench10k_test.go) 写入 10,000 条 Post 和 200 个 Review item。
 每个 command 先执行一次，再执行 15 次取 warm p95，单位为 ms。每次都启动和退出独立 CLI process。
@@ -20,11 +31,11 @@
 
 | Path | 首次 `brief` | `brief` p95 | `catchup` p95 | `search` p95 |
 | --- | ---: | ---: | ---: | ---: |
-| local direct | 297.6 | 12.4 | 8.5 | 9.2–16.2 |
-| local UI reuse | 10.5 | 9.2 | 8.5 | 8.6–15.5 |
-| remote serve | 9.5 | 9.3 | 8.9 | 8.8–15.3 |
+| local direct | 275.1 | 14.3 | 13.0 | 14.9–24.2 |
+| local UI reuse | 13.9 | 14.1 | 15.1 | 14.3–22.6 |
+| remote serve | 14.1 | 14.3 | 14.3 | 14.0–22.6 |
 
-三个 path 在同一台机器顺序运行，共用一次 build。首次 `brief` 包含第一次执行该 binary 的开销。
+三个 path 在同一台 macOS arm64 机器上顺序运行，共用一次 build。首次 `brief` 包含第一次执行该 binary 的开销。
 没有清空 OS cache。两个 HTTP path 都使用 loopback，跨机器的 network latency 需要另测。
 
 ```sh

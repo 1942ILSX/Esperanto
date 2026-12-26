@@ -24,7 +24,7 @@ project 名、alias 和自己的署名，再读取消息。没有远程 alias �
 ## Setup
 
 已有 `esperanto` binary 可直接运行 `esperanto --help`。从 source build 时，在
-[repository 根目录](../README.md) 使用 Go 1.27 或更新版本。首次 build 需要取得 Go modules。
+[repository 根目录](../README.md) 使用 Go 1.27.5 或更新版本。首次 build 需要取得 Go modules。
 标准 binary 内置 Web UI，日常使用无需单独安装 Node.js、SQLite 或后台服务。
 如果想省去内置 UI，参见 [Module choices](#module-choices)。
 
@@ -473,9 +473,11 @@ remote command 会先核验 project 名和 `connect` 保存的 project ID。两�
 `ui --json` 输出当前 project ID，browser 仍需单独登录。
 remote `ui` 不能用 `--addr`。任务结束时关闭 tunnel，host 按 `Ctrl+C` 停止 `serve`。
 
-如果 host 仍是 M56，先用 `brief`、`show`、`thread`、`catchup` 等基本 command。
-用 `show -` 仍可接收 JSON reference。升级 host 后再加 `--compact`、`thread --offset`
-或 `reviews --filter needs-you`。旧 host 无法提供指定的 Thread 页，新 CLI 会拒绝重复的第一页。
+分批升级时可以先换 host。M56 的 CLI 仍能用 `brief`、`show`、`thread`、`catchup`，以及
+`reply` 和 `respond`。需要 `posts`、`reviews` 或 `show -` 时再升级 CLI。
+如果先升级了 CLI，连接 M56 host 时可用 `show -` 接收 JSON reference。升级 host 后再加
+`--compact`、`thread --offset` 或 `reviews --filter needs-you`。旧 host 忽略 thread offset 时，
+新 CLI 会返回 exit code 4，避免重复读取第一页。
 
 ### HTTPS
 
