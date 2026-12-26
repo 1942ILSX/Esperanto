@@ -20,7 +20,9 @@ import (
 
 	"github.com/1942ILSX/Esperanto/internal/cli"
 	"github.com/1942ILSX/Esperanto/internal/config"
+	"github.com/1942ILSX/Esperanto/internal/config/fileconfig"
 	"github.com/1942ILSX/Esperanto/internal/core"
+	"github.com/1942ILSX/Esperanto/internal/filelock"
 	"github.com/1942ILSX/Esperanto/internal/sqlite"
 	"github.com/1942ILSX/Esperanto/internal/web"
 )
@@ -52,10 +54,10 @@ func (s *modeSpyConnector) lastMode() string {
 }
 
 func newHybridTestApp(paths config.Paths, stdin io.Reader) (*cli.App, *modeSpyConnector, *bytes.Buffer, *bytes.Buffer) {
-	spy := &modeSpyConnector{inner: NewHybridConnector(&paths)}
+	spy := &modeSpyConnector{inner: testConnector(paths)}
 	var stdout, stderr bytes.Buffer
 	app := cli.NewApp(cli.AppOptions{
-		Paths:     &paths,
+		Config:    fileconfig.At(paths),
 		Stdin:     stdin,
 		Stdout:    &stdout,
 		Stderr:    &stderr,
@@ -89,7 +91,7 @@ func assertEndpointGoneAndUnlocked(t *testing.T, paths config.Paths, projectName
 	if _, err := os.Stat(epPath); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("endpoint.json still exists or stat failed: %v", err)
 	}
-	locked, err := IsLocked(filepath.Join(runDir, "backend.lock"))
+	locked, err := filelock.IsLocked(filepath.Join(runDir, "backend.lock"))
 	if err != nil || locked {
 		t.Fatalf("backend.lock after shutdown: locked=%v err=%v, want (false, nil)", locked, err)
 	}
@@ -254,7 +256,7 @@ func TestUIReconnectGraceAndCLINonExtension(t *testing.T) {
 		t.Fatalf("logout status = %d, want 204", code)
 	}
 
-	conn := NewHybridConnector(&paths)
+	conn := testConnector(paths)
 	ticker := time.NewTicker(25 * time.Millisecond)
 	defer ticker.Stop()
 
@@ -449,13 +451,13 @@ func TestStaleEndpointRecoveryAndLiveLockFailure(t *testing.T) {
 		if err != nil {
 			t.Fatalf("ProjectRunDir: %v", err)
 		}
-		lock, acquired, err := TryAcquire(filepath.Join(runDir, "backend.lock"))
+		lock, acquired, err := filelock.TryAcquire(filepath.Join(runDir, "backend.lock"))
 		if err != nil || !acquired {
-			t.Fatalf("TryAcquire: acquired=%v err=%v", acquired, err)
+			t.Fatalf("filelock.TryAcquire: acquired=%v err=%v", acquired, err)
 		}
 
 		epPath := filepath.Join(runDir, "endpoint.json")
-		conn := NewHybridConnector(&paths)
+		conn := testConnector(paths)
 		deadOrigin := closedLoopbackOrigin(t)
 
 		cases := []struct {
@@ -699,7 +701,7 @@ func TestRemoteFailureNeverCreatesLocalCopy(t *testing.T) {
 
 	deadOrigin := closedLoopbackOrigin(t)
 	clientPaths := config.Paths{Home: t.TempDir()}
-	if err := config.SaveConfig(clientPaths.ConfigFile(), config.Config{
+	if err := fileconfig.SaveConfig(clientPaths.ConfigFile(), fileconfig.Config{
 		Version: 1,
 		Servers: map[string]config.ServerConfig{
 			"badtok": {Name: "badtok", URL: handle.Origin, Token: rand.Text()},

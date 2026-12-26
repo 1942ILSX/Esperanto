@@ -1,8 +1,6 @@
 //go:build !windows
 
-// Package runtime coordinates local backend locking, endpoint discovery,
-// hybrid direct/reuse/remote CLI routing, and UI/serve/connect lifecycles.
-package runtime
+package filelock
 
 import (
 	"errors"

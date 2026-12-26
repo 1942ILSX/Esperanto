@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/1942ILSX/Esperanto/internal/config"
+	"github.com/1942ILSX/Esperanto/internal/config/fileconfig"
 	"github.com/1942ILSX/Esperanto/internal/core"
 	"github.com/1942ILSX/Esperanto/internal/sqlite"
 )
@@ -441,7 +442,7 @@ func TestBench10kPostsCLI(t *testing.T) {
 
 	clientHome := t.TempDir()
 	clientPaths := config.Paths{Home: clientHome}
-	if err := config.SaveConfig(clientPaths.ConfigFile(), config.Config{
+	if err := fileconfig.SaveConfig(clientPaths.ConfigFile(), fileconfig.Config{
 		Version: 1,
 		Servers: map[string]config.ServerConfig{
 			"lab": {Name: "lab", URL: serveHandle.Origin, Token: serveHandle.Token},

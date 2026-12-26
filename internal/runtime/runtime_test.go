@@ -20,7 +20,9 @@ import (
 
 	"github.com/1942ILSX/Esperanto/internal/cli"
 	"github.com/1942ILSX/Esperanto/internal/config"
+	"github.com/1942ILSX/Esperanto/internal/config/fileconfig"
 	"github.com/1942ILSX/Esperanto/internal/core"
+	"github.com/1942ILSX/Esperanto/internal/filelock"
 	"github.com/1942ILSX/Esperanto/internal/sqlite"
 	"github.com/1942ILSX/Esperanto/internal/web"
 )
@@ -57,26 +59,26 @@ func TestFileLockLifecycle(t *testing.T) {
 	dir := t.TempDir()
 	missing := filepath.Join(dir, "never-created", "backend.lock")
 
-	locked, err := IsLocked(missing)
+	locked, err := filelock.IsLocked(missing)
 	if err != nil || locked {
-		t.Fatalf("IsLocked(missing) = (%v, %v), want (false, nil)", locked, err)
+		t.Fatalf("filelock.IsLocked(missing) = (%v, %v), want (false, nil)", locked, err)
 	}
 	if _, err := os.Stat(filepath.Dir(missing)); !errors.Is(err, os.ErrNotExist) {
-		t.Fatalf("IsLocked created directory: err=%v", err)
+		t.Fatalf("filelock.IsLocked created directory: err=%v", err)
 	}
 
 	lockPath := filepath.Join(dir, "run", "backend.lock")
-	lock, ok, err := TryAcquire(lockPath)
+	lock, ok, err := filelock.TryAcquire(lockPath)
 	if err != nil || !ok || lock == nil {
-		t.Fatalf("TryAcquire = (%v, %v, %v), want acquired", lock, ok, err)
+		t.Fatalf("filelock.TryAcquire = (%v, %v, %v), want acquired", lock, ok, err)
 	}
 
-	if other, ok2, err2 := TryAcquire(lockPath); err2 != nil || ok2 || other != nil {
-		t.Fatalf("contended TryAcquire = (%v, %v, %v), want (nil, false, nil)", other, ok2, err2)
+	if other, ok2, err2 := filelock.TryAcquire(lockPath); err2 != nil || ok2 || other != nil {
+		t.Fatalf("contended filelock.TryAcquire = (%v, %v, %v), want (nil, false, nil)", other, ok2, err2)
 	}
 
-	if locked, err = IsLocked(lockPath); err != nil || !locked {
-		t.Fatalf("IsLocked(held) = (%v, %v), want (true, nil)", locked, err)
+	if locked, err = filelock.IsLocked(lockPath); err != nil || !locked {
+		t.Fatalf("filelock.IsLocked(held) = (%v, %v), want (true, nil)", locked, err)
 	}
 
 	if err := lock.Release(); err != nil {
@@ -86,8 +88,8 @@ func TestFileLockLifecycle(t *testing.T) {
 		t.Fatalf("second Release: %v", err)
 	}
 
-	if locked, err = IsLocked(lockPath); err != nil || locked {
-		t.Fatalf("IsLocked(released) = (%v, %v), want (false, nil)", locked, err)
+	if locked, err = filelock.IsLocked(lockPath); err != nil || locked {
+		t.Fatalf("filelock.IsLocked(released) = (%v, %v), want (false, nil)", locked, err)
 	}
 }
 
@@ -145,13 +147,13 @@ func TestHybridConnectorLockedRefusesFallback(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ProjectRunDir: %v", err)
 	}
-	lock, ok, err := TryAcquire(filepath.Join(runDir, "backend.lock"))
+	lock, ok, err := filelock.TryAcquire(filepath.Join(runDir, "backend.lock"))
 	if err != nil || !ok {
-		t.Fatalf("TryAcquire: ok=%v err=%v", ok, err)
+		t.Fatalf("filelock.TryAcquire: ok=%v err=%v", ok, err)
 	}
 	defer lock.Release()
 
-	conn := NewHybridConnector(&paths)
+	conn := testConnector(paths)
 	_, err = conn.Open(context.Background(), config.ProjectRef{Name: "atlas"}, false)
 	assertCoreCode(t, err, core.ErrUnavailable)
 
@@ -189,7 +191,7 @@ func TestStartUIWatchdogAndReuse(t *testing.T) {
 		}
 
 		// CLI reuses the live UI backend.
-		conn := NewHybridConnector(&paths)
+		conn := testConnector(paths)
 		sess, err := conn.Open(context.Background(), config.ProjectRef{Name: "atlas"}, false)
 		if err != nil {
 			t.Fatalf("HybridConnector.Open: %v", err)
@@ -224,7 +226,7 @@ func TestStartUIWatchdogAndReuse(t *testing.T) {
 		if _, err := os.Stat(filepath.Join(runDir, "endpoint.json")); !errors.Is(err, os.ErrNotExist) {
 			t.Fatalf("endpoint.json was not removed on UI shutdown: %v", err)
 		}
-		if locked, err := IsLocked(filepath.Join(runDir, "backend.lock")); err != nil || locked {
+		if locked, err := filelock.IsLocked(filepath.Join(runDir, "backend.lock")); err != nil || locked {
 			t.Fatalf("backend.lock still held after shutdown: locked=%v err=%v", locked, err)
 		}
 	})
@@ -340,7 +342,7 @@ func TestStartServeAndConnect(t *testing.T) {
 	}
 
 	// Local CLI reuses serve.
-	conn := NewHybridConnector(&paths)
+	conn := testConnector(paths)
 	sess, err := conn.Open(ctx, config.ProjectRef{Name: "atlas"}, false)
 	if err != nil {
 		t.Fatalf("HybridConnector local serve reuse: %v", err)
@@ -351,14 +353,14 @@ func TestStartServeAndConnect(t *testing.T) {
 
 	// Connect rejects bad token without creating config.json.
 	clientPaths := config.Paths{Home: t.TempDir()}
-	_, err = Connect(ctx, clientPaths, "lab", h.Origin, "wrong-token")
+	_, err = Connect(ctx, fileconfig.At(clientPaths), "lab", h.Origin, "wrong-token")
 	assertCoreCode(t, err, core.ErrUnauthorized)
 	if _, statErr := os.Stat(clientPaths.ConfigFile()); !errors.Is(statErr, os.ErrNotExist) {
 		t.Fatalf("failed Connect modified config.json: err=%v", statErr)
 	}
 
 	// Connect succeeds with valid token and saves normalized config.
-	gotProj, err := Connect(ctx, clientPaths, "lab", h.Origin+"/", h.Token)
+	gotProj, err := Connect(ctx, fileconfig.At(clientPaths), "lab", h.Origin+"/", h.Token)
 	if err != nil {
 		t.Fatalf("Connect: %v", err)
 	}
@@ -367,7 +369,7 @@ func TestStartServeAndConnect(t *testing.T) {
 	}
 
 	// Remote HybridConnector connects and executes over HTTP.
-	remoteConn := NewHybridConnector(&clientPaths)
+	remoteConn := testConnector(clientPaths)
 	rSess, err := remoteConn.Open(ctx, config.ProjectRef{Server: "lab", Name: "atlas"}, false)
 	if err != nil {
 		t.Fatalf("remote Open: %v", err)
@@ -410,7 +412,7 @@ func TestCLIHandlersRemoteUIAndTokenStdin(t *testing.T) {
 	var stdout, stderr bytes.Buffer
 	var openedURL string
 	app := cli.NewApp(cli.AppOptions{
-		Paths:  &paths,
+		Config: fileconfig.At(paths),
 		Stdin:  strings.NewReader("valid-secret-tok\n"),
 		Stdout: &stdout,
 		Stderr: &stderr,
@@ -443,7 +445,7 @@ func TestCLIHandlersRemoteUIAndTokenStdin(t *testing.T) {
 	stdout.Reset()
 	stderr.Reset()
 	bigApp := cli.NewApp(cli.AppOptions{
-		Paths:     &paths,
+		Config:    fileconfig.At(paths),
 		Stdin:     strings.NewReader(strings.Repeat("a", 1025)),
 		Stdout:    &stdout,
 		Stderr:    &stderr,
@@ -472,9 +474,9 @@ func TestConcurrentDirectAndIsLockedShared(t *testing.T) {
 
 		runDir, _ := paths.ProjectRunDir("atlas")
 		lockPath := filepath.Join(runDir, "backend.lock")
-		l, ok, err := TryAcquire(lockPath)
+		l, ok, err := filelock.TryAcquire(lockPath)
 		if err != nil || !ok {
-			t.Fatalf("TryAcquire: ok=%v err=%v", ok, err)
+			t.Fatalf("filelock.TryAcquire: ok=%v err=%v", ok, err)
 		}
 		_ = l.Release()
 
@@ -488,9 +490,9 @@ func TestConcurrentDirectAndIsLockedShared(t *testing.T) {
 		runDir, _ := paths.ProjectRunDir("atlas")
 		lockPath := filepath.Join(runDir, "backend.lock")
 		epPath := filepath.Join(runDir, "endpoint.json")
-		l, ok, err := TryAcquire(lockPath)
+		l, ok, err := filelock.TryAcquire(lockPath)
 		if err != nil || !ok {
-			t.Fatalf("TryAcquire: ok=%v err=%v", ok, err)
+			t.Fatalf("filelock.TryAcquire: ok=%v err=%v", ok, err)
 		}
 		_ = l.Release()
 
@@ -513,7 +515,7 @@ func TestConcurrentDirectAndIsLockedShared(t *testing.T) {
 
 func runConcurrentDirect(t *testing.T, paths config.Paths, workers int) {
 	t.Helper()
-	conn := NewHybridConnector(&paths)
+	conn := testConnector(paths)
 	errs := make(chan error, workers)
 	modes := make(chan string, workers)
 	start := make(chan struct{})
@@ -562,14 +564,14 @@ func TestConnectRunningBackendRejectsNonLoopback(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ProjectRunDir: %v", err)
 	}
-	lock, ok, err := TryAcquire(filepath.Join(runDir, "backend.lock"))
+	lock, ok, err := filelock.TryAcquire(filepath.Join(runDir, "backend.lock"))
 	if err != nil || !ok {
-		t.Fatalf("TryAcquire: ok=%v err=%v", ok, err)
+		t.Fatalf("filelock.TryAcquire: ok=%v err=%v", ok, err)
 	}
 	defer lock.Release()
 
 	epPath := filepath.Join(runDir, "endpoint.json")
-	conn := NewHybridConnector(&paths)
+	conn := testConnector(paths)
 	for _, badOrigin := range []string{
 		"https://example.com",
 		"http://example.com",
@@ -612,7 +614,7 @@ func TestStartServeDualListenerHostRestriction(t *testing.T) {
 	}
 
 	// Host CLI connects over LocalOrigin seamlessly.
-	conn := NewHybridConnector(&paths)
+	conn := testConnector(paths)
 	sess, err := conn.Open(ctx, config.ProjectRef{Name: "atlas"}, false)
 	if err != nil {
 		t.Fatalf("HybridConnector.Open: %v", err)
@@ -698,7 +700,7 @@ func TestConcurrentConnectPreservesAllAliases(t *testing.T) {
 		go func(tgt target) {
 			defer wg.Done()
 			<-start
-			got, err := Connect(context.Background(), paths, tgt.alias, tgt.srv.URL, tgt.token)
+			got, err := Connect(context.Background(), fileconfig.At(paths), tgt.alias, tgt.srv.URL, tgt.token)
 			if err != nil {
 				errs <- fmt.Errorf("connect %s: %w", tgt.alias, err)
 				return
@@ -716,7 +718,7 @@ func TestConcurrentConnectPreservesAllAliases(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	cfg, err := config.LoadConfig(paths.ConfigFile())
+	cfg, err := fileconfig.LoadConfig(paths.ConfigFile())
 	if err != nil {
 		t.Fatalf("LoadConfig: %v", err)
 	}
@@ -736,26 +738,26 @@ func TestConcurrentConnectPreservesAllAliases(t *testing.T) {
 
 func TestTryAcquireWithAttemptsRespectsContext(t *testing.T) {
 	lockPath := filepath.Join(t.TempDir(), "backend.lock")
-	holder, ok, err := TryAcquire(lockPath)
+	holder, ok, err := filelock.TryAcquire(lockPath)
 	if err != nil || !ok {
-		t.Fatalf("TryAcquire holder: ok=%v err=%v", ok, err)
+		t.Fatalf("filelock.TryAcquire holder: ok=%v err=%v", ok, err)
 	}
 	defer func() { _ = holder.Release() }()
 
 	canceledCtx, cancelNow := context.WithCancel(context.Background())
 	cancelNow()
-	if _, acq, err := tryAcquireWithAttempts(canceledCtx, lockPath, 5, time.Second); acq || !errors.Is(err, context.Canceled) {
+	if _, acq, err := filelock.AcquireWithAttempts(canceledCtx, lockPath, 5, time.Second); acq || !errors.Is(err, context.Canceled) {
 		t.Fatalf("canceled ctx: acq=%v err=%v, want (false, context.Canceled)", acq, err)
 	}
 
 	deadlineCtx, cancelDeadline := context.WithTimeout(context.Background(), 25*time.Millisecond)
 	defer cancelDeadline()
 	start := time.Now()
-	if _, acq, err := tryAcquireWithAttempts(deadlineCtx, lockPath, 50, 100*time.Millisecond); acq || !errors.Is(err, context.DeadlineExceeded) {
+	if _, acq, err := filelock.AcquireWithAttempts(deadlineCtx, lockPath, 50, 100*time.Millisecond); acq || !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatalf("deadline ctx: acq=%v err=%v, want (false, context.DeadlineExceeded)", acq, err)
 	}
 	if elapsed := time.Since(start); elapsed > 500*time.Millisecond {
-		t.Fatalf("tryAcquireWithAttempts ignored ctx deadline: took %v", elapsed)
+		t.Fatalf("filelock.AcquireWithAttempts ignored ctx deadline: took %v", elapsed)
 	}
 }
 
@@ -779,7 +781,7 @@ func TestLockAcquireContextMappedToUnavailable(t *testing.T) {
 	}
 
 	// For Connect, cancel ctx inside the mock server right before responding so
-	// CheckProject succeeds and tryAcquireWithAttempts sees context.Canceled.
+	// CheckProject succeeds and filelock.AcquireWithAttempts sees context.Canceled.
 	connectCtx, cancelConnect := context.WithCancel(context.Background())
 	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
@@ -789,7 +791,7 @@ func TestLockAcquireContextMappedToUnavailable(t *testing.T) {
 	}))
 	defer ts.Close()
 
-	_, err := Connect(connectCtx, config.Paths{Home: t.TempDir()}, "lab", ts.URL, "valid-secret-tok")
+	_, err := Connect(connectCtx, fileconfig.At(config.Paths{Home: t.TempDir()}), "lab", ts.URL, "valid-secret-tok")
 	assertCoreCode(t, err, core.ErrUnavailable)
 
 	// Direct check on lockAcquireError for deadline and non-context errors.
@@ -853,11 +855,11 @@ func TestStartServeAndUIErrorCases(t *testing.T) {
 	assertCoreCode(t, err, core.ErrNotFound)
 
 	// Connect error paths.
-	_, err = Connect(context.Background(), paths, "../bad", "https://example.org", "valid-secret-tok")
+	_, err = Connect(context.Background(), fileconfig.At(paths), "../bad", "https://example.org", "valid-secret-tok")
 	assertCoreCode(t, err, core.ErrInvalid)
-	_, err = Connect(context.Background(), paths, "lab", "http://example.org", "valid-secret-tok")
+	_, err = Connect(context.Background(), fileconfig.At(paths), "lab", "http://example.org", "valid-secret-tok")
 	assertCoreCode(t, err, core.ErrInvalid)
-	_, err = Connect(context.Background(), paths, "lab", "https://example.org", "bad token")
+	_, err = Connect(context.Background(), fileconfig.At(paths), "lab", "https://example.org", "bad token")
 	assertCoreCode(t, err, core.ErrInvalid)
 }
 
@@ -865,18 +867,18 @@ func TestHybridConnectorErrorCases(t *testing.T) {
 	// nil paths resolves ESPERANTO_HOME lazily.
 	envHome := t.TempDir()
 	t.Setenv("ESPERANTO_HOME", envHome)
-	nilConn := NewHybridConnector(nil)
+	nilConn := testModules().Connector()
 	_, err := nilConn.Open(nil, config.ProjectRef{Name: "missing"}, false)
 	assertCoreCode(t, err, core.ErrNotFound)
 
 	// Empty Paths.Home fails with ErrInvalid.
 	empty := config.Paths{}
-	emptyConn := NewHybridConnector(&empty)
+	emptyConn := testConnector(empty)
 	_, err = emptyConn.Open(context.Background(), config.ProjectRef{Name: "atlas"}, false)
 	assertCoreCode(t, err, core.ErrInvalid)
 
 	paths := config.Paths{Home: t.TempDir()}
-	conn := NewHybridConnector(&paths)
+	conn := testConnector(paths)
 
 	// Missing local project with createIfMissing=false.
 	_, err = conn.Open(context.Background(), config.ProjectRef{Name: "missing"}, false)
@@ -887,8 +889,8 @@ func TestHybridConnectorErrorCases(t *testing.T) {
 	assertCoreCode(t, err, core.ErrUnavailable)
 
 	// Invalid remote server config.
-	if err := config.SaveConfig(paths.ConfigFile(), config.Config{
-		Version: config.ConfigVersion,
+	if err := fileconfig.SaveConfig(paths.ConfigFile(), fileconfig.Config{
+		Version: fileconfig.ConfigVersion,
 		Servers: map[string]config.ServerConfig{
 			"bad": {Name: "bad", URL: "http://example.org", Token: "valid-secret-tok"},
 		},
@@ -942,7 +944,7 @@ func TestCLIHandlersTextJSONAndErrors(t *testing.T) {
 	run := func(stdin string, args ...string) (int, string, string) {
 		var stdout, stderr bytes.Buffer
 		app := cli.NewApp(cli.AppOptions{
-			Paths:  &paths,
+			Config: fileconfig.At(paths),
 			Stdin:  strings.NewReader(stdin),
 			Stdout: &stdout,
 			Stderr: &stderr,
@@ -1005,7 +1007,7 @@ func TestCLIHandlersTextJSONAndErrors(t *testing.T) {
 		stdout := &cancelOnWriteBuffer{cancel: cancel}
 		var stderr bytes.Buffer
 		app := cli.NewApp(cli.AppOptions{
-			Paths:  &paths,
+			Config: fileconfig.At(paths),
 			Stdin:  strings.NewReader(""),
 			Stdout: stdout,
 			Stderr: &stderr,
@@ -1061,7 +1063,7 @@ func TestCLIHandlersTextJSONAndErrors(t *testing.T) {
 			stdout := &cancelOnWriteBuffer{cancel: cancel}
 			var stderr bytes.Buffer
 			app := cli.NewApp(cli.AppOptions{
-				Paths:     &paths,
+				Config:    fileconfig.At(paths),
 				Stdin:     strings.NewReader(""),
 				Stdout:    stdout,
 				Stderr:    &stderr,
@@ -1105,7 +1107,7 @@ func TestDoctorTextOutput(t *testing.T) {
 
 	var stdout, stderr bytes.Buffer
 	app := cli.NewApp(cli.AppOptions{
-		Paths:       &paths,
+		Config:      fileconfig.At(paths),
 		Stdout:      &stdout,
 		Stderr:      &stderr,
 		Maintenance: MaintenanceHandlers(),
@@ -1268,33 +1270,46 @@ func TestServerHandleAndServeOptionsRedaction(t *testing.T) {
 	})
 }
 
+func remoteUIOrigin(t *testing.T) string {
+	t.Helper()
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.Header().Set(web.VersionHeader, web.APIVersion)
+		if r.URL.Path != "/api/v1/project" || r.Method != http.MethodGet {
+			t.Error("unexpected remote UI probe")
+			w.WriteHeader(404)
+			return
+		}
+		if r.Header.Get("Authorization") != "Bearer synthetic-tok" {
+			w.WriteHeader(http.StatusUnauthorized)
+			_, _ = w.Write([]byte(`{"error":{"code":"unauthorized","message":"bad token"}}`))
+			return
+		}
+		_, _ = w.Write([]byte(`{"id":"proj_remote1","name":"atlas"}`))
+	}))
+	t.Cleanup(ts.Close)
+	return ts.URL
+}
+
 func TestRemoteUICommandValidationAndOriginCheck(t *testing.T) {
-	t.Run("happy path canonical HTTPS and loopback HTTP without creating local DB", func(t *testing.T) {
-		cases := []struct {
-			name      string
-			alias     string
-			rawURL    string
-			wantCanon string
-		}{
-			{
-				name:      "https canonicalized",
-				alias:     "prod",
-				rawURL:    "https://BOARD.EXAMPLE.ORG:443/",
-				wantCanon: "https://board.example.org",
-			},
-			{
-				name:      "loopback http canonicalized",
-				alias:     "localtunnel",
-				rawURL:    "http://127.0.0.1:8080/",
-				wantCanon: "http://127.0.0.1:8080",
-			},
+	origin := remoteUIOrigin(t)
+	t.Run("canonical HTTPS", func(t *testing.T) {
+		canonical, err := web.ParseOrigin("https://BOARD.EXAMPLE.ORG:443/")
+		if err != nil || canonical.String() != "https://board.example.org" {
+			t.Fatalf("canonical origin = %v (%v)", canonical, err)
+		}
+	})
+	t.Run("authenticated loopback without creating local DB", func(t *testing.T) {
+		cases := []struct{ name, alias, rawURL, wantCanon string }{
+			{"without trailing slash", "prod", origin, origin},
+			{"with trailing slash", "localtunnel", origin + "/", origin},
 		}
 
 		for _, tc := range cases {
 			t.Run(tc.name, func(t *testing.T) {
 				paths := config.Paths{Home: t.TempDir()}
-				if err := config.SaveConfig(paths.ConfigFile(), config.Config{
-					Version: config.ConfigVersion,
+				if err := fileconfig.SaveConfig(paths.ConfigFile(), fileconfig.Config{
+					Version: fileconfig.ConfigVersion,
 					Servers: map[string]config.ServerConfig{
 						tc.alias: {Name: tc.alias, URL: tc.rawURL, Token: "synthetic-tok"},
 					},
@@ -1306,7 +1321,7 @@ func TestRemoteUICommandValidationAndOriginCheck(t *testing.T) {
 					var stdout, stderr bytes.Buffer
 					var opened []string
 					app := cli.NewApp(cli.AppOptions{
-						Paths:  &paths,
+						Config: fileconfig.At(paths),
 						Stdin:  strings.NewReader(""),
 						Stdout: &stdout,
 						Stderr: &stderr,
@@ -1339,7 +1354,7 @@ func TestRemoteUICommandValidationAndOriginCheck(t *testing.T) {
 						if err := json.Unmarshal(stdout.Bytes(), &got); err != nil {
 							t.Fatalf("decode JSON output %q: %v", stdout.String(), err)
 						}
-						if got.SchemaVersion != core.SchemaVersion || got.Mode != "remote" || got.Origin != tc.wantCanon || got.Project.Name != "atlas" || !got.ReusedExisting {
+						if got.SchemaVersion != core.SchemaVersion || got.Mode != "remote" || got.Origin != tc.wantCanon || got.Project.ID != "proj_remote1" || got.Project.Name != "atlas" || !got.ReusedExisting {
 							t.Fatalf("unexpected JSON output: %+v", got)
 						}
 					} else if !strings.Contains(stdout.String(), tc.wantCanon) {
@@ -1363,7 +1378,7 @@ func TestRemoteUICommandValidationAndOriginCheck(t *testing.T) {
 
 	t.Run("rejects addr flag with exit code 2 without opening browser or loading config", func(t *testing.T) {
 		paths := config.Paths{Home: t.TempDir()}
-		// Write malformed JSON to prove --addr validation runs before config.LoadConfig.
+		// Write malformed JSON to prove --addr validation runs before fileconfig.LoadConfig.
 		if err := os.WriteFile(paths.ConfigFile(), []byte("{not valid json"), 0o600); err != nil {
 			t.Fatalf("WriteFile(%q): %v", paths.ConfigFile(), err)
 		}
@@ -1385,7 +1400,7 @@ func TestRemoteUICommandValidationAndOriginCheck(t *testing.T) {
 				var stdout, stderr bytes.Buffer
 				opened := false
 				app := cli.NewApp(cli.AppOptions{
-					Paths:  &paths,
+					Config: fileconfig.At(paths),
 					Stdin:  strings.NewReader(""),
 					Stdout: &stdout,
 					Stderr: &stderr,
@@ -1411,12 +1426,44 @@ func TestRemoteUICommandValidationAndOriginCheck(t *testing.T) {
 		}
 	})
 
+	t.Run("reject mismatched project, invalid credentials and unreachable alias before opening", func(t *testing.T) {
+		offline := httptest.NewServer(http.NotFoundHandler())
+		offline.Close()
+		for _, tc := range []struct {
+			project, url, token string
+			code                int
+		}{
+			{"lab/other", origin, "synthetic-tok", 4},
+			{"lab/atlas", origin, "wrong-secret", 5},
+			{"lab/atlas", offline.URL, "synthetic-tok", 6},
+		} {
+			profile := fileconfig.At(config.Paths{Home: t.TempDir()})
+			if err := profile.PutServer(t.Context(), config.ServerConfig{Name: "lab", URL: tc.url, Token: tc.token}); err != nil {
+				t.Fatal(err)
+			}
+			m := testModules()
+			m.Config = profile
+			for _, command := range []string{"ui", "brief"} {
+				opts := m.AppOptions(func(string) error { t.Fatal("opened unverified project"); return nil })
+				var stdout, stderr bytes.Buffer
+				opts.Stdout, opts.Stderr = &stdout, &stderr
+				code := cli.NewApp(opts).Run(t.Context(), []string{"--project", tc.project, command, "--json"})
+				if code != tc.code || stdout.Len() != 0 || strings.Contains(stderr.String(), tc.token) {
+					t.Fatalf("%s %s returned %d, want %d without stdout or credentials", tc.project, command, code, tc.code)
+				}
+			}
+			paths, _ := profile.Paths()
+			if _, err := os.Stat(paths.ProjectsDir()); !errors.Is(err, os.ErrNotExist) {
+				t.Fatalf("failed remote invocation created local state: %v", err)
+			}
+		}
+	})
 	t.Run("no-open skips openBrowser on remote ui", func(t *testing.T) {
 		paths := config.Paths{Home: t.TempDir()}
-		if err := config.SaveConfig(paths.ConfigFile(), config.Config{
-			Version: config.ConfigVersion,
+		if err := fileconfig.SaveConfig(paths.ConfigFile(), fileconfig.Config{
+			Version: fileconfig.ConfigVersion,
 			Servers: map[string]config.ServerConfig{
-				"lab": {Name: "lab", URL: "https://board.example.org/", Token: "synthetic-tok"},
+				"lab": {Name: "lab", URL: origin, Token: "synthetic-tok"},
 			},
 		}); err != nil {
 			t.Fatalf("SaveConfig: %v", err)
@@ -1426,7 +1473,7 @@ func TestRemoteUICommandValidationAndOriginCheck(t *testing.T) {
 			var stdout, stderr bytes.Buffer
 			opened := false
 			app := cli.NewApp(cli.AppOptions{
-				Paths:  &paths,
+				Config: fileconfig.At(paths),
 				Stdin:  strings.NewReader(""),
 				Stdout: &stdout,
 				Stderr: &stderr,
@@ -1448,7 +1495,7 @@ func TestRemoteUICommandValidationAndOriginCheck(t *testing.T) {
 			if stderr.Len() != 0 {
 				t.Fatalf("json=%v unexpected stderr: %q", jsonMode, stderr.String())
 			}
-			if !strings.Contains(stdout.String(), "https://board.example.org") {
+			if !strings.Contains(stdout.String(), origin) {
 				t.Fatalf("json=%v stdout %q missing canonical origin", jsonMode, stdout.String())
 			}
 		}
@@ -1456,10 +1503,10 @@ func TestRemoteUICommandValidationAndOriginCheck(t *testing.T) {
 
 	t.Run("json output remains valid when openBrowser returns an error", func(t *testing.T) {
 		paths := config.Paths{Home: t.TempDir()}
-		if err := config.SaveConfig(paths.ConfigFile(), config.Config{
-			Version: config.ConfigVersion,
+		if err := fileconfig.SaveConfig(paths.ConfigFile(), fileconfig.Config{
+			Version: fileconfig.ConfigVersion,
 			Servers: map[string]config.ServerConfig{
-				"lab": {Name: "lab", URL: "https://BOARD.EXAMPLE.ORG:443/", Token: "synthetic-tok"},
+				"lab": {Name: "lab", URL: origin, Token: "synthetic-tok"},
 			},
 		}); err != nil {
 			t.Fatalf("SaveConfig: %v", err)
@@ -1468,7 +1515,7 @@ func TestRemoteUICommandValidationAndOriginCheck(t *testing.T) {
 		var stdout, stderr bytes.Buffer
 		opened := false
 		app := cli.NewApp(cli.AppOptions{
-			Paths:  &paths,
+			Config: fileconfig.At(paths),
 			Stdin:  strings.NewReader(""),
 			Stdout: &stdout,
 			Stderr: &stderr,
@@ -1493,7 +1540,7 @@ func TestRemoteUICommandValidationAndOriginCheck(t *testing.T) {
 		if err := json.Unmarshal(stdout.Bytes(), &got); err != nil {
 			t.Fatalf("stdout is not valid JSON: %v\nstdout=%q", err, stdout.String())
 		}
-		if got.SchemaVersion != core.SchemaVersion || got.Mode != "remote" || got.Origin != "https://board.example.org" || got.Project.Name != "atlas" || !got.ReusedExisting {
+		if got.SchemaVersion != core.SchemaVersion || got.Mode != "remote" || got.Origin != origin || got.Project.Name != "atlas" || !got.ReusedExisting {
 			t.Fatalf("unexpected JSON output: %+v", got)
 		}
 		if !strings.Contains(stderr.String(), "warning:") {
@@ -1506,7 +1553,7 @@ func TestRemoteUICommandValidationAndOriginCheck(t *testing.T) {
 		var stdout, stderr bytes.Buffer
 		opened := false
 		app := cli.NewApp(cli.AppOptions{
-			Paths:  &paths,
+			Config: fileconfig.At(paths),
 			Stdin:  strings.NewReader(""),
 			Stdout: &stdout,
 			Stderr: &stderr,
@@ -1536,8 +1583,8 @@ func TestRemoteUICommandValidationAndOriginCheck(t *testing.T) {
 		for _, tc := range badURLs {
 			t.Run(tc.name, func(t *testing.T) {
 				paths := config.Paths{Home: t.TempDir()}
-				rawCfg, err := json.Marshal(config.Config{
-					Version: config.ConfigVersion,
+				rawCfg, err := json.Marshal(fileconfig.Config{
+					Version: fileconfig.ConfigVersion,
 					Servers: map[string]config.ServerConfig{
 						"lab": {Name: "lab", URL: tc.url, Token: "synthetic-tok"},
 					},
@@ -1554,7 +1601,7 @@ func TestRemoteUICommandValidationAndOriginCheck(t *testing.T) {
 					var stdout, stderr bytes.Buffer
 					opened := false
 					app := cli.NewApp(cli.AppOptions{
-						Paths:  &paths,
+						Config: fileconfig.At(paths),
 						Stdin:  strings.NewReader(""),
 						Stdout: &stdout,
 						Stderr: &stderr,
@@ -1934,7 +1981,7 @@ func TestHybridConnectorErrorAndStaleCleanupPaths(t *testing.T) {
 			t.Setenv("AppData", "")
 		}
 
-		conn := NewHybridConnector(nil)
+		conn := testModules().Connector()
 		_, err := conn.Open(context.Background(), config.ProjectRef{Name: "atlas"}, false)
 		assertCoreCode(t, err, core.ErrInternal)
 	})
@@ -1942,7 +1989,7 @@ func TestHybridConnectorErrorAndStaleCleanupPaths(t *testing.T) {
 	t.Run("openRemoteSession unconfigured and project mismatch never create local DB", func(t *testing.T) {
 		paths := config.Paths{Home: t.TempDir()}
 
-		_, err := openRemoteSession(context.Background(), paths, config.ProjectRef{Server: "missing", Name: "atlas"})
+		_, err := resolveRemote(context.Background(), fileconfig.At(paths), config.ProjectRef{Server: "missing", Name: "atlas"})
 		assertCoreCode(t, err, core.ErrUnavailable)
 
 		ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -1952,8 +1999,8 @@ func TestHybridConnectorErrorAndStaleCleanupPaths(t *testing.T) {
 		}))
 		defer ts.Close()
 
-		if err := config.SaveConfig(paths.ConfigFile(), config.Config{
-			Version: config.ConfigVersion,
+		if err := fileconfig.SaveConfig(paths.ConfigFile(), fileconfig.Config{
+			Version: fileconfig.ConfigVersion,
 			Servers: map[string]config.ServerConfig{
 				"lab": {Name: "lab", URL: ts.URL, Token: "valid-secret-tok"},
 			},
@@ -1961,7 +2008,7 @@ func TestHybridConnectorErrorAndStaleCleanupPaths(t *testing.T) {
 			t.Fatalf("SaveConfig: %v", err)
 		}
 
-		_, err = openRemoteSession(context.Background(), paths, config.ProjectRef{Server: "lab", Name: "atlas"})
+		_, err = resolveRemote(context.Background(), fileconfig.At(paths), config.ProjectRef{Server: "lab", Name: "atlas"})
 		assertCoreCode(t, err, core.ErrConflict)
 
 		dbPath, err := paths.ProjectDB("atlas")
@@ -1993,9 +2040,9 @@ func TestHybridConnectorErrorAndStaleCleanupPaths(t *testing.T) {
 				epPath := filepath.Join(runDir, "endpoint.json")
 
 				if tc.createLock {
-					lock, ok, err := TryAcquire(lockPath)
+					lock, ok, err := filelock.TryAcquire(lockPath)
 					if err != nil || !ok {
-						t.Fatalf("TryAcquire: ok=%v err=%v", ok, err)
+						t.Fatalf("filelock.TryAcquire: ok=%v err=%v", ok, err)
 					}
 					if err := lock.Release(); err != nil {
 						t.Fatalf("Release: %v", err)
@@ -2022,11 +2069,11 @@ func TestHybridConnectorErrorAndStaleCleanupPaths(t *testing.T) {
 				if _, err := os.Stat(epPath); !errors.Is(err, os.ErrNotExist) {
 					t.Fatalf("stale endpoint.json still exists: err=%v", err)
 				}
-				if locked, err := IsLocked(lockPath); err != nil || locked {
+				if locked, err := filelock.IsLocked(lockPath); err != nil || locked {
 					t.Fatalf("backend.lock still locked after cleanup: locked=%v err=%v", locked, err)
 				}
 
-				conn := NewHybridConnector(&paths)
+				conn := testConnector(paths)
 				sess, err := conn.Open(context.Background(), config.ProjectRef{Name: "atlas"}, false)
 				if err != nil {
 					t.Fatalf("HybridConnector.Open after cleanup: %v", err)
@@ -2143,7 +2190,7 @@ func (w *failAfterWriter) Write(p []byte) (int, error) {
 func TestCLIHandlersServeRejectsRemote(t *testing.T) {
 	paths := config.Paths{Home: t.TempDir()}
 	app := cli.NewApp(cli.AppOptions{
-		Paths:  &paths,
+		Config: fileconfig.At(paths),
 		Stdout: &bytes.Buffer{},
 		Stderr: &bytes.Buffer{},
 	})
@@ -2185,7 +2232,7 @@ func TestCLIHandlersStdoutWriteErrors(t *testing.T) {
 				ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 				defer cancel()
 				app := cli.NewApp(cli.AppOptions{
-					Paths:  &paths,
+					Config: fileconfig.At(paths),
 					Stdout: &failAfterWriter{remaining: tc.failAfter, err: writeErr},
 					Stderr: &bytes.Buffer{},
 				})
@@ -2194,7 +2241,7 @@ func TestCLIHandlersStdoutWriteErrors(t *testing.T) {
 				if !strings.Contains(err.Error(), "broken pipe") {
 					t.Fatalf("error = %q, want broken pipe", err.Error())
 				}
-				if locked, lockErr := IsLocked(lockPath); lockErr != nil || locked {
+				if locked, lockErr := filelock.IsLocked(lockPath); lockErr != nil || locked {
 					t.Fatalf("backend.lock still held after UI stdout failure: locked=%v err=%v", locked, lockErr)
 				}
 				if _, statErr := os.Stat(epPath); !errors.Is(statErr, os.ErrNotExist) {
@@ -2229,7 +2276,7 @@ func TestCLIHandlersStdoutWriteErrors(t *testing.T) {
 				ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 				defer cancel()
 				app := cli.NewApp(cli.AppOptions{
-					Paths:  &paths,
+					Config: fileconfig.At(paths),
 					Stdout: &failAfterWriter{remaining: tc.failAfter, err: writeErr},
 					Stderr: &bytes.Buffer{},
 				})
@@ -2238,7 +2285,7 @@ func TestCLIHandlersStdoutWriteErrors(t *testing.T) {
 				if !strings.Contains(err.Error(), "broken pipe") {
 					t.Fatalf("error = %q, want broken pipe", err.Error())
 				}
-				if locked, lockErr := IsLocked(lockPath); lockErr != nil || locked {
+				if locked, lockErr := filelock.IsLocked(lockPath); lockErr != nil || locked {
 					t.Fatalf("backend.lock still held after serve stdout failure: locked=%v err=%v", locked, lockErr)
 				}
 				if _, statErr := os.Stat(epPath); !errors.Is(statErr, os.ErrNotExist) {
@@ -2250,10 +2297,10 @@ func TestCLIHandlersStdoutWriteErrors(t *testing.T) {
 
 	t.Run("remote ui returns ErrInternal on stdout failure", func(t *testing.T) {
 		paths := config.Paths{Home: t.TempDir()}
-		if err := config.SaveConfig(paths.ConfigFile(), config.Config{
-			Version: config.ConfigVersion,
+		if err := fileconfig.SaveConfig(paths.ConfigFile(), fileconfig.Config{
+			Version: fileconfig.ConfigVersion,
 			Servers: map[string]config.ServerConfig{
-				"lab": {Name: "lab", URL: "https://board.example.org", Token: "synthetic-tok"},
+				"lab": {Name: "lab", URL: remoteUIOrigin(t), Token: "synthetic-tok"},
 			},
 		}); err != nil {
 			t.Fatalf("SaveConfig: %v", err)
@@ -2265,7 +2312,7 @@ func TestCLIHandlersStdoutWriteErrors(t *testing.T) {
 				return nil
 			})
 			app := cli.NewApp(cli.AppOptions{
-				Paths:  &paths,
+				Config: fileconfig.At(paths),
 				Stdout: errWriter{err: writeErr},
 				Stderr: &bytes.Buffer{},
 			})
@@ -2291,7 +2338,7 @@ func TestCLIHandlersStdoutWriteErrors(t *testing.T) {
 		for _, jsonMode := range []bool{true, false} {
 			paths := config.Paths{Home: t.TempDir()}
 			app := cli.NewApp(cli.AppOptions{
-				Paths:  &paths,
+				Config: fileconfig.At(paths),
 				Stdout: errWriter{err: writeErr},
 				Stderr: &bytes.Buffer{},
 			})
@@ -2484,7 +2531,7 @@ func TestStartServeLocalIdentityAndDistinctToken(t *testing.T) {
 			}
 
 			// Local CLI via serve-reuse preserves local identity: replays receipt and acked_seq.
-			conn := NewHybridConnector(&paths)
+			conn := testConnector(paths)
 			sess, err := conn.Open(ctx, config.ProjectRef{Name: "atlas"}, false)
 			if err != nil {
 				t.Fatalf("HybridConnector.Open: %v", err)
@@ -2604,7 +2651,7 @@ func TestTokenFlagEmitsWarningWithoutLeakingSecret(t *testing.T) {
 
 		var stdout, stderr bytes.Buffer
 		app := cli.NewApp(cli.AppOptions{
-			Paths:     &paths,
+			Config:    fileconfig.At(paths),
 			Stdin:     strings.NewReader(""),
 			Stdout:    &stdout,
 			Stderr:    &stderr,
@@ -2628,7 +2675,7 @@ func TestTokenFlagEmitsWarningWithoutLeakingSecret(t *testing.T) {
 		ctx, cancel := context.WithCancel(context.Background())
 		var stdout, stderr bytes.Buffer
 		app := cli.NewApp(cli.AppOptions{
-			Paths:     &paths,
+			Config:    fileconfig.At(paths),
 			Stdin:     strings.NewReader(""),
 			Stdout:    &stdout,
 			Stderr:    &stderr,
@@ -3012,14 +3059,14 @@ func TestIsLockedNonDirAncestor(t *testing.T) {
 	}
 
 	t.Run("immediate parent is file", func(t *testing.T) {
-		if locked, err := IsLocked(filepath.Join(fileNode, "backend.lock")); err == nil || locked {
-			t.Fatalf("IsLocked(file parent) = (%v, %v), want (false, error)", locked, err)
+		if locked, err := filelock.IsLocked(filepath.Join(fileNode, "backend.lock")); err == nil || locked {
+			t.Fatalf("filelock.IsLocked(file parent) = (%v, %v), want (false, error)", locked, err)
 		}
 	})
 
 	t.Run("higher ancestor is file", func(t *testing.T) {
-		if locked, err := IsLocked(filepath.Join(fileNode, "atlas", "backend.lock")); err == nil || locked {
-			t.Fatalf("IsLocked(file ancestor) = (%v, %v), want (false, error)", locked, err)
+		if locked, err := filelock.IsLocked(filepath.Join(fileNode, "atlas", "backend.lock")); err == nil || locked {
+			t.Fatalf("filelock.IsLocked(file ancestor) = (%v, %v), want (false, error)", locked, err)
 		}
 	})
 }
@@ -3028,11 +3075,14 @@ func TestCLIHandlerErrorPaths(t *testing.T) {
 	newApp := func(t *testing.T, paths *config.Paths, getenv func(string) string) *cli.App {
 		t.Helper()
 		var stdout, stderr bytes.Buffer
+		settings := fileconfig.Provider{Getenv: getenv}
+		if paths != nil {
+			settings = fileconfig.At(*paths)
+		}
 		return cli.NewApp(cli.AppOptions{
 			Stdout: &stdout,
 			Stderr: &stderr,
-			Paths:  paths,
-			Getenv: getenv,
+			Config: settings,
 		})
 	}
 
@@ -3124,7 +3174,7 @@ func TestConnectValidationErrorTypes(t *testing.T) {
 
 	t.Run("empty and whitespace home", func(t *testing.T) {
 		for _, home := range []string{"", "   \t\n  "} {
-			_, err := Connect(context.Background(), config.Paths{Home: home}, "lab", validOrigin, validToken)
+			_, err := Connect(context.Background(), fileconfig.At(config.Paths{Home: home}), "lab", validOrigin, validToken)
 			if !errors.Is(err, config.ErrInvalidHome) {
 				t.Fatalf("Connect(home=%q) err = %v, want errors.Is(config.ErrInvalidHome)", home, err)
 			}
@@ -3134,21 +3184,21 @@ func TestConnectValidationErrorTypes(t *testing.T) {
 
 	t.Run("invalid server alias", func(t *testing.T) {
 		for _, alias := range []string{"", "../bad", "bad alias", "bad/alias"} {
-			_, err := Connect(context.Background(), validPaths, alias, validOrigin, validToken)
+			_, err := Connect(context.Background(), fileconfig.At(validPaths), alias, validOrigin, validToken)
 			assertCoreCode(t, err, core.ErrInvalid)
 		}
 	})
 
 	t.Run("invalid origin", func(t *testing.T) {
 		for _, rawURL := range []string{"", "not-a-url", "http://example.org", "https://example.org/path"} {
-			_, err := Connect(context.Background(), validPaths, "lab", rawURL, validToken)
+			_, err := Connect(context.Background(), fileconfig.At(validPaths), "lab", rawURL, validToken)
 			assertCoreCode(t, err, core.ErrInvalid)
 		}
 	})
 
 	t.Run("invalid and blank token", func(t *testing.T) {
 		for _, token := range []string{"", "   ", "bad token"} {
-			_, err := Connect(context.Background(), validPaths, "lab", validOrigin, token)
+			_, err := Connect(context.Background(), fileconfig.At(validPaths), "lab", validOrigin, token)
 			assertCoreCode(t, err, core.ErrInvalid)
 		}
 	})
@@ -3164,14 +3214,14 @@ func TestConnectValidationErrorTypes(t *testing.T) {
 
 		// Validation path with nil ctx must not panic.
 		var nilCtx context.Context
-		_, err := Connect(nilCtx, config.Paths{Home: ""}, "lab", validOrigin, validToken)
+		_, err := Connect(nilCtx, fileconfig.At(config.Paths{Home: ""}), "lab", validOrigin, validToken)
 		if !errors.Is(err, config.ErrInvalidHome) {
 			t.Fatalf("Connect(nil, empty home) err = %v, want errors.Is(config.ErrInvalidHome)", err)
 		}
 		assertCoreCode(t, err, core.ErrInvalid)
 
 		// Live check + config save path with nil ctx must not panic.
-		gotProj, err := Connect(nilCtx, config.Paths{Home: t.TempDir()}, "lab", srv.URL, validToken)
+		gotProj, err := Connect(nilCtx, fileconfig.At(config.Paths{Home: t.TempDir()}), "lab", srv.URL, validToken)
 		if err != nil {
 			t.Fatalf("Connect(nil, valid): %v", err)
 		}
@@ -3195,7 +3245,7 @@ func TestHybridConnectorCaseCollisionReturnsConflict(t *testing.T) {
 		t.Fatalf("store.Close: %v", err)
 	}
 
-	conn := NewHybridConnector(&paths)
+	conn := testConnector(paths)
 	for _, createIfMissing := range []bool{false, true} {
 		_, err := conn.Open(context.Background(), config.ProjectRef{Name: "Atlas"}, createIfMissing)
 		assertCoreCode(t, err, core.ErrConflict)
@@ -3238,7 +3288,7 @@ func TestExplicitEmptyTokenRejected(t *testing.T) {
 			paths := config.Paths{Home: t.TempDir()}
 			var stdout, stderr bytes.Buffer
 			app := cli.NewApp(cli.AppOptions{
-				Paths:     &paths,
+				Config:    fileconfig.At(paths),
 				Stdin:     strings.NewReader(tc.stdin),
 				Stdout:    &stdout,
 				Stderr:    &stderr,
@@ -3287,14 +3337,14 @@ func TestFileLockRejectsSymlink(t *testing.T) {
 		t.Fatalf("symlink: %v", err)
 	}
 
-	if lock, ok, err := TryAcquire(lockPath); err == nil || ok || lock != nil {
+	if lock, ok, err := filelock.TryAcquire(lockPath); err == nil || ok || lock != nil {
 		if lock != nil {
 			_ = lock.Release()
 		}
-		t.Fatalf("TryAcquire(symlink) = (%v, %v, %v), want error", lock, ok, err)
+		t.Fatalf("filelock.TryAcquire(symlink) = (%v, %v, %v), want error", lock, ok, err)
 	}
-	if locked, err := IsLocked(lockPath); err == nil || locked {
-		t.Fatalf("IsLocked(symlink) = (%v, %v), want error", locked, err)
+	if locked, err := filelock.IsLocked(lockPath); err == nil || locked {
+		t.Fatalf("filelock.IsLocked(symlink) = (%v, %v), want error", locked, err)
 	}
 
 	info, err := os.Stat(target)

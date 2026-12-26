@@ -1,5 +1,4 @@
-// Package config resolves Esperanto user-level paths, validates project
-// references, and persists server aliases safely outside project repositories.
+// Package config defines project references, user paths and the settings contract.
 package config
 
 import (

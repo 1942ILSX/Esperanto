@@ -15,6 +15,7 @@ import (
 	"github.com/1942ILSX/Esperanto/internal/cli"
 	"github.com/1942ILSX/Esperanto/internal/config"
 	"github.com/1942ILSX/Esperanto/internal/core"
+	"github.com/1942ILSX/Esperanto/internal/filelock"
 	"github.com/1942ILSX/Esperanto/internal/sqlite"
 	"github.com/1942ILSX/Esperanto/internal/web"
 )
@@ -110,7 +111,7 @@ func runRestore(ctx context.Context, app *cli.App, ref config.ProjectRef, opts c
 	}
 	lockPath := filepath.Join(runDir, "backend.lock")
 
-	locked, err := IsLocked(lockPath)
+	locked, err := filelock.IsLocked(lockPath)
 	if err != nil {
 		return &core.Error{Code: core.ErrInternal, Message: fmt.Sprintf("check backend lock: %v", err)}
 	}
@@ -122,7 +123,7 @@ func runRestore(ctx context.Context, app *cli.App, ref config.ProjectRef, opts c
 		return err
 	}
 
-	lock, acquired, err := TryAcquire(lockPath)
+	lock, acquired, err := filelock.TryAcquire(lockPath)
 	if err != nil {
 		return &core.Error{Code: core.ErrInternal, Message: fmt.Sprintf("acquire backend lock: %v", err)}
 	}
@@ -322,7 +323,7 @@ func checkBackendRuntime(paths config.Paths, projectName, projectID string) sqli
 	lockPath := filepath.Join(runDir, "backend.lock")
 	epPath := filepath.Join(runDir, "endpoint.json")
 
-	locked, err := IsLocked(lockPath)
+	locked, err := filelock.IsLocked(lockPath)
 	if err != nil {
 		return sqlite.DoctorCheck{
 			Name:     "backend_runtime",

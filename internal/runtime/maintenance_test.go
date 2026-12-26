@@ -19,7 +19,9 @@ import (
 
 	"github.com/1942ILSX/Esperanto/internal/cli"
 	"github.com/1942ILSX/Esperanto/internal/config"
+	"github.com/1942ILSX/Esperanto/internal/config/fileconfig"
 	"github.com/1942ILSX/Esperanto/internal/core"
+	"github.com/1942ILSX/Esperanto/internal/filelock"
 	"github.com/1942ILSX/Esperanto/internal/sqlite"
 	"github.com/1942ILSX/Esperanto/internal/web"
 )
@@ -32,8 +34,8 @@ func newMaintenanceTestApp(t *testing.T) (*cli.App, config.Paths, *bytes.Buffer,
 	app := cli.NewApp(cli.AppOptions{
 		Stdout:      &stdout,
 		Stderr:      &stderr,
-		Paths:       &paths,
-		Connector:   NewHybridConnector(&paths),
+		Config:      fileconfig.At(paths),
+		Connector:   testConnector(paths),
 		Maintenance: MaintenanceHandlers(),
 	})
 	return app, paths, &stdout, &stderr
@@ -125,9 +127,9 @@ func TestRestoreConflictWhenBackendLockHeld(t *testing.T) {
 		t.Fatalf("ProjectRunDir: %v", err)
 	}
 	lockPath := filepath.Join(runDir, "backend.lock")
-	lock, acquired, err := TryAcquire(lockPath)
+	lock, acquired, err := filelock.TryAcquire(lockPath)
 	if err != nil || !acquired {
-		t.Fatalf("TryAcquire(%q): acquired=%v err=%v", lockPath, acquired, err)
+		t.Fatalf("filelock.TryAcquire(%q): acquired=%v err=%v", lockPath, acquired, err)
 	}
 	defer func() { _ = lock.Release() }()
 
@@ -180,7 +182,7 @@ func TestRestoreCorruptBackupReturnsInvalidWithoutCreatingDB(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ProjectRunDir: %v", err)
 	}
-	locked, err := IsLocked(filepath.Join(runDir, "backend.lock"))
+	locked, err := filelock.IsLocked(filepath.Join(runDir, "backend.lock"))
 	if err != nil || locked {
 		t.Fatalf("expected backend.lock released after failed restore, locked=%v err=%v", locked, err)
 	}
@@ -224,9 +226,9 @@ func TestCheckBackendRuntimeValidation(t *testing.T) {
 	lockPath := filepath.Join(runDir, "backend.lock")
 	epPath := filepath.Join(runDir, "endpoint.json")
 
-	lock, acquired, err := TryAcquire(lockPath)
+	lock, acquired, err := filelock.TryAcquire(lockPath)
 	if err != nil || !acquired {
-		t.Fatalf("TryAcquire: acquired=%v err=%v", acquired, err)
+		t.Fatalf("filelock.TryAcquire: acquired=%v err=%v", acquired, err)
 	}
 	defer func() { _ = lock.Release() }()
 
@@ -748,9 +750,9 @@ func TestCheckBackendRuntimeCorruptAndMismatchedEndpointMatrix(t *testing.T) {
 	lockPath := filepath.Join(runDir, "backend.lock")
 	epPath := filepath.Join(runDir, "endpoint.json")
 
-	lock, acquired, err := TryAcquire(lockPath)
+	lock, acquired, err := filelock.TryAcquire(lockPath)
 	if err != nil || !acquired {
-		t.Fatalf("TryAcquire(%q): acquired=%v err=%v", lockPath, acquired, err)
+		t.Fatalf("filelock.TryAcquire(%q): acquired=%v err=%v", lockPath, acquired, err)
 	}
 	locked := true
 	defer func() {
@@ -987,12 +989,12 @@ func TestMaintenanceHandlerInputValidation(t *testing.T) {
 	invalidHomeApp := cli.NewApp(cli.AppOptions{
 		Stdout: &bytes.Buffer{},
 		Stderr: &bytes.Buffer{},
-		Getenv: func(key string) string {
+		Config: fileconfig.Provider{Getenv: func(key string) string {
 			if key == "ESPERANTO_HOME" {
 				return "bad\x00home"
 			}
 			return ""
-		},
+		}},
 		Maintenance: MaintenanceHandlers(),
 	})
 

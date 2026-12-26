@@ -222,7 +222,7 @@ func (a *App) dispatch(ctx context.Context, args []string) (bool, error) {
 	case "help":
 		return a.runHelp(combined)
 	case "projects":
-		return a.runProjects(combined)
+		return a.runProjects(ctx, combined)
 	case "ui", "serve", "connect":
 		return a.runLifecycle(ctx, cmd, combined)
 	case "backup", "restore", "export", "doctor":
@@ -283,7 +283,7 @@ func (a *App) runHelp(combined []string) (bool, error) {
 	return false, printCommandHelp(a.Stdout(), target)
 }
 
-func (a *App) runProjects(combined []string) (bool, error) {
+func (a *App) runProjects(ctx context.Context, combined []string) (bool, error) {
 	parsed, err := parseArgs(combined, globalFlagSpecs)
 	if err != nil {
 		return jsonModeOnParseErr(parsed, combined, globalFlagSpecs), err
@@ -313,23 +313,22 @@ func (a *App) runProjects(combined []string) (bool, error) {
 		localProjects = []string{}
 	}
 
-	cfg, err := config.LoadConfig(paths.ConfigFile())
+	origins, err := a.settings.Servers(ctx)
 	if err != nil {
 		return jsonMode, &core.Error{Code: core.ErrInternal, Message: err.Error()}
 	}
 
-	aliases := make([]string, 0, len(cfg.Servers))
-	for alias := range cfg.Servers {
+	aliases := make([]string, 0, len(origins))
+	for alias := range origins {
 		aliases = append(aliases, alias)
 	}
 	sort.Strings(aliases)
 
 	servers := make([]ServerSummary, 0, len(aliases))
 	for _, alias := range aliases {
-		srv := cfg.Servers[alias]
 		servers = append(servers, ServerSummary{
 			Name: alias,
-			URL:  config.RedactURL(srv.URL),
+			URL:  config.RedactURL(origins[alias]),
 		})
 	}
 

@@ -138,12 +138,13 @@ func TestRemoteServeContract(t *testing.T) {
 
 		defaultToken, principals := syntheticTokens()
 		handle, err := runtime.Modules{}.StartServe(context.Background(), runtime.ServeOptions{
-			Paths:       paths,
-			ProjectName: name,
-			Addr:        "127.0.0.1:0",
-			Token:       defaultToken,
-			Principal:   "remote",
-			Principals:  principals,
+			LocalIdentity: "host",
+			Paths:         paths,
+			ProjectName:   name,
+			Addr:          "127.0.0.1:0",
+			Token:         defaultToken,
+			Principal:     "remote",
+			Principals:    principals,
 		})
 		if err != nil {
 			t.Fatalf("StartServe(%q): %v", name, err)

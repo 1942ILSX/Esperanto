@@ -12,6 +12,7 @@ import (
 	"github.com/1942ILSX/Esperanto/internal/cli"
 	"github.com/1942ILSX/Esperanto/internal/config"
 	"github.com/1942ILSX/Esperanto/internal/core"
+	"github.com/1942ILSX/Esperanto/internal/filelock"
 	"github.com/1942ILSX/Esperanto/internal/sqlite"
 	"github.com/1942ILSX/Esperanto/internal/web"
 )
@@ -25,35 +26,12 @@ const (
 // backend when its lock is held, opens SQLite directly otherwise, and routes
 // SERVER/PROJECT references over the authenticated HTTP client.
 type HybridConnector struct {
-	paths *config.Paths
+	settings config.Provider
 }
 
-var _ cli.Connector = (*HybridConnector)(nil)
-
-// NewHybridConnector returns a HybridConnector using paths when non-nil, or
-// lazily resolving paths via config.ResolvePaths(os.Getenv) on each Open call.
-func NewHybridConnector(paths *config.Paths) *HybridConnector {
-	var cp *config.Paths
-	if paths != nil {
-		v := *paths
-		cp = &v
-	}
-	return &HybridConnector{paths: cp}
-}
-
-func (c *HybridConnector) resolvePaths() (config.Paths, error) {
-	if c != nil && c.paths != nil {
-		return *c.paths, nil
-	}
-	paths, err := config.ResolvePaths(os.Getenv)
-	if err != nil {
-		code := core.ErrInternal
-		if errors.Is(err, config.ErrInvalidHome) {
-			code = core.ErrInvalid
-		}
-		return config.Paths{}, &core.Error{Code: code, Message: err.Error()}
-	}
-	return paths, nil
+// Connector uses the selected profile for local discovery and remote aliases.
+func (m Modules) Connector() *HybridConnector {
+	return &HybridConnector{settings: m.Config}
 }
 
 // Open returns a cli.Session for ref without ever falling back to SQLite when
@@ -62,30 +40,41 @@ func (c *HybridConnector) Open(ctx context.Context, ref config.ProjectRef, creat
 	if ctx == nil {
 		ctx = context.Background()
 	}
-	paths, err := c.resolvePaths()
-	if err != nil {
-		return cli.Session{}, err
+	if c == nil || c.settings == nil {
+		return cli.Session{}, &core.Error{Code: core.ErrUnavailable, Message: "configuration provider is not configured"}
 	}
-
 	if ref.IsRemote() {
-		return openRemoteSession(ctx, paths, ref)
+		cfg, err := resolveRemote(ctx, c.settings, ref)
+		if err != nil {
+			return cli.Session{}, err
+		}
+		client, err := web.NewClient(cfg)
+		if err != nil {
+			return cli.Session{}, &core.Error{Code: core.ErrInternal, Message: "configure remote client"}
+		}
+		return cli.Session{Executor: client, Mode: "remote", Close: func() error { return nil }}, nil
+	}
+	paths, err := c.settings.Paths()
+	if err != nil {
+		return cli.Session{}, profileError(err)
 	}
 	return openLocalSession(ctx, paths, ref.Name, createIfMissing)
 }
 
-func openRemoteSession(ctx context.Context, paths config.Paths, ref config.ProjectRef) (cli.Session, error) {
-	cfg, err := config.LoadConfig(paths.ConfigFile())
-	if err != nil {
-		return cli.Session{}, &core.Error{
-			Code:    core.ErrInternal,
-			Message: fmt.Sprintf("load config: %v", err),
-		}
+// resolveRemote verifies identity before either a CLI operation or a browser
+// launch. Neither path may fall back to a local project on failure.
+func resolveRemote(ctx context.Context, settings config.Provider, ref config.ProjectRef) (web.ClientConfig, error) {
+	if settings == nil {
+		return web.ClientConfig{}, &core.Error{Code: core.ErrUnavailable, Message: "configuration provider is not configured"}
 	}
-	srv, ok := cfg.Servers[ref.Server]
+	srv, ok, err := settings.LookupServer(ctx, ref.Server)
+	if err != nil {
+		return web.ClientConfig{}, profileError(err)
+	}
 	if !ok {
-		return cli.Session{}, &core.Error{
+		return web.ClientConfig{}, &core.Error{
 			Code:    core.ErrUnavailable,
-			Message: fmt.Sprintf("remote server %q is not configured (run `esperanto connect %s URL`)", ref.Server, ref.Server),
+			Message: fmt.Sprintf("remote server %q is not configured (run `esperanto connect %s URL --token-stdin`)", ref.Server, ref.Server),
 		}
 	}
 
@@ -94,7 +83,7 @@ func openRemoteSession(ctx context.Context, paths config.Paths, ref config.Proje
 		Token:  srv.Token,
 	})
 	if err != nil {
-		return cli.Session{}, &core.Error{
+		return web.ClientConfig{}, &core.Error{
 			Code:    core.ErrInvalid,
 			Message: fmt.Sprintf("invalid configuration for remote server %q: %v", ref.Server, err),
 		}
@@ -105,31 +94,16 @@ func openRemoteSession(ctx context.Context, paths config.Paths, ref config.Proje
 
 	proj, err := probeClient.CheckProject(checkCtx)
 	if err != nil {
-		return cli.Session{}, err
+		return web.ClientConfig{}, err
 	}
 	if proj.Name != ref.Name {
-		return cli.Session{}, &core.Error{
+		return web.ClientConfig{}, &core.Error{
 			Code:    core.ErrConflict,
 			Message: fmt.Sprintf("remote server %q hosts project %q, not %q", ref.Server, proj.Name, ref.Name),
 		}
 	}
 
-	execClient, err := web.NewClient(web.ClientConfig{
-		Origin:  srv.URL,
-		Token:   srv.Token,
-		Project: proj,
-	})
-	if err != nil {
-		return cli.Session{}, &core.Error{
-			Code:    core.ErrInternal,
-			Message: fmt.Sprintf("configure remote client for %q: %v", ref.Server, err),
-		}
-	}
-	return cli.Session{
-		Executor: execClient,
-		Close:    func() error { return nil },
-		Mode:     "remote",
-	}, nil
+	return web.ClientConfig{Origin: probeClient.Origin(), Token: srv.Token, Project: proj}, nil
 }
 
 func openLocalSession(ctx context.Context, paths config.Paths, projectName string, createIfMissing bool) (cli.Session, error) {
@@ -189,42 +163,9 @@ func openLocalSession(ctx context.Context, paths config.Paths, projectName strin
 	}, nil
 }
 
-func checkNonDirAncestor(parent string) error {
-	var prev string
-	for cur := parent; cur != "" && cur != prev; prev, cur = cur, filepath.Dir(cur) {
-		info, err := os.Stat(cur)
-		if err == nil {
-			if !info.IsDir() {
-				return fmt.Errorf("%q is not a directory", cur)
-			}
-			return nil
-		}
-		if !errors.Is(err, os.ErrNotExist) {
-			return err
-		}
-	}
-	return nil
-}
-
-func statMissing(path string) (bool, error) {
-	_, err := os.Stat(path)
-	if err == nil {
-		return false, nil
-	}
-	if !errors.Is(err, os.ErrNotExist) {
-		return false, err
-	}
-	// On Windows, stating a child under a regular file ancestor can return
-	// ERROR_PATH_NOT_FOUND, which os classifies as os.ErrNotExist.
-	if ancErr := checkNonDirAncestor(filepath.Dir(path)); ancErr != nil {
-		return false, ancErr
-	}
-	return true, nil
-}
-
 func checkOrReuseLocalBackend(ctx context.Context, projectName, lockPath, epPath string) (cli.Session, bool, error) {
 	for attempt := range 4 {
-		lockMissing, lockStatErr := statMissing(lockPath)
+		lockMissing, lockStatErr := filelock.Missing(lockPath)
 		switch {
 		case lockStatErr != nil:
 			return cli.Session{}, false, &core.Error{
@@ -233,7 +174,7 @@ func checkOrReuseLocalBackend(ctx context.Context, projectName, lockPath, epPath
 			}
 		case lockMissing:
 			// Avoid creating runDir/lockPath when neither lock nor endpoint exists.
-			if epMissing, epStatErr := statMissing(epPath); epStatErr != nil {
+			if epMissing, epStatErr := filelock.Missing(epPath); epStatErr != nil {
 				return cli.Session{}, false, &core.Error{
 					Code:    core.ErrInternal,
 					Message: fmt.Sprintf("stat endpoint for project %q: %v", projectName, epStatErr),
@@ -242,7 +183,7 @@ func checkOrReuseLocalBackend(ctx context.Context, projectName, lockPath, epPath
 				return cli.Session{}, true, nil
 			}
 		default:
-			locked, err := IsLocked(lockPath)
+			locked, err := filelock.IsLocked(lockPath)
 			if err != nil {
 				return cli.Session{}, false, &core.Error{
 					Code:    core.ErrInternal,
@@ -264,7 +205,7 @@ func checkOrReuseLocalBackend(ctx context.Context, projectName, lockPath, epPath
 				}
 				return cli.Session{}, false, reuseErr
 			}
-			if epMissing, epStatErr := statMissing(epPath); epStatErr != nil {
+			if epMissing, epStatErr := filelock.Missing(epPath); epStatErr != nil {
 				return cli.Session{}, false, &core.Error{
 					Code:    core.ErrInternal,
 					Message: fmt.Sprintf("stat endpoint for project %q: %v", projectName, epStatErr),
@@ -276,7 +217,7 @@ func checkOrReuseLocalBackend(ctx context.Context, projectName, lockPath, epPath
 
 		// A potentially stale endpoint.json exists; remove it only while holding
 		// the exclusive backend lock so a racing live backend is never disrupted.
-		lock, acquired, acqErr := TryAcquire(lockPath)
+		lock, acquired, acqErr := filelock.TryAcquire(lockPath)
 		if acqErr != nil {
 			return cli.Session{}, false, &core.Error{
 				Code:    core.ErrInternal,

@@ -19,10 +19,12 @@ import (
 	"testing"
 	"time"
 
+	_ "modernc.org/sqlite"
+
 	"github.com/1942ILSX/Esperanto/internal/core"
+	"github.com/1942ILSX/Esperanto/internal/filelock"
 	rt "github.com/1942ILSX/Esperanto/internal/runtime"
 	"github.com/1942ILSX/Esperanto/internal/sqlite"
-	_ "modernc.org/sqlite"
 )
 
 type cmdOutput struct {
@@ -1788,7 +1790,7 @@ func TestEsperantoBinaryDirectToServeReuseIdentityContinuity(t *testing.T) {
 	if _, err := os.Stat(lockPath); err != nil {
 		t.Fatalf("expected backend.lock to exist at %q while serve is running: %v", lockPath, err)
 	}
-	if locked, err := rt.IsLocked(lockPath); err != nil || !locked {
+	if locked, err := filelock.IsLocked(lockPath); err != nil || !locked {
 		t.Fatalf("expected backend.lock at %q to be held while serve is running: locked=%v err=%v", lockPath, locked, err)
 	}
 

@@ -18,6 +18,7 @@ import (
 
 	"github.com/1942ILSX/Esperanto/internal/cli"
 	"github.com/1942ILSX/Esperanto/internal/config"
+	"github.com/1942ILSX/Esperanto/internal/config/fileconfig"
 	"github.com/1942ILSX/Esperanto/internal/core"
 	"github.com/1942ILSX/Esperanto/internal/sqlite"
 	"github.com/1942ILSX/Esperanto/internal/web"
@@ -379,7 +380,7 @@ func TestSoak8ClientsLocalDirect(t *testing.T) {
 	const projectName = "soak-local"
 	_, itemIDs := seedSoakProject(t, paths, projectName)
 
-	conn := NewHybridConnector(&paths)
+	conn := testConnector(paths)
 	sessions := make([]cli.Session, soakWorkers)
 	for i := range soakWorkers {
 		sess, err := conn.Open(context.Background(), config.ProjectRef{Name: projectName}, false)
@@ -488,11 +489,11 @@ func TestSoak8ClientsRemoteServe(t *testing.T) {
 func newMaintTestApp(paths config.Paths, stdin io.Reader) (*cli.App, *bytes.Buffer, *bytes.Buffer) {
 	var stdout, stderr bytes.Buffer
 	app := cli.NewApp(cli.AppOptions{
-		Paths:       &paths,
+		Config:      fileconfig.At(paths),
 		Stdin:       stdin,
 		Stdout:      &stdout,
 		Stderr:      &stderr,
-		Connector:   NewHybridConnector(&paths),
+		Connector:   testConnector(paths),
 		Lifecycle:   testModules().CLIHandlers(nil),
 		Maintenance: MaintenanceHandlers(),
 	})

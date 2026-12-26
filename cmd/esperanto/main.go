@@ -7,18 +7,18 @@ import (
 	"os/signal"
 
 	"github.com/1942ILSX/Esperanto/internal/cli"
+	"github.com/1942ILSX/Esperanto/internal/config/fileconfig"
 	"github.com/1942ILSX/Esperanto/internal/runtime"
 	"github.com/1942ILSX/Esperanto/internal/ui"
 )
 
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), shutdownSignals()...)
-	modules := runtime.Modules{UI: ui.Files()}
-	app := cli.NewApp(cli.AppOptions{
-		Connector:   runtime.NewHybridConnector(nil),
-		Lifecycle:   modules.CLIHandlers(runtime.OpenBrowser),
-		Maintenance: runtime.MaintenanceHandlers(),
-	})
+	modules := runtime.Modules{
+		Config: fileconfig.Provider{},
+		UI:     ui.Files(),
+	}
+	app := cli.NewApp(modules.AppOptions(runtime.OpenBrowser))
 	code := app.Run(ctx, os.Args[1:])
 	stop()
 	os.Exit(code)

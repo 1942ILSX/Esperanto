@@ -63,38 +63,15 @@ func (m Modules) runUICommand(ctx context.Context, app *cli.App, ref config.Proj
 		}
 	})
 
-	paths, err := app.ResolvePaths()
-	if err != nil {
-		code := core.ErrInternal
-		if errors.Is(err, config.ErrInvalidHome) {
-			code = core.ErrInvalid
-		}
-		return &core.Error{Code: code, Message: err.Error()}
-	}
-
 	if ref.IsRemote() {
 		if addrSet {
 			return &core.Error{Code: core.ErrInvalid, Message: "--addr cannot be used with a remote project"}
 		}
-		cfg, err := config.LoadConfig(paths.ConfigFile())
+		cfg, err := resolveRemote(ctx, app.Settings(), ref)
 		if err != nil {
-			return &core.Error{Code: core.ErrInternal, Message: fmt.Sprintf("load config: %v", err)}
+			return err
 		}
-		srv, ok := cfg.Servers[ref.Server]
-		if !ok {
-			return &core.Error{
-				Code:    core.ErrUnavailable,
-				Message: fmt.Sprintf("remote server %q is not configured (run `esperanto connect %s URL --token-stdin`)", ref.Server, ref.Server),
-			}
-		}
-		origin, err := web.ParseOrigin(srv.URL)
-		if err != nil {
-			return &core.Error{
-				Code:    core.ErrInvalid,
-				Message: fmt.Sprintf("invalid configured server URL for %q: %v", ref.Server, err),
-			}
-		}
-		remoteURL := origin.String()
+		remoteURL := cfg.Origin
 		if opts.JSON {
 			out := struct {
 				SchemaVersion  int          `json:"schema_version"`
@@ -106,7 +83,7 @@ func (m Modules) runUICommand(ctx context.Context, app *cli.App, ref config.Proj
 				SchemaVersion:  core.SchemaVersion,
 				Mode:           "remote",
 				Origin:         remoteURL,
-				Project:        core.Project{Name: ref.Name},
+				Project:        cfg.Project,
 				ReusedExisting: true,
 			}
 			if err := writeJSON(app.Stdout(), out); err != nil {
@@ -125,11 +102,20 @@ func (m Modules) runUICommand(ctx context.Context, app *cli.App, ref config.Proj
 		return nil
 	}
 
+	paths, err := app.ResolvePaths()
+	if err != nil {
+		code := core.ErrInternal
+		if errors.Is(err, config.ErrInvalidHome) {
+			code = core.ErrInvalid
+		}
+		return &core.Error{Code: code, Message: err.Error()}
+	}
+
 	handle, err := m.StartUI(ctx, UIOptions{
 		Paths:       paths,
 		ProjectName: ref.Name,
 		Addr:        *addr,
-		Principal:   config.CurrentIdentity(app.Getenv),
+		Principal:   app.Settings().Identity(),
 	})
 	if err != nil {
 		return err
@@ -243,7 +229,7 @@ func (m Modules) runServeCommand(ctx context.Context, app *cli.App, ref config.P
 		PublicOrigin:  publicOrigin,
 		Token:         token,
 		Principal:     *principal,
-		LocalIdentity: config.CurrentIdentity(app.Getenv),
+		LocalIdentity: app.Settings().Identity(),
 	})
 	if err != nil {
 		return err
@@ -326,16 +312,7 @@ func runConnectCommand(ctx context.Context, app *cli.App, opts cli.LifecycleOpti
 		return err
 	}
 
-	paths, err := app.ResolvePaths()
-	if err != nil {
-		code := core.ErrInternal
-		if errors.Is(err, config.ErrInvalidHome) {
-			code = core.ErrInvalid
-		}
-		return &core.Error{Code: code, Message: err.Error()}
-	}
-
-	proj, err := Connect(ctx, paths, alias, origin.String(), token)
+	proj, err := Connect(ctx, app.Settings(), alias, origin.String(), token)
 	if err != nil {
 		return err
 	}

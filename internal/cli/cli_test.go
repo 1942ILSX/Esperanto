@@ -15,6 +15,7 @@ import (
 	"testing"
 
 	"github.com/1942ILSX/Esperanto/internal/config"
+	"github.com/1942ILSX/Esperanto/internal/config/fileconfig"
 	"github.com/1942ILSX/Esperanto/internal/core"
 )
 
@@ -61,7 +62,7 @@ func (e *cliEnv) runWithStdin(stdin string, args ...string) runResult {
 		Stdin:       strings.NewReader(stdin),
 		Stdout:      &stdout,
 		Stderr:      &stderr,
-		Getenv:      func(key string) string { return envCopy[key] },
+		Config:      fileconfig.Provider{Getenv: func(key string) string { return envCopy[key] }},
 		Connector:   e.connector,
 		Lifecycle:   e.lifecycle,
 		Maintenance: e.maintenance,
@@ -607,7 +608,7 @@ func TestNoAccidentalDBCreation(t *testing.T) {
 	t.Run("invalid UTF-8 identity exits 2 without creating local db", func(t *testing.T) {
 		env := newCLIEnv(t)
 		app := NewApp(AppOptions{
-			Getenv: func(key string) string { return env.env[key] },
+			Config: fileconfig.Provider{Getenv: func(key string) string { return env.env[key] }},
 		})
 		ctx := core.WithIdentity(context.Background(), "\xff\xfe")
 		_, err := app.executeOp(ctx, config.ProjectRef{Name: "atlas"}, core.Request{
@@ -1210,8 +1211,8 @@ func TestFullAtlasHandoffForwardAndReversed(t *testing.T) {
 	env.mustRunJSON("--project", "beta", "--json", "post", "Second project seed")
 	const secretToken = "secret-do-not-print"
 	paths := config.Paths{Home: env.home}
-	if err := config.SaveConfig(paths.ConfigFile(), config.Config{
-		Version: config.ConfigVersion,
+	if err := fileconfig.SaveConfig(paths.ConfigFile(), fileconfig.Config{
+		Version: fileconfig.ConfigVersion,
 		Servers: map[string]config.ServerConfig{
 			"lab": {
 				Name:  "lab",
@@ -1852,12 +1853,12 @@ func TestConnectorAndEnvironmentEdgeCases(t *testing.T) {
 		app := NewApp(AppOptions{
 			Stdout: &stdout,
 			Stderr: &stderr,
-			Getenv: func(k string) string {
+			Config: fileconfig.Provider{Getenv: func(k string) string {
 				if k == "ESPERANTO_HOME" {
 					return home
 				}
 				return ""
-			},
+			}},
 		})
 		var nilCtx context.Context
 		code := app.Run(nilCtx, []string{"--help"})
@@ -3113,20 +3114,11 @@ func TestNilReceiverDefaults(t *testing.T) {
 			t.Fatalf("nilApp.Stderr() = %v, want os.Stderr", got)
 		}
 
-		const key = "ESPERANTO_NIL_APP_GETENV"
-		t.Setenv(key, "sentinel-value")
-		if got := nilApp.Getenv(key); got != "sentinel-value" {
-			t.Fatalf("nilApp.Getenv(%q) = %q, want %q", key, got, "sentinel-value")
+		if nilApp.Settings() != nil {
+			t.Fatal("nil App must not invent a profile")
 		}
-
-		home := filepath.Join(t.TempDir(), "nil-app-home")
-		t.Setenv("ESPERANTO_HOME", home)
-		paths, err := nilApp.ResolvePaths()
-		if err != nil {
-			t.Fatalf("nilApp.ResolvePaths() unexpected error: %v", err)
-		}
-		if paths.Home != home {
-			t.Fatalf("nilApp.ResolvePaths().Home = %q, want %q", paths.Home, home)
+		if _, err := nilApp.ResolvePaths(); err == nil {
+			t.Fatal("nil App unexpectedly resolved process paths")
 		}
 	})
 

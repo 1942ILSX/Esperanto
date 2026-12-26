@@ -20,6 +20,7 @@ import (
 
 	"github.com/1942ILSX/Esperanto/internal/config"
 	"github.com/1942ILSX/Esperanto/internal/core"
+	"github.com/1942ILSX/Esperanto/internal/filelock"
 	"github.com/1942ILSX/Esperanto/internal/sqlite"
 	"github.com/1942ILSX/Esperanto/internal/web"
 )
@@ -38,9 +39,6 @@ const (
 	httpWriteTimeout      = 60 * time.Second
 	httpIdleTimeout       = 60 * time.Second
 	httpShutdownTimeout   = 5 * time.Second
-
-	configLockAttempts = 30
-	configLockRetry    = 10 * time.Millisecond
 )
 
 const redactedValue = "[REDACTED]"
@@ -88,7 +86,7 @@ type UIOptions struct {
 	Paths            config.Paths
 	ProjectName      string
 	Addr             string        // default "127.0.0.1:0", MUST be literal loopback IP
-	Principal        string        // default config.CurrentIdentity(os.Getenv)
+	Principal        string        // defaults to the configured identity
 	StartupGrace     time.Duration // default 2m
 	HeartbeatTimeout time.Duration // default 45s
 	ReconnectGrace   time.Duration // default 15s
@@ -103,7 +101,7 @@ type ServeOptions struct {
 	PublicOrigin  string            // optional HTTPS origin (e.g. behind reverse proxy)
 	Token         string            // optional explicit token; auto-generated if empty
 	Principal     string            // default "remote"
-	LocalIdentity string            // optional host-local CLI identity; default config.CurrentIdentity(os.Getenv)
+	LocalIdentity string            // optional host-local CLI identity; defaults to the configured identity
 	Principals    map[string]string // optional multi-principal map
 }
 
@@ -165,7 +163,10 @@ func (m Modules) StartUI(ctx context.Context, opts UIOptions) (*ServerHandle, er
 	}
 	principal := opts.Principal
 	if principal == "" {
-		principal = config.CurrentIdentity(os.Getenv)
+		if m.Config == nil {
+			return nil, &core.Error{Code: core.ErrUnavailable, Message: "local identity is not configured"}
+		}
+		principal = m.Config.Identity()
 	}
 	startupGrace := opts.StartupGrace
 	if startupGrace <= 0 {
@@ -194,7 +195,7 @@ func (m Modules) StartUI(ctx context.Context, opts UIOptions) (*ServerHandle, er
 	lockPath := filepath.Join(runDir, "backend.lock")
 	epPath := filepath.Join(runDir, "endpoint.json")
 
-	locked, err := IsLocked(lockPath)
+	locked, err := filelock.IsLocked(lockPath)
 	if err != nil {
 		return nil, &core.Error{Code: core.ErrInternal, Message: fmt.Sprintf("check backend lock: %v", err)}
 	}
@@ -408,8 +409,12 @@ func (m Modules) StartServe(ctx context.Context, opts ServeOptions) (*ServerHand
 	}
 	localIdentity := opts.LocalIdentity
 	if localIdentity == "" {
-		localIdentity = config.CurrentIdentity(os.Getenv)
-	} else if strings.TrimSpace(localIdentity) == "" {
+		if m.Config == nil {
+			return nil, &core.Error{Code: core.ErrUnavailable, Message: "local identity is not configured"}
+		}
+		localIdentity = m.Config.Identity()
+	}
+	if strings.TrimSpace(localIdentity) == "" {
 		return nil, &core.Error{Code: core.ErrInvalid, Message: "local identity must not be blank"}
 	}
 
@@ -452,7 +457,7 @@ func (m Modules) StartServe(ctx context.Context, opts ServeOptions) (*ServerHand
 	lockPath := filepath.Join(runDir, "backend.lock")
 	epPath := filepath.Join(runDir, "endpoint.json")
 
-	locked, err := IsLocked(lockPath)
+	locked, err := filelock.IsLocked(lockPath)
 	if err != nil {
 		return nil, &core.Error{Code: core.ErrInternal, Message: fmt.Sprintf("check backend lock: %v", err)}
 	}
@@ -709,77 +714,6 @@ func (m Modules) StartServe(ctx context.Context, opts ServeOptions) (*ServerHand
 	}, nil
 }
 
-// Connect verifies a live remote Esperanto server before saving its alias and
-// token into config.json with 0o600 permissions. Tokens are never included in
-// returned errors.
-func Connect(ctx context.Context, paths config.Paths, alias, rawURL, token string) (core.Project, error) {
-	if ctx == nil {
-		ctx = context.Background()
-	}
-	if strings.TrimSpace(paths.Home) == "" {
-		err := fmt.Errorf("%w: home directory is empty", config.ErrInvalidHome)
-		return core.Project{}, wrappedCoreError{
-			core: &core.Error{Code: core.ErrInvalid, Message: err.Error()},
-			err:  err,
-		}
-	}
-	if err := config.ValidateName(alias); err != nil {
-		return core.Project{}, &core.Error{Code: core.ErrInvalid, Message: fmt.Sprintf("invalid server alias: %v", err)}
-	}
-	origin, err := web.ParseOrigin(rawURL)
-	if err != nil {
-		return core.Project{}, &core.Error{Code: core.ErrInvalid, Message: err.Error()}
-	}
-	if !web.ValidToken(token) {
-		return core.Project{}, &core.Error{Code: core.ErrInvalid, Message: "a valid authentication token is required"}
-	}
-
-	normalizedURL := origin.String()
-	client, err := web.NewClient(web.ClientConfig{
-		Origin: normalizedURL,
-		Token:  token,
-	})
-	if err != nil {
-		return core.Project{}, &core.Error{Code: core.ErrInvalid, Message: "invalid server origin or token"}
-	}
-
-	checkCtx, cancel := withDefaultTimeout(ctx, remoteCheckTimeout)
-	defer cancel()
-
-	proj, err := client.CheckProject(checkCtx)
-	if err != nil {
-		return core.Project{}, err
-	}
-
-	configPath := paths.ConfigFile()
-	lockPath := filepath.Join(paths.Home, "config.lock")
-	lock, acquired, err := tryAcquireWithAttempts(ctx, lockPath, configLockAttempts, configLockRetry)
-	if err != nil {
-		return core.Project{}, lockAcquireError("acquire config lock", err)
-	}
-	if !acquired {
-		return core.Project{}, &core.Error{Code: core.ErrUnavailable, Message: "config.json is busy; try again"}
-	}
-	defer func() { _ = lock.Release() }()
-
-	cfg, err := config.LoadConfig(configPath)
-	if err != nil {
-		return core.Project{}, &core.Error{Code: core.ErrInternal, Message: fmt.Sprintf("load config: %v", err)}
-	}
-	if cfg.Servers == nil {
-		cfg.Servers = make(map[string]config.ServerConfig)
-	}
-	cfg.Servers[alias] = config.ServerConfig{
-		Name:  alias,
-		URL:   normalizedURL,
-		Token: token,
-	}
-	if err := config.SaveConfig(configPath, cfg); err != nil {
-		return core.Project{}, &core.Error{Code: core.ErrInternal, Message: fmt.Sprintf("save config: %v", err)}
-	}
-	return proj, nil
-}
-
 func reuseExistingHandle(ctx context.Context, projectName, epPath string) (*ServerHandle, error) {
 	ep, _, err := connectRunningBackend(ctx, projectName, epPath)
 	if err != nil {
@@ -832,33 +766,8 @@ func loopbackOriginFromListener(ln net.Listener) (string, error) {
 	return origin.String(), nil
 }
 
-func tryAcquireWithRetry(ctx context.Context, lockPath string) (*FileLock, bool, error) {
-	return tryAcquireWithAttempts(ctx, lockPath, 4, 5*time.Millisecond)
-}
-
-func tryAcquireWithAttempts(ctx context.Context, lockPath string, attempts int, delay time.Duration) (*FileLock, bool, error) {
-	if ctx == nil {
-		ctx = context.Background()
-	}
-	for attempt := range attempts {
-		if err := ctx.Err(); err != nil {
-			return nil, false, err
-		}
-		lock, acquired, err := TryAcquire(lockPath)
-		if err != nil || acquired {
-			return lock, acquired, err
-		}
-		if attempt < attempts-1 {
-			timer := time.NewTimer(delay)
-			select {
-			case <-ctx.Done():
-				timer.Stop()
-				return nil, false, ctx.Err()
-			case <-timer.C:
-			}
-		}
-	}
-	return nil, false, nil
+func tryAcquireWithRetry(ctx context.Context, lockPath string) (*filelock.FileLock, bool, error) {
+	return filelock.AcquireWithAttempts(ctx, lockPath, 4, 5*time.Millisecond)
 }
 
 type wrappedCoreError struct {

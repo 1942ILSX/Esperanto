@@ -59,17 +59,15 @@ type MaintenanceHandlers struct {
 	Doctor  func(ctx context.Context, app *App, ref config.ProjectRef, opts LifecycleOptions) error
 }
 
-// AppOptions configures an App instance. Zero fields fall back to OS defaults
-// and DirectConnector.
+// AppOptions configures an App. Omitted streams use the process streams.
 type AppOptions struct {
 	Stdin       io.Reader
 	Stdout      io.Writer
 	Stderr      io.Writer
-	Getenv      func(string) string
+	Config      config.Provider
 	Connector   Connector
 	Lifecycle   LifecycleHandlers
 	Maintenance MaintenanceHandlers
-	Paths       *config.Paths
 }
 
 // App executes Esperanto CLI invocations against a configured Connector.
@@ -77,11 +75,10 @@ type App struct {
 	stdin       io.Reader
 	stdout      io.Writer
 	stderr      io.Writer
-	getenv      func(string) string
+	settings    config.Provider
 	connector   Connector
 	lifecycle   LifecycleHandlers
 	maintenance MaintenanceHandlers
-	paths       *config.Paths
 }
 
 // NewApp constructs an App with defaults applied for omitted options.
@@ -98,31 +95,18 @@ func NewApp(opts AppOptions) *App {
 	if stderr == nil {
 		stderr = os.Stderr
 	}
-	getenv := opts.Getenv
-	if getenv == nil {
-		getenv = os.Getenv
-	}
-	var pathsCopy *config.Paths
-	if opts.Paths != nil {
-		cp := *opts.Paths
-		pathsCopy = &cp
-	}
 	connector := opts.Connector
-	if connector == nil {
-		connector = &DirectConnector{
-			Paths:  pathsCopy,
-			Getenv: getenv,
-		}
+	if connector == nil && opts.Config != nil {
+		connector = &DirectConnector{Config: opts.Config}
 	}
 	return &App{
 		stdin:       stdin,
 		stdout:      stdout,
 		stderr:      stderr,
-		getenv:      getenv,
+		settings:    opts.Config,
 		connector:   connector,
 		lifecycle:   opts.Lifecycle,
 		maintenance: opts.Maintenance,
-		paths:       pathsCopy,
 	}
 }
 
@@ -150,25 +134,20 @@ func (a *App) Stderr() io.Writer {
 	return a.stderr
 }
 
-// Getenv looks up an environment variable using the App's configured function.
-func (a *App) Getenv(key string) string {
-	if a == nil || a.getenv == nil {
-		return os.Getenv(key)
+// Settings returns the configured user profile for lifecycle commands.
+func (a *App) Settings() config.Provider {
+	if a == nil {
+		return nil
 	}
-	return a.getenv(key)
+	return a.settings
 }
 
-// ResolvePaths lazily resolves Esperanto user paths without creating
-// directories on disk.
+// ResolvePaths delegates to the profile without creating any state.
 func (a *App) ResolvePaths() (config.Paths, error) {
-	if a != nil && a.paths != nil {
-		return *a.paths, nil
+	if a.Settings() == nil {
+		return config.Paths{}, &core.Error{Code: core.ErrUnavailable, Message: "configuration provider is not configured"}
 	}
-	getenv := os.Getenv
-	if a != nil && a.getenv != nil {
-		getenv = a.getenv
-	}
-	return config.ResolvePaths(getenv)
+	return a.settings.Paths()
 }
 
 // Run parses args, executes the requested command, writes output to Stdout or
@@ -177,11 +156,9 @@ func (a *App) Run(ctx context.Context, args []string) int {
 	if ctx == nil {
 		ctx = context.Background()
 	}
-	getenv := os.Getenv
-	if a != nil && a.getenv != nil {
-		getenv = a.getenv
+	if a.Settings() != nil {
+		ctx = core.WithIdentity(ctx, a.settings.Identity())
 	}
-	ctx = core.WithIdentity(ctx, config.CurrentIdentity(getenv))
 
 	jsonMode, err := a.dispatch(ctx, args)
 	if err != nil {
@@ -217,7 +194,9 @@ func (a *App) resolveProjectRef(parsed *parsedArgs) (config.ProjectRef, error) {
 	if parsed != nil && parsed.has("project") {
 		raw = parsed.stringVal("project")
 	} else {
-		raw = a.Getenv("ESPERANTO_PROJECT")
+		if a.settings != nil {
+			raw = a.settings.DefaultProject()
+		}
 	}
 	if raw == "" {
 		return config.ProjectRef{}, &core.Error{
@@ -303,8 +282,7 @@ func (a *App) executeOp(ctx context.Context, ref config.ProjectRef, req core.Req
 // Remote project references fail with core.ErrUnavailable without touching
 // local disk.
 type DirectConnector struct {
-	Paths  *config.Paths
-	Getenv func(string) string
+	Config config.Provider
 }
 
 var _ Connector = (*DirectConnector)(nil)
@@ -318,28 +296,16 @@ func (c *DirectConnector) Open(_ context.Context, ref config.ProjectRef, createI
 		}
 	}
 
-	var (
-		paths config.Paths
-		err   error
-	)
-	if c != nil && c.Paths != nil {
-		paths = *c.Paths
-	} else {
-		var getenv func(string) string
-		if c != nil {
-			getenv = c.Getenv
+	if c == nil || c.Config == nil {
+		return Session{}, &core.Error{Code: core.ErrUnavailable, Message: "configuration provider is not configured"}
+	}
+	paths, err := c.Config.Paths()
+	if err != nil {
+		code := core.ErrInternal
+		if errors.Is(err, config.ErrInvalidHome) {
+			code = core.ErrInvalid
 		}
-		paths, err = config.ResolvePaths(getenv)
-		if err != nil {
-			code := core.ErrInternal
-			if errors.Is(err, config.ErrInvalidHome) {
-				code = core.ErrInvalid
-			}
-			return Session{}, &core.Error{
-				Code:    code,
-				Message: err.Error(),
-			}
-		}
+		return Session{}, &core.Error{Code: code, Message: err.Error()}
 	}
 
 	dbPath, err := paths.ProjectDB(ref.Name)

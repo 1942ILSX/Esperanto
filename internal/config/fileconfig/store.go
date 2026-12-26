@@ -1,77 +1,24 @@
-package config
+package fileconfig
 
 import (
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
-	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/1942ILSX/Esperanto/internal/config"
 )
 
 // ConfigVersion is the current user configuration file schema version.
 const ConfigVersion = 1
 
-// ServerConfig stores one remote Esperanto server alias.
-// Tokens are kept only in the user's private 0600 config file and must never
-// be logged or written into project repositories.
-type ServerConfig struct {
-	Name  string `json:"name"`
-	URL   string `json:"url"`
-	Token string `json:"token,omitempty"`
-}
-
-// String redacts Token and URL userinfo so logging never exposes secrets.
-func (s ServerConfig) String() string {
-	return fmt.Sprintf("ServerConfig{Name:%q, URL:%q, HasToken:%v}", s.Name, RedactURL(s.URL), s.Token != "")
-}
-
-// GoString redacts Token and URL userinfo for %#v formatting.
-func (s ServerConfig) GoString() string {
-	return s.String()
-}
-
-// ValidateServerURL ensures raw is an http or https URL with a host and no
-// embedded userinfo credentials.
-func ValidateServerURL(raw string) error {
-	if strings.TrimSpace(raw) == "" {
-		return errors.New("server URL must not be empty")
-	}
-	if strings.ContainsRune(raw, 0) {
-		return errors.New("server URL must not contain NUL bytes")
-	}
-	u, err := url.Parse(raw)
-	if err != nil {
-		return fmt.Errorf("invalid server URL: %w", err)
-	}
-	if u.Scheme != "http" && u.Scheme != "https" {
-		return fmt.Errorf("server URL scheme must be http or https (got %q)", u.Scheme)
-	}
-	if u.Host == "" {
-		return errors.New("server URL must include a host")
-	}
-	if u.User != nil {
-		return errors.New("server URL must not embed credentials")
-	}
-	return nil
-}
-
-// RedactURL strips any userinfo credentials from raw before display.
-func RedactURL(raw string) string {
-	u, err := url.Parse(raw)
-	if err != nil || u.User == nil {
-		return raw
-	}
-	u.User = nil
-	return u.String()
-}
-
 // Config holds user-level server aliases.
 type Config struct {
-	Version int                     `json:"version"`
-	Servers map[string]ServerConfig `json:"servers,omitempty"`
+	Version int                            `json:"version"`
+	Servers map[string]config.ServerConfig `json:"servers,omitempty"`
 }
 
 const maxConfigBytes = 1 << 20
@@ -87,7 +34,7 @@ func LoadConfig(path string) (Config, error) {
 		if errors.Is(err, os.ErrNotExist) {
 			return Config{
 				Version: ConfigVersion,
-				Servers: make(map[string]ServerConfig),
+				Servers: make(map[string]config.ServerConfig),
 			}, nil
 		}
 		return Config{}, fmt.Errorf("read config: %w", err)
@@ -120,7 +67,7 @@ func LoadConfig(path string) (Config, error) {
 		return Config{}, fmt.Errorf("unsupported config version %d", cfg.Version)
 	}
 	if cfg.Servers == nil {
-		cfg.Servers = make(map[string]ServerConfig)
+		cfg.Servers = make(map[string]config.ServerConfig)
 	}
 	return cfg, nil
 }
@@ -141,16 +88,16 @@ func SaveConfig(path string, cfg Config) error {
 
 	normalized := Config{
 		Version: version,
-		Servers: make(map[string]ServerConfig, len(cfg.Servers)),
+		Servers: make(map[string]config.ServerConfig, len(cfg.Servers)),
 	}
 	for alias, srv := range cfg.Servers {
-		if err := ValidateName(alias); err != nil {
+		if err := config.ValidateName(alias); err != nil {
 			return fmt.Errorf("invalid server alias: %w", err)
 		}
 		if srv.Name != "" && srv.Name != alias {
 			return fmt.Errorf("server entry name %q does not match alias %q", srv.Name, alias)
 		}
-		if err := ValidateServerURL(srv.URL); err != nil {
+		if err := config.ValidateServerURL(srv.URL); err != nil {
 			return fmt.Errorf("server %q: %w", alias, err)
 		}
 		srv.Name = alias
@@ -167,6 +114,10 @@ func SaveConfig(path string, cfg Config) error {
 		return fmt.Errorf("encode config: %w", err)
 	}
 	data = append(data, '\n')
+	// Never publish a profile that the next reader will reject.
+	if len(data) > maxConfigBytes {
+		return fmt.Errorf("config file exceeds %d bytes", maxConfigBytes)
+	}
 
 	tmp, err := os.CreateTemp(dir, ".config-*.tmp")
 	if err != nil {

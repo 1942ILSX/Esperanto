@@ -435,9 +435,10 @@ Example:
 
 	"ui": `Usage: esperanto --project NAME ui [flags]
 
-Start the local Web UI for a local project, or print/open the configured URL
-for a remote SERVER/PROJECT (mode: "remote", --addr rejected). Requires a
-valid project via --project or ESPERANTO_PROJECT.
+For a local project, start the Web UI or reuse a running host.
+For SERVER/PROJECT, authenticate and verify the project name before printing
+or opening its origin (mode: "remote", --addr rejected). Your browser signs
+in separately. Select a project with --project or ESPERANTO_PROJECT.
 
 Flags:
   --addr HOST:PORT       Listen address for local projects (default: 127.0.0.1:0)

@@ -90,6 +90,9 @@ func NewClient(cfg ClientConfig) (*Client, error) {
 	}, nil
 }
 
+// Origin returns the canonical, credential-free origin validated by NewClient.
+func (c *Client) Origin() string { return c.origin.String() }
+
 // CheckProject queries GET /api/v1/project to confirm connectivity,
 // authentication, API version compatibility, and project identity.
 func (c *Client) CheckProject(ctx context.Context) (core.Project, error) {

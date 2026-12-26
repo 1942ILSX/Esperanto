@@ -16,6 +16,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/1942ILSX/Esperanto/internal/filelock"
 	rt "github.com/1942ILSX/Esperanto/internal/runtime"
 	"github.com/1942ILSX/Esperanto/internal/sqlite"
 )
@@ -154,7 +155,7 @@ func TestChaosSIGKILLRecovery(t *testing.T) {
 	}
 
 	cmd, stdout, stderr, epPath, lockPath, wait := startServeSubprocess(t, bin, home, "atlas")
-	if locked, err := rt.IsLocked(lockPath); err != nil || !locked {
+	if locked, err := filelock.IsLocked(lockPath); err != nil || !locked {
 		t.Fatalf("expected backend.lock to be held while serving: locked=%v err=%v", locked, err)
 	}
 
@@ -230,7 +231,7 @@ func TestChaosSIGTERMGracefulServeShutdown(t *testing.T) {
 	}
 
 	cmd, stdout, stderr, epPath, lockPath, wait := startServeSubprocess(t, bin, home, "atlas")
-	if locked, err := rt.IsLocked(lockPath); err != nil || !locked {
+	if locked, err := filelock.IsLocked(lockPath); err != nil || !locked {
 		t.Fatalf("expected backend.lock to be held while serving: locked=%v err=%v", locked, err)
 	}
 
@@ -258,7 +259,7 @@ func TestChaosSIGTERMGracefulServeShutdown(t *testing.T) {
 	}
 	assertPathNotExist(t, epPath)
 
-	locked, err := rt.IsLocked(lockPath)
+	locked, err := filelock.IsLocked(lockPath)
 	if err != nil {
 		t.Fatalf("IsLocked after SIGTERM: %v", err)
 	}
