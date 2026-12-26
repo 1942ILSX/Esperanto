@@ -2207,3 +2207,46 @@ func TestClientPreservesText(t *testing.T) {
 		t.Fatalf("valid UTF-8: requests=%d, err=%v", requests.Load(), err)
 	}
 }
+
+func TestExecuteOptionalPageMetadata(t *testing.T) {
+	result := core.Result{
+		SchemaVersion: core.SchemaVersion, Project: testProject, Total: 9,
+		Offset: 1, NeedsYouTotal: 2, WaitingTotal: 3, ItemTotal: 4,
+	}
+	h := newTestHandler(t, Config{Executor: &stubExecutor{
+		fn: func(context.Context, core.Request) (core.Result, error) {
+			return result, nil
+		},
+	}})
+	for _, tc := range []struct {
+		name, header, body string
+		extended           bool
+	}{
+		{"original v1", "", `{"op":"brief"}`, false},
+		{"page metadata", "1", `{"op":"brief"}`, true},
+		{"compact", "", `{"op":"brief","compact":true}`, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			req := httptest.NewRequest(http.MethodPost, testOrigin+"/api/v1/execute", strings.NewReader(tc.body))
+			req.Header.Set("Content-Type", "application/json")
+			req.Header.Set("Authorization", "Bearer "+testToken)
+			req.Header.Set(ProjectHeader, testProject.ID)
+			req.Header.Set(VersionHeader, APIVersion)
+			if tc.header != "" {
+				req.Header.Set(pageInfoHeader, tc.header)
+			}
+			rec := httptest.NewRecorder()
+			h.ServeHTTP(rec, req)
+			var got map[string]any
+			if rec.Code != http.StatusOK || json.Unmarshal(rec.Body.Bytes(), &got) != nil || got["total"] != float64(9) {
+				t.Fatalf("unexpected response: %d %s", rec.Code, rec.Body)
+			}
+			for i, name := range []string{"offset", "needs_you_total", "waiting_total", "item_total"} {
+				value, sent := got[name]
+				if sent != tc.extended || sent && value != float64(i+1) {
+					t.Errorf("%s = %v, present = %t", name, value, sent)
+				}
+			}
+		})
+	}
+}

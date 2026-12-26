@@ -313,6 +313,15 @@ func (h *handler) execute(w http.ResponseWriter, r *http.Request, principal stri
 		reject(w, core.ErrInternal, "Unexpected operation result.")
 		return
 	}
+	// Original v1 clients reject unknown JSON fields, even on success.
+	// Extended readers opt in without changing the persisted result or
+	// the body that identifies a retried operation.
+	if single(r.Header, pageInfoHeader) != "1" && !req.Compact {
+		result.ItemTotal = 0
+		result.NeedsYouTotal = 0
+		result.WaitingTotal = 0
+		result.Offset = 0
+	}
 	respond(w, http.StatusOK, result)
 }
 

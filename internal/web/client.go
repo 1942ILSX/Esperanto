@@ -200,6 +200,7 @@ func (c *Client) Execute(ctx context.Context, req core.Request) (core.Result, er
 	httpReq.Header.Set("Authorization", "Bearer "+c.token)
 	httpReq.Header.Set(VersionHeader, APIVersion)
 	httpReq.Header.Set(ProjectHeader, c.project.ID)
+	httpReq.Header.Set(pageInfoHeader, "1")
 
 	resp, err := c.http.Do(httpReq)
 	if err != nil {

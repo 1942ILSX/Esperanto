@@ -430,6 +430,10 @@ remote command 会先核验 project 名和 `connect` 保存的 project ID。两�
 `ui --json` 输出当前 project ID，browser 仍需单独登录。
 remote `ui` 不能用 `--addr`。任务结束时关闭 tunnel，host 按 `Ctrl+C` 停止 `serve`。
 
+如果 host 仍是 M56，先用 `brief`、`show`、`thread`、`catchup` 等基本 command。
+用 `show -` 仍可接收 JSON reference。升级 host 后再加 `--compact`、`thread --offset`
+或 `reviews --filter needs-you`。旧 host 无法提供指定的 Thread 页，新 CLI 会拒绝重复的第一页。
+
 ### HTTPS
 
 已有 HTTPS reverse proxy 的 host 可运行

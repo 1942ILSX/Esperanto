@@ -391,6 +391,7 @@ test('execute requires session, sends exact headers/body, and assigns request_id
     'Content-Type': 'application/json',
     'X-Session-Token': 'tok_exec',
     'X-Project-ID': 'proj_exec',
+    'X-Esperanto-Page-Info': '1',
   });
   assert.equal(fetchCalls[0].options.headers.Authorization, undefined);
   assert.deepEqual(JSON.parse(fetchCalls[0].options.body), {op: 'list', limit: 20});

@@ -453,6 +453,7 @@ export async function execute(req, {signal} = {}) {
       'Content-Type': 'application/json',
       'X-Session-Token': session.token,
       'X-Project-ID': session.project.id,
+      'X-Esperanto-Page-Info': '1',
     }),
     body: JSON.stringify(payload),
   };

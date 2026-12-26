@@ -65,6 +65,7 @@ Receiver 选择 `atlas` 或自己的 `lab/atlas`。CLI 用 `show - --compact` �
 Go 调用 `app.ReadReference(ctx, "lab/atlas", record)`。两者都在 `show` 前核对打开的
 project，保留完整目标和关联记录的 preview。Reference 本身不选择 server 或授权访问。
 它指向确切的 Post ID 或 Review ID，不冻结后续的 Review 状态变化。
+`App.ReadReference` 需要支持 compact 的 host。对旧 host，可用新版 CLI 的 `show -` 省去 compact。
 
 ## UI
 
@@ -103,12 +104,15 @@ go build -tags=headless -o esperanto ./cmd/esperanto
 4. `capabilities.heartbeat_ms` 大于零时，按该间隔 `POST /api/v1/heartbeat`。
    `can_quit` 为真时才显示 `POST /api/v1/quit`。两者都用 session token。
    对没有 capabilities 的旧 host，默认 UI 仍能读 `ephemeral`。
-5. `compact_reads` 为真时，`show`、`thread`、`brief`、`list_posts` 和 `search` 支持
+5. 对 `execute` 设置 `X-Esperanto-Page-Info: 1` 接收非零的 `item_total`、
+   `needs_you_total`、`waiting_total` 和 `offset`。选择 compact 也会开启这些字段。
+   旧 client 会拒绝未知字段，默认响应继续使用初版 API v1 的字段集合。
+6. `compact_reads` 为真时，`show`、`thread`、`brief`、`list_posts` 和 `search` 支持
    `"compact":true`。保留目标 `post`，`posts`、`recent_decisions` 和 `backlinks` 中
    被省略正文的记录以 `truncated: true` 标注。`thread_pages` 为真时，`depth: 1` 的
    `thread` 支持 `offset`，`total` 指邻居总数，`omitted` 指当前页之后的数量。
    非零 `offset` 必须原样返回。旧 host 可能忽略它，不能把重复的第一页当成后续页。
-6. `review_queues` 为真时，`list_items` 支持 `filter: "needs-you"` 和 `filter: "waiting"`。
+7. `review_queues` 为真时，`list_items` 支持 `filter: "needs-you"` 和 `filter: "waiting"`。
    `actor` 选择个人队列，`author` 只筛选发起人。先按 claim 和 recipient 筛选，再用
    `offset` 和 `limit` 翻页。`list_items` 和 `catchup` 也可以指定 `compact: true`。
    列表中 `item.truncated` 表示正文预览或省略了 Quote、Note。用 `show` 读取完整 item。
