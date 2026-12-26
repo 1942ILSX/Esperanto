@@ -126,6 +126,7 @@ and implementation badges. For an item, shows full workflow state and source
 post summary.
 
 Flags:
+  --compact              Omit backlink bodies, keeping the requested post intact
   Global: --project/-p, --as, --json, --help/-h
 
 Output:
@@ -143,6 +144,8 @@ replies, direct links, backlinks, and attached review items. Use --history to
 include the full revision lineage.
 
 Flags:
+  --compact              Omit related post and backlink bodies, keeping the target
+  --offset N             Skip N neighbors at depth 1 (default 0)
   --depth N              Graph traversal depth (default: 1, max: 10)
   --limit N              Maximum related posts returned (default: 20, max: 200)
   --history              Include full revision lineage in neighborhood
@@ -165,6 +168,7 @@ steps, recent decisions, open items needing your attention, items waiting on
 others, and recent posts.
 
 Flags:
+  --compact              Omit post bodies from the overview
   --track NAME           Filter overview to a single track
   --history              Include superseded historical posts in recent posts
   Global: --project/-p, --as, --json, --help/-h
@@ -184,6 +188,7 @@ Example:
 List posts and replies, newest first. Superseded versions are hidden by default.
 
 Flags:
+  --compact              Omit post bodies and mark shortened posts as truncated
   --track NAME           Match a track
   --kind KIND            Match a post kind, e.g. decision or handoff
   --author NAME          Match a display author
@@ -222,6 +227,7 @@ case-insensitive substring matching for short CJK or ASCII terms. Excludes
 superseded posts unless --history is set.
 
 Flags:
+  --compact              Omit post bodies from matches
   --track NAME           Restrict search to a track
   --history              Include superseded historical posts
   --limit N              Maximum matches to return (default: 20, max: 200)

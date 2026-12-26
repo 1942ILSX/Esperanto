@@ -240,6 +240,16 @@ func validateRequestID(id string) error {
 }
 
 func validateBounds(req Request) error {
+	if req.Compact {
+		switch req.Op {
+		case OpShow, OpThread, OpBrief, OpListPosts, OpSearch:
+		default:
+			return invalidf("compact is only available for post reads")
+		}
+	}
+	if req.Op == OpThread && (req.Offset < 0 || (req.Offset > 0 && req.Depth > 1)) {
+		return invalidf("thread offset must be non-negative and requires depth 1")
+	}
 	if err := validateRequestID(req.RequestID); err != nil {
 		return err
 	}

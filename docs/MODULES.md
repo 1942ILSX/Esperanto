@@ -71,6 +71,11 @@ go build -tags=headless -o esperanto ./cmd/esperanto
 4. `capabilities.heartbeat_ms` 大于零时，按该间隔 `POST /api/v1/heartbeat`。
    `can_quit` 为真时才显示 `POST /api/v1/quit`。两者都用 session token。
    对没有 capabilities 的旧 host，默认 UI 仍能读 `ephemeral`。
+5. `compact_reads` 为真时，`show`、`thread`、`brief`、`list_posts` 和 `search` 支持
+   `"compact":true`。保留目标 `post`，`posts`、`recent_decisions` 和 `backlinks` 中
+   被省略正文的记录以 `truncated: true` 标注。`thread_pages` 为真时，`depth: 1` 的
+   `thread` 支持 `offset`，`total` 指邻居总数，`omitted` 指当前页之后的数量。
+   非零 `offset` 必须原样返回。旧 host 可能忽略它，不能把重复的第一页当成后续页。
 
 ## Config
 

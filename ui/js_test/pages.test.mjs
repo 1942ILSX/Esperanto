@@ -58,3 +58,18 @@ test('never retries writes, unrelated errors or a single oversized record', asyn
   const denied = () => { throw {code: 'unauthorized'}; };
   await assert.rejects(readPage(denied, posts), {code: 'unauthorized'});
 });
+
+test('thread pagination uses the server offset and rejects old hosts that repeat page one', async () => {
+  const query = {op: 'thread', target: 'P0007', depth: 1};
+  const send = ({offset}) => ({offset, posts: [offset + 1], more: offset === 0, total: 2});
+  const first = await readPage(send, query);
+  assert.equal(first.current.limit, 30);
+  const second = await readPage(send, query, first.next);
+  assert.equal(second.offset, 1);
+  assert.deepEqual(second.records, [2]);
+  assert.equal(second.next, null);
+  assert.deepEqual((await readPage(send, query, second.previous)).records, [1]);
+  await assert.rejects(readPage(() => send({offset: 0}), query, first.next), /requested thread page/);
+  await assert.rejects(readPage(send, {...query, depth: 2}), TypeError);
+  assert.equal((await readPage(send, {...query, include_history: true}, first.next)).offset, 0);
+});

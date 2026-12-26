@@ -256,6 +256,14 @@ func (c *Client) Execute(ctx context.Context, req core.Request) (core.Result, er
 			RequestID: req.RequestID,
 		}
 	}
+	// Older hosts silently ignored Offset on thread reads.
+	if req.Op == core.OpThread && req.Offset != result.Offset {
+		return core.Result{}, &core.Error{
+			Code:      core.ErrConflict,
+			Message:   "server did not return the requested thread page",
+			RequestID: req.RequestID,
+		}
+	}
 	if !result.Matches(c.project, req.RequestID) {
 		return core.Result{}, &core.Error{
 			Code:      core.ErrConflict,

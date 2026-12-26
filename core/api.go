@@ -179,15 +179,18 @@ type Request struct {
 	Filter          string   `json:"filter,omitempty"`
 	Status          string   `json:"status,omitempty"`
 	IncludeHistory  bool     `json:"include_history,omitempty"`
-	Depth           int      `json:"depth,omitempty"`
-	Limit           int      `json:"limit,omitempty"`
-	Offset          int      `json:"offset,omitempty"`
-	MaxBytes        int      `json:"max_bytes,omitempty"`
-	Consumer        string   `json:"consumer,omitempty"`
-	Cursor          string   `json:"cursor,omitempty"`
+	// Compact drops bodies from secondary post lists. The target stays intact.
+	Compact  bool   `json:"compact,omitempty"`
+	Depth    int    `json:"depth,omitempty"`
+	Limit    int    `json:"limit,omitempty"`
+	Offset   int    `json:"offset,omitempty"`
+	MaxBytes int    `json:"max_bytes,omitempty"`
+	Consumer string `json:"consumer,omitempty"`
+	Cursor   string `json:"cursor,omitempty"`
 }
 
-// Post preserves the original text verbatim. CurrentID points at the latest
+// A full Post preserves its original text. In compact and budgeted reads,
+// Truncated marks a shortened entry. CurrentID points at the latest
 // revision in the RootID lineage; SupersededBy is set on posts that have been
 // directly replaced by a newer revision.
 type Post struct {
@@ -295,6 +298,7 @@ type Result struct {
 	Waiting         []Item     `json:"waiting,omitempty"`
 	RecentDecisions []Post     `json:"recent_decisions,omitempty"`
 	Total           int        `json:"total"`
+	Offset          int        `json:"offset,omitempty"`
 	More            bool       `json:"more"`
 	Omitted         int        `json:"omitted,omitempty"`
 	Truncated       bool       `json:"truncated,omitempty"`

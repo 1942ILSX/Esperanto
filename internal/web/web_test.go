@@ -403,7 +403,8 @@ func TestSessionLifecycleHeartbeatAndQuit(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &sess); err != nil {
 		t.Fatalf("decode session: %v", err)
 	}
-	if !sess.Capabilities.CanQuit || sess.Capabilities.HeartbeatMS != 15000 {
+	if !sess.Capabilities.CanQuit || sess.Capabilities.HeartbeatMS != 15000 ||
+		!sess.Capabilities.CompactReads || !sess.Capabilities.ThreadPages {
 		t.Fatalf("session capabilities = %+v", sess.Capabilities)
 	}
 	if !sess.Ephemeral || sess.Token == "" || sess.Project != testProject {
@@ -966,6 +967,19 @@ func TestClientMismatchedResponsesAndVersion(t *testing.T) {
 			}
 		})
 	}
+	t.Run("old server ignored thread offset", func(t *testing.T) {
+		first := core.Result{SchemaVersion: core.SchemaVersion, Project: testProject}
+		cl, err := NewClient(ClientConfig{Origin: testOrigin, Token: testToken, Project: testProject,
+			HTTPClient: &http.Client{Transport: mismatchRT(first)}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, err = cl.Execute(t.Context(), core.Request{Op: core.OpThread, Target: "P0001", Offset: 30})
+		var ce *core.Error
+		if !errors.As(err, &ce) || ce.Code != core.ErrConflict {
+			t.Fatalf("expected an offset conflict, got %v", err)
+		}
+	})
 }
 
 func TestClientPreservesRequestIDStripsJarAndChecksProjectID(t *testing.T) {

@@ -108,7 +108,7 @@ func formatResult(w io.Writer, rctx renderContext, res core.Result, jsonMode boo
 	case core.OpShow:
 		return formatShow(w, res)
 	case core.OpThread:
-		return formatThread(w, res)
+		return formatThread(w, rctx.req, res)
 	case core.OpBrief:
 		return formatBrief(w, res)
 	case core.OpSearch:
@@ -351,7 +351,7 @@ func formatShowItem(w io.Writer, it core.Item, sourcePost *core.Post) error {
 	return err
 }
 
-func formatThread(w io.Writer, res core.Result) error {
+func formatThread(w io.Writer, req core.Request, res core.Result) error {
 	var b strings.Builder
 
 	if res.Post != nil {
@@ -397,7 +397,12 @@ func formatThread(w io.Writer, res core.Result) error {
 	}
 
 	if res.More || res.Omitted > 0 {
-		fmt.Fprintf(&b, "\nNotice: showing %d of %d related post(s) (%d omitted); re-run with higher --limit or --depth.\n", len(res.Posts), res.Total, res.Omitted)
+		fmt.Fprintf(&b, "\nNotice: showing %d of %d related post(s) (%d omitted).\n", len(res.Posts), res.Total, res.Omitted)
+		if req.Depth <= 1 {
+			fmt.Fprintf(&b, "Next page with the same filters and --offset %d\n", req.Offset+len(res.Posts))
+		} else {
+			b.WriteString("Increase --limit to explore more of this graph.\n")
+		}
 	}
 
 	_, err := io.WriteString(w, b.String())

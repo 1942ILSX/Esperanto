@@ -104,6 +104,8 @@ export function sessionCapabilities(session) {
   return {
     heartbeat_ms: Number.isSafeInteger(delay) && delay > 0 && delay <= 2147483647 ? delay : 0,
     can_quit: canQuit === true,
+    ...(session.capabilities.compact_reads === true && {compact_reads: true}),
+    ...(session.capabilities.thread_pages === true && {thread_pages: true}),
   };
 }
 

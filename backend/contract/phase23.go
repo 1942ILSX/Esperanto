@@ -141,6 +141,32 @@ func testPhase2ContextRecoveryAndThreadBounds(t *testing.T, factory Factory) {
 		t.Errorf("thread(depth=1).Items leaked excluded post item %s: %+v", i2.ID, d1.Items)
 	}
 
+	// A compact depth-one page keeps the target and uses the same order as
+	// the unpaged neighborhood, including backlinks. Attachments are scoped
+	// to the target and the current page, never a post skipped by offset.
+	for i, want := range d1.Posts {
+		req := core.Request{Op: core.OpThread, Target: p1.ID, Offset: i, Limit: 1, Compact: true}
+		page := mustExec(t, exec, ctx, req)
+		if page.Post == nil || page.Post.Body != p1.Body || page.Post.Truncated ||
+			page.Total != len(d1.Posts) || page.Offset != i || page.More != (i+1 < len(d1.Posts)) ||
+			page.Omitted != len(d1.Posts)-i-1 || len(page.Posts) != 1 ||
+			page.Posts[0].ID != want.ID || page.Posts[0].Body != "" || !page.Posts[0].Truncated ||
+			!hasItemID(page.Items, i1.ID) {
+			t.Fatalf("bad thread page %d: %+v", i, page)
+		}
+		for _, rel := range page.Relations {
+			if (rel.FromID != p1.ID && rel.FromID != want.ID) || (rel.ToID != p1.ID && rel.ToID != want.ID) {
+				t.Errorf("unrelated edge on page %d: %+v", i, rel)
+			}
+		}
+	}
+	past := mustExec(t, exec, ctx, core.Request{Op: core.OpThread, Target: p1.ID, Offset: 100})
+	if len(past.Posts) != 0 || past.More || past.Omitted != 0 || past.Total != d1.Total {
+		t.Fatalf("unexpected page past end: %+v", past)
+	}
+	mustErrCode(t, exec, ctx, core.Request{Op: core.OpThread, Target: p1.ID, Depth: 2, Offset: 1}, core.ErrInvalid)
+	mustErrCode(t, exec, ctx, core.Request{Op: core.OpPost, Body: "not a read", Compact: true}, core.ErrInvalid)
+
 	// Depth 1 with history includes superseded reply p2.
 	d1Hist := mustExec(t, exec, ctx, core.Request{
 		Op:             core.OpThread,

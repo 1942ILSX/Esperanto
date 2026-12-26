@@ -15,6 +15,7 @@ import {
   timestamp,
   verificationBadge,
 } from './elements.js';
+import {threadSection} from './thread.js';
 
 const REF_ID_RE = /^[PI]\d+$/i;
 const selectionAborts = new WeakMap();
@@ -427,7 +428,18 @@ export function renderPostDetail({container, tools, titleEl, data, state, action
   const backlinks = Array.isArray(data.backlinks) ? data.backlinks : [];
   if (relations.length > 0 || backlinks.length > 0) {
     const relSection = el('section', 'detail-section');
-    relSection.append(el('h2', '', 'Relations & backlinks'));
+    let block = relSection;
+    if (relations.length + backlinks.length > 6) {
+      // These IDs are also available in the thread. Keep a busy discussion
+      // reachable without scrolling past the entire relation graph first.
+      const counts = 'Relations (' + relations.length + ') · Backlinks (' + backlinks.length + ')';
+      const details = el('details', 'relation-details', el('summary', '', counts));
+      block = el('div', 'relation-body');
+      details.append(block);
+      relSection.append(details);
+    } else {
+      relSection.append(el('h2', '', 'Relations & backlinks'));
+    }
     if (relations.length > 0) {
       const list = el('ul', 'relation-list');
       for (const rel of relations) {
@@ -441,7 +453,7 @@ export function renderPostDetail({container, tools, titleEl, data, state, action
           makeRefButton(rel.to_id, actions.navigate),
           el('span', 'muted small', direction)));
       }
-      relSection.append(list);
+      block.append(list);
     }
     if (backlinks.length > 0) {
       const blList = el('div', 'backlink-list');
@@ -452,57 +464,12 @@ export function renderPostDetail({container, tools, titleEl, data, state, action
           bp.superseded_by ? el('span', 'tag superseded', 'Superseded') : null);
         blList.append(row);
       }
-      relSection.append(el('h3', 'subhead muted', 'Backlinks'), blList);
+      block.append(el('h3', 'subhead muted', 'Backlinks'), blList);
     }
     article.append(relSection);
   }
 
-  // Thread replies section
-  const threadPosts = (Array.isArray(data.threadPosts) ? data.threadPosts : [])
-    .filter((p) => p.id !== post.id);
-  const threadSection = el('section', 'detail-section');
-  const historyBtn = button(
-    data.historyLoaded ? 'Showing full history' : 'Show full history',
-    () => actions.onToggleHistory(post),
-    'catchup',
-    data.historyLoaded ? 'subtle small active' : 'plain small',
-  );
-  const threadHead = el('div', 'section-head',
-    el('h2', '', `Thread (${threadPosts.length})`),
-    el('div', 'section-actions',
-      historyBtn,
-      button('Reply', () => actions.onReply(post), 'reply', 'subtle small')));
-  threadSection.append(threadHead);
-
-  if (data.threadMore || data.threadOmitted) {
-    threadSection.append(el('p', 'field-hint muted',
-      `Showing ${threadPosts.length} nearby posts (${data.threadOmitted || 'more'} omitted).`));
-  }
-
-  if (threadPosts.length === 0) {
-    threadSection.append(el('p', 'muted', 'No linked replies or neighboring posts yet.'));
-  } else {
-    const list = el('div', 'thread-list');
-    for (const tp of threadPosts) {
-      const tpBtn = el('button', 'thread-card plain');
-      tpBtn.type = 'button';
-      tpBtn.addEventListener('click', () => actions.navigate(`#post/${tp.id}`));
-      const tpMeta = el('div', 'thread-meta',
-        el('span', 'mono small', tp.id),
-        el('span', 'tag kind', sentenceCase(tp.kind || 'note')),
-        tp.relation ? el('span', 'tag ' + (tp.relation === 'challenges' ? 'challenge' : 'subtle'), tp.relation) : null,
-        tp.superseded_by ? el('span', 'tag superseded', 'Superseded') : null,
-        el('span', 'muted small', tp.author || ''),
-        timestamp(tp.created_at, true));
-      tpBtn.append(tpMeta, el('div', 'thread-title', tp.title));
-      if (tp.summary) {
-        tpBtn.append(el('div', 'thread-summary muted ellipsis', tp.summary));
-      }
-      list.append(tpBtn);
-    }
-    threadSection.append(list);
-  }
-  article.append(threadSection);
+  article.append(threadSection(data, actions));
 
   container.append(article);
 }

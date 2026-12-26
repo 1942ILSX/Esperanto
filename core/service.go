@@ -261,6 +261,12 @@ func (s *Service) executeRead(ctx context.Context, req Request) (Result, error) 
 		res.Pending = pending
 		s.finalizeResult(&res, req.RequestID)
 
+		if req.Compact {
+			res.Posts = compactPosts(res.Posts)
+			res.RecentDecisions = compactPosts(res.RecentDecisions)
+			res.Backlinks = compactPosts(res.Backlinks)
+		}
+
 		if req.Op == OpCatchup && req.MaxBytes > 0 {
 			meta, err := tx.Meta()
 			if err != nil {

@@ -74,3 +74,50 @@ func TestListWithoutSearch(t *testing.T) {
 		}
 	}
 }
+
+func TestCompactReadsAndThreadPages(t *testing.T) {
+	env := newCLIEnv(t)
+	env.env["ESPERANTO_PROJECT"] = "atlas"
+	env.mustRunText("post", "--kind", "decision", "Root body")
+	env.mustRunText("reply", "P0001", "First answer")
+	env.mustRunText("reply", "P0001", "Second answer")
+	env.mustRunText("post", "--cites", "P0001", "Source text")
+
+	for _, args := range [][]string{{"posts"}, {"brief"}, {"search", "answer"}} {
+		short := env.mustRunJSON(append(args, "--compact", "--json")...)
+		if len(short.Posts) == 0 {
+			t.Fatalf("empty result for %v", args)
+		}
+		for _, p := range append(short.Posts, short.RecentDecisions...) {
+			if !p.Truncated || p.Body != "" || p.Title == "" {
+				t.Fatalf("bad compact record for %v: %+v", args, p)
+			}
+		}
+	}
+	first := env.mustRunText("thread", "P0001", "--limit", "1")
+	if !strings.Contains(first, "Root body") || !strings.Contains(first, "--offset 1") {
+		t.Fatalf("missing page guidance: %s", first)
+	}
+	page := env.mustRunJSON("thread", "P0001", "--offset", "1", "--limit", "1", "--compact", "--json")
+	if page.Total != 3 || page.Offset != 1 || page.Omitted != 1 || !page.More ||
+		len(page.Posts) != 1 || page.Posts[0].ID != "P0003" || !page.Posts[0].Truncated ||
+		page.Post == nil || page.Post.Body != "Root body" || page.Post.Truncated {
+		t.Fatalf("second page: %+v", page)
+	}
+	short := env.mustRunJSON("show", "P0001", "--compact", "--json")
+	full := env.mustRunJSON("show", "P0001", "--json")
+	if len(short.Backlinks) != 1 || !short.Backlinks[0].Truncated || short.Backlinks[0].Body != "" ||
+		short.Post == nil || short.Post.Body != "Root body" ||
+		len(full.Backlinks) != 1 || full.Backlinks[0].Body != "Source text" {
+		t.Fatalf("compact and full backlinks: %+v and %+v", short.Backlinks, full.Backlinks)
+	}
+	for _, args := range [][]string{
+		{"thread", "P0001", "--depth", "2", "--offset", "1"},
+		{"thread", "P0001", "--offset", "-1"},
+		{"reply", "P0001", "--compact", "unexpected"},
+	} {
+		if rr := env.run(append(args, "--json")...); rr.code != 2 || decodeJSONError(t, rr).Code != core.ErrInvalid {
+			t.Fatalf("expected invalid for %v: %+v", args, rr)
+		}
+	}
+}

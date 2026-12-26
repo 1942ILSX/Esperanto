@@ -52,15 +52,18 @@ func commandFlagSpecs(cmd string) ([]flagSpec, bool) {
 		specs := append([]flagSpec{{name: "expected-version", kind: flagInt}}, postCommonFlagSpecs...)
 		return withGlobalSpecs(specs...), true
 	case "show":
-		return withGlobalSpecs(), true
+		return withGlobalSpecs(flagSpec{name: "compact", kind: flagBool}), true
 	case "thread":
 		return withGlobalSpecs(
+			flagSpec{name: "compact", kind: flagBool},
+			flagSpec{name: "offset", kind: flagInt},
 			flagSpec{name: "depth", kind: flagInt},
 			flagSpec{name: "limit", kind: flagInt},
 			flagSpec{name: "history", kind: flagBool},
 		), true
 	case "brief":
 		return withGlobalSpecs(
+			flagSpec{name: "compact", kind: flagBool},
 			flagSpec{name: "track", kind: flagString},
 			flagSpec{name: "history", kind: flagBool},
 		), true
@@ -72,7 +75,10 @@ func commandFlagSpecs(cmd string) ([]flagSpec, bool) {
 			{name: "offset", kind: flagInt},
 		}
 		if cmd == "posts" {
-			specs = append(specs, flagSpec{name: "kind", kind: flagString}, flagSpec{name: "history", kind: flagBool})
+			specs = append(specs,
+				flagSpec{name: "compact", kind: flagBool},
+				flagSpec{name: "kind", kind: flagString},
+				flagSpec{name: "history", kind: flagBool})
 		} else {
 			specs = append(specs,
 				flagSpec{name: "post", kind: flagString}, flagSpec{name: "to", kind: flagString},
@@ -81,6 +87,7 @@ func commandFlagSpecs(cmd string) ([]flagSpec, bool) {
 		return withGlobalSpecs(specs...), true
 	case "search":
 		return withGlobalSpecs(
+			flagSpec{name: "compact", kind: flagBool},
 			flagSpec{name: "track", kind: flagString},
 			flagSpec{name: "history", kind: flagBool},
 			flagSpec{name: "limit", kind: flagInt},
@@ -585,6 +592,7 @@ func requirePositiveIfSet(p *parsedArgs, names ...string) error {
 }
 
 func (a *App) buildCoreRequest(cmd string, p *parsedArgs) (req core.Request, isWrite bool, createIfMissing bool, ref config.ProjectRef, err error) {
+	req.Compact = p.boolVal("compact")
 	if err := requirePositiveIfSet(p, "expected-version", "limit", "depth", "max-bytes"); err != nil {
 		return req, false, false, ref, err
 	}
@@ -673,6 +681,10 @@ func (a *App) buildCoreRequest(cmd string, p *parsedArgs) (req core.Request, isW
 		req.Op = core.OpThread
 		req.Target = pos[0]
 		req.Depth = p.intVal("depth")
+		req.Offset = p.intVal("offset")
+		if req.Offset > 0 && req.Depth > 1 {
+			return req, false, false, ref, invalidArgf("thread --offset requires --depth 1")
+		}
 		req.Limit = p.intVal("limit")
 		req.IncludeHistory = p.boolVal("history")
 

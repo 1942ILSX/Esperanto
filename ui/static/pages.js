@@ -1,5 +1,5 @@
-// A position belongs to one filtered query in one workspace. Keep page starts
-// rather than page numbers because a host can return fewer rows than requested.
+// A position belongs to one filtered query in one workspace. Track start
+// offsets because a host can return fewer rows than requested.
 import {button, el} from './elements.js';
 
 const PAGE_SIZE = 40;
@@ -9,12 +9,13 @@ const PAGE_SIZE = 40;
  * issued the request may install the returned position.
  */
 export async function readPage(send, query, position) {
-  if (!['list_posts', 'list_items', 'search'].includes(query.op)) {
-    throw new TypeError('Pagination requires a list or search operation.');
+  const thread = query.op === 'thread' && (!query.depth || query.depth === 1);
+  if (!thread && !['list_posts', 'list_items', 'search'].includes(query.op)) {
+    throw new TypeError('Pagination requires a list, a search or a depth-one thread.');
   }
   const key = JSON.stringify(query);
   let starts = position?.key === key ? position.starts : [0];
-  let limit = position?.key === key ? position.limit : PAGE_SIZE;
+  let limit = position?.key === key ? position.limit : (thread ? 30 : PAGE_SIZE);
   const field = query.op === 'list_items' ? 'items' : 'posts';
 
   for (;;) {
@@ -28,6 +29,9 @@ export async function readPage(send, query, position) {
       if (err?.code !== 'too_large' || limit === 1) throw err;
       limit = Math.max(1, Math.floor(limit / 2));
       continue;
+    }
+    if (thread && offset !== (result.offset ?? 0)) {
+      throw new Error('Server did not return the requested thread page.');
     }
     const records = result[field] || [];
     if (!records.length && offset > 0) {
@@ -52,7 +56,7 @@ export async function readPage(send, query, position) {
   }
 }
 
-export function pageControls(page, navigate) {
+export function pageControls(page, navigate, label = 'Result pages') {
   const {previous, next, offset, end, result} = page;
   if (!previous && !next) return null;
 
@@ -68,6 +72,6 @@ export function pageControls(page, navigate) {
   range.setAttribute('role', 'status');
   const group = el('nav', 'pagination',
     arrow('Previous page', 'back', previous), range, arrow('Next page', 'next', next));
-  group.setAttribute('aria-label', 'Result pages');
+  group.setAttribute('aria-label', label);
   return group;
 }

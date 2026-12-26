@@ -95,8 +95,13 @@ function sessionOpts(extra = {}) {
   };
 }
 
+// Keep original post bodies on the detail page. Rows and backlinks use titles
+// and summaries only. Older hosts reject unknown request fields.
+const COMPACT_READS = new Set(['show', 'thread', 'list_posts', 'brief', 'search']);
+
 function executeInSession(req) {
-  return execute(req, {signal: state.sessionAbort.signal});
+  const compact = state.session?.capabilities?.compact_reads && COMPACT_READS.has(req.op);
+  return execute(compact ? {...req, compact: true} : req, {signal: state.sessionAbort.signal});
 }
 
 function hydrateIcons() {
@@ -1121,9 +1126,9 @@ function buildReaderActions() {
       onInspectItem: (id) => navigate(`#item/${id}`),
       onSuccess: afterMutation,
     })),
-    onToggleHistory: (post) => {
+    onToggleHistory: () => {
       state.detailHistory = !state.detailHistory;
-      loadPostDetail(post.id, ++state.detailToken);
+      return state.detailHistory;
     },
   };
 }
@@ -1139,10 +1144,7 @@ async function loadPostDetail(id, token) {
 
   const epoch = state.sessionEpoch;
   try {
-    const [showRes, threadRes] = await Promise.all([
-      executeInSession({op: 'show', target: id}),
-      executeInSession({op: 'thread', target: id, depth: 1, limit: 30, include_history: state.detailHistory}),
-    ]);
+    const showRes = await executeInSession({op: 'show', target: id});
     if (token !== state.detailToken || epoch !== state.sessionEpoch) return;
     clearSyncError();
     observeResult(showRes, 'detail');
@@ -1157,13 +1159,32 @@ async function loadPostDetail(id, token) {
         relations: showRes.relations || [],
         items: showRes.items || [],
         backlinks: showRes.backlinks || [],
-        threadPosts: threadRes.posts || [],
-        threadMore: Boolean(threadRes.more),
-        threadOmitted: threadRes.omitted || 0,
+        threadPages: state.session?.capabilities?.thread_pages,
         historyLoaded: state.detailHistory,
       },
       state,
-      actions: buildReaderActions(),
+      actions: {
+        ...buildReaderActions(),
+        // Keep slow or oversized threads independent from the requested post.
+        async readThread(history, position) {
+          const current = () => token === state.detailToken && epoch === state.sessionEpoch;
+          if (!current()) return null;
+          try {
+            const page = await readPage(executeInSession,
+                {op: 'thread', target: id, depth: 1, include_history: history}, position);
+            if (!current()) return null;
+            observeResult(page.result, 'detail');
+            return page;
+          } catch (err) {
+            if (!current() || err?.name === 'AbortError') return null;
+            if (err instanceof ApiError && err.status === 401) {
+              handleError(err);
+              return null;
+            }
+            throw err;
+          }
+        },
+      },
     });
   } catch (err) {
     if (err?.name === 'AbortError' || token !== state.detailToken || epoch !== state.sessionEpoch) return;

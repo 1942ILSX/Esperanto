@@ -41,6 +41,7 @@ function makeActions(overrides = {}) {
     onResolve: (item) => calls.onResolve.push(item),
     onReopen: (item) => calls.onReopen.push(item),
     onToggleHistory: (post) => calls.onToggleHistory.push(post),
+    readThread: async () => ({records: [], result: {total: 0}}),
     ...overrides,
   };
   return {actions, calls};
@@ -153,7 +154,7 @@ test('renderPostDetail renders metadata, banners, incoming challenge, and wired 
       ],
       items: [],
       backlinks: [],
-      threadPosts: [],
+      threadPages: true,
     },
     state: {},
     actions,
@@ -905,4 +906,40 @@ test('renderPostDetail appends selectionBar after proseEl for sticky bottom posi
   const barIndex = article.children.indexOf(selectionBar);
   assert.ok(proseIndex >= 0 && barIndex > proseIndex,
     `expected selectionBar (${barIndex}) after proseEl (${proseIndex})`);
+});
+
+test('a failed thread keeps the original post and retries just the requested page', async () => {
+  const slots = makeSlots();
+  const post = {id: 'P0001', title: 'Original', body: 'Keep this text', author: 'human'};
+  const sibling = {id: 'P0002', title: 'Follow-up', author: 'Agent'};
+  let requests = 0;
+  const {actions} = makeActions({
+    readThread: async () => {
+      if (++requests === 1) throw new Error('Thread interrupted');
+      return {records: [sibling], result: {total: 1}};
+    },
+  });
+  reader.renderPostDetail({
+    ...slots,
+    data: {
+      post,
+      threadPages: true,
+      backlinks: Array.from({length: 9}, (_, i) => ({...sibling, id: 'P100' + i})),
+    },
+    state: {},
+    actions,
+  });
+  await Promise.resolve();
+  const {container} = slots;
+  const originalTitle = container.querySelector('.post-title');
+  assert.match(container.textContent, /Keep this text/);
+  assert.match(container.textContent, /Thread interrupted/);
+  assert.match(container.querySelector('.relation-details summary').textContent, /Backlinks \(9\)/);
+  const retry = [...container.querySelectorAll('button')].find((b) => b.textContent === 'Retry thread');
+  retry.click();
+  await Promise.resolve();
+  assert.equal(requests, 2);
+  assert.match(container.querySelector('.thread-card').textContent, /Follow-up/);
+  assert.equal(container.querySelector('.post-title'), originalTitle);
+  assert.doesNotMatch(container.textContent, /Thread interrupted/);
 });

@@ -2,8 +2,22 @@ package core
 
 import (
 	"encoding/json"
+	"slices"
 	"strings"
 )
+
+// Do not clear bodies in a slice that may still belong to a store or cache.
+// Mark omitted bodies with the same per-post flag used by Catchup.
+func compactPosts(posts []Post) []Post {
+	out := slices.Clone(posts)
+	for i := range out {
+		if out[i].Body != "" {
+			out[i].Body = ""
+			out[i].Truncated = true
+		}
+	}
+	return out
+}
 
 func (s *Service) handleShow(tx ReadTx, req Request) (Result, error) {
 	if err := requireTarget(req.Target); err != nil {
@@ -87,7 +101,7 @@ func (s *Service) handleThread(tx ReadTx, req Request) (Result, error) {
 	}
 
 	visited := map[string]bool{root.ID: true}
-	omittedSet := make(map[string]bool)
+	skipped, omitted := 0, 0
 	queue := []queueItem{{post: root, depth: 0}}
 	var neighborhood []Post
 
@@ -99,23 +113,32 @@ func (s *Service) handleThread(tx ReadTx, req Request) (Result, error) {
 	}
 
 	considerPost := func(p Post, nextDepth int) {
-		if p.ID == "" || visited[p.ID] || omittedSet[p.ID] {
+		if p.ID == "" || visited[p.ID] {
 			return
 		}
 		if !req.IncludeHistory && p.SupersededBy != "" && !allowSuperseded(p.ID) {
 			return
 		}
-		if len(neighborhood) >= limit {
-			omittedSet[p.ID] = true
+		visited[p.ID] = true
+		// At depth 1 the target defines a stable ordered neighborhood. A
+		// deeper traversal can discover new nodes through omitted parents,
+		// so it keeps the original bounded breadth-first semantics.
+		if skipped < req.Offset {
+			skipped++
 			return
 		}
-		visited[p.ID] = true
+		if len(neighborhood) >= limit {
+			omitted++
+			return
+		}
 		neighborhood = append(neighborhood, p)
-		queue = append(queue, queueItem{post: p, depth: nextDepth})
+		if nextDepth < depth {
+			queue = append(queue, queueItem{post: p, depth: nextDepth})
+		}
 	}
 
 	considerID := func(id string, nextDepth int) error {
-		if id == "" || visited[id] || omittedSet[id] {
+		if id == "" || visited[id] {
 			return nil
 		}
 		p, ok, err := tx.GetPost(id)
@@ -188,10 +211,11 @@ func (s *Service) handleThread(tx ReadTx, req Request) (Result, error) {
 	}
 
 	// Scope relations and items strictly to included posts (root + neighborhood).
-	includedIDs := visited
+	includedIDs := map[string]bool{root.ID: true}
 	allIDs := make([]string, 0, len(neighborhood)+1)
 	allIDs = append(allIDs, root.ID)
 	for _, p := range neighborhood {
+		includedIDs[p.ID] = true
 		allIDs = append(allIDs, p.ID)
 	}
 
@@ -256,14 +280,14 @@ func (s *Service) handleThread(tx ReadTx, req Request) (Result, error) {
 		}
 	}
 
-	omitted := len(omittedSet)
 	return Result{
 		Post:      &root,
 		Posts:     neighborhood,
 		Relations: relations,
 		Items:     items,
 		Backlinks: backlinks,
-		Total:     len(neighborhood) + omitted,
+		Total:     skipped + len(neighborhood) + omitted,
+		Offset:    req.Offset,
 		More:      omitted > 0,
 		Omitted:   omitted,
 	}, nil
