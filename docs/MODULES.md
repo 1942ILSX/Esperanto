@@ -99,6 +99,9 @@ go build -tags=headless -o esperanto ./cmd/esperanto
    `actor` 选择个人队列，`author` 只筛选发起人。先按 claim 和 recipient 筛选，再用
    `offset` 和 `limit` 翻页。`list_items` 和 `catchup` 也可以指定 `compact: true`。
    列表中 `item.truncated` 表示正文预览或省略了 Quote、Note。用 `show` 读取完整 item。
+   在 compact 模式下，`show` 和 `thread` 为每篇 Post 附上最新 4 条 Review。
+   `item_total` 累计当前结果内各 Post 的 Review 总数，按 Post 查询 `list_items`
+   并传入 `post_id` 和 `filter: "all"` 可翻阅该 Post 的全部 Review。
 
 ## Config
 

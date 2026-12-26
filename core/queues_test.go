@@ -91,3 +91,46 @@ func TestCompactCatchupKeepsCursorAndItemDetail(t *testing.T) {
 		t.Fatalf("missing full item: %+v", detail)
 	}
 }
+
+func TestAttachedReviewPreviews(t *testing.T) {
+	svc, _ := newEdgeTestService(t, "attached", "g1")
+	ctx := WithIdentity(t.Context(), "Mira")
+	run := func(req Request) Result {
+		t.Helper()
+		got, err := svc.Execute(ctx, req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got
+	}
+	post := run(Request{Op: OpPost, Body: "Source"}).Post
+	var ids []string
+	for i := range 6 {
+		item := run(Request{Op: OpAsk, Target: post.ID, Body: fmt.Sprintf("Review %d", i), Quote: "Source"}).Item
+		ids = append(ids, item.ID)
+	}
+
+	for _, op := range []string{OpShow, OpThread} {
+		preview := run(Request{Op: op, Target: post.ID, Compact: true})
+		if preview.ItemTotal != len(ids) || len(preview.Items) != 4 {
+			t.Fatalf("%s returned %d of %d", op, len(preview.Items), preview.ItemTotal)
+		}
+		for i, item := range preview.Items {
+			if item.ID != ids[i+2] || !item.Truncated || item.Quote != "" {
+				t.Fatalf("%s preview %d: %+v", op, i, item)
+			}
+		}
+		full := run(Request{Op: op, Target: post.ID})
+		if len(full.Items) != len(ids) || full.Items[0].Truncated || full.Items[0].Quote != "Source" {
+			t.Fatalf("%s lost full reviews: %+v", op, full.Items)
+		}
+	}
+	page := run(Request{Op: OpListItems, PostID: post.ID, Limit: 2, Offset: 1, Compact: true})
+	if len(page.Items) != 2 || page.Items[0].ID != ids[1] || !page.More || page.Total != len(ids) {
+		t.Fatalf("cannot read earlier reviews: %+v", page)
+	}
+	detail := run(Request{Op: OpShow, Target: ids[5], Compact: true})
+	if detail.Item == nil || detail.Item.Truncated || detail.Item.Quote != "Source" {
+		t.Fatalf("lost full review: %+v", detail.Item)
+	}
+}

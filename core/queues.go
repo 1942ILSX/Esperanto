@@ -48,6 +48,29 @@ func readQueues(tx ReadTx, query ItemQuery, actor string) (needs, waiting review
 	}
 }
 
+// relatedItems keeps compact show and thread responses bounded even when
+// many reviewers left long notes. Include the newest four requests so a
+// new request is visible immediately. list_items provides every page.
+func relatedItems(tx ReadTx, id string, compact bool) ([]Item, int, error) {
+	query := ItemQuery{PostID: id, Limit: maxPageLimit}
+	if !compact {
+		return tx.ListItems(query)
+	}
+	query.Limit = 4
+	items, total, err := tx.ListItems(query)
+	if err != nil {
+		return nil, 0, err
+	}
+	if total > query.Limit {
+		query.Offset = total - query.Limit
+		items, total, err = tx.ListItems(query)
+		if err != nil {
+			return nil, 0, err
+		}
+	}
+	return compactItems(items), total, nil
+}
+
 // Compact lists are previews. The item returned by show retains all fields.
 func compactItems(items []Item) []Item {
 	const previewRunes = 280

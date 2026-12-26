@@ -522,6 +522,23 @@ button.ref-chip:hover:not(:disabled) {
 }
 
 /* Review item cards */
+.post-reviews .section-head + .section-head {
+  background: var(--wash);
+  border-radius: var(--radius-md);
+  padding: 8px 12px;
+}
+
+.post-reviews .item-card > button {
+  justify-self: start;
+}
+
+.post-reviews .item-body:has(+ button) {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+
 .item-card {
   background: var(--sheet);
   border: 1px solid var(--line);

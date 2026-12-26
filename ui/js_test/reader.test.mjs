@@ -943,3 +943,29 @@ test('a failed thread keeps the original post and retries just the requested pag
   assert.equal(container.querySelector('.post-title'), originalTitle);
   assert.doesNotMatch(container.textContent, /Thread interrupted/);
 });
+
+test('compact reviews link to the whole post queue and require full context before actions', () => {
+  const {container, tools, titleEl} = makeSlots();
+  const {actions, calls} = makeActions();
+  reader.renderPostDetail({
+    container, tools, titleEl, state: {}, actions,
+    data: {
+      post: {id: 'P0001', title: 'Source', version: 1, body: 'Text', kind: 'note'},
+      itemTotal: 47,
+      items: [{
+        id: 'I047', author: 'Mira', version: 1, status: 'OPEN', kind: 'review',
+        body: 'Review preview', truncated: true,
+      }],
+    },
+  });
+
+  const section = container.querySelector('.post-reviews');
+  assert.equal(section.querySelector('h2').textContent, 'Review items (47)');
+  assert.equal(section.querySelector('.item-meta').textContent, 'From Mira');
+  assert.equal(section.querySelector('.item-body').textContent, 'Review preview');
+  assert.equal(section.querySelectorAll('.item-actions button').length, 0);
+  const buttons = section.querySelectorAll('button');
+  buttons.find(b => b.textContent === 'All 47 reviews').click();
+  buttons.find(b => b.textContent === 'Open full review').click();
+  assert.deepEqual(calls.navigate, ['#reviews/P0001', '#item/I047']);
+});

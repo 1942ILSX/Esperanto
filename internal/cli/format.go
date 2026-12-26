@@ -239,6 +239,9 @@ func formatShow(w io.Writer, res core.Result) error {
 		for _, it := range res.Items {
 			writeItemLine(&b, "  ", it, false)
 		}
+		if res.ItemTotal > len(res.Items) {
+			fmt.Fprintf(&b, "  Showing %d of %d. List all with reviews --post %s\n", len(res.Items), res.ItemTotal, p.ID)
+		}
 	}
 
 	_, err := io.WriteString(w, b.String())
@@ -396,6 +399,9 @@ func formatThread(w io.Writer, req core.Request, res core.Result) error {
 		}
 	}
 
+	if res.ItemTotal > len(res.Items) {
+		fmt.Fprintf(&b, "  Showing %d of %d. Use reviews --post POST_ID for each related post.\n", len(res.Items), res.ItemTotal)
+	}
 	if res.More || res.Omitted > 0 {
 		fmt.Fprintf(&b, "\nNotice: showing %d of %d related post(s) (%d omitted).\n", len(res.Posts), res.Total, res.Omitted)
 		if req.Depth <= 1 {

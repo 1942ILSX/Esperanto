@@ -291,6 +291,7 @@ type Result struct {
 	Item            *Item      `json:"item,omitempty"`
 	Posts           []Post     `json:"posts,omitempty"`
 	Items           []Item     `json:"items,omitempty"`
+	ItemTotal       int        `json:"item_total,omitempty"`
 	Tracks          []Track    `json:"tracks,omitempty"`
 	Events          []Event    `json:"events,omitempty"`
 	Relations       []Relation `json:"relations,omitempty"`

@@ -205,6 +205,14 @@ function appendItemContent(card, item, actions, compact) {
     card.append(el('p', 'item-meta muted', metaParts.join(' · ')));
   }
 
+  if (item.truncated) {
+    // Let the reader see the original quote and evidence before acting.
+    card.append(
+      el('p', 'item-body', item.body),
+      button('Open full review', () => navigate('#item/' + item.id), 'next', 'subtle small'));
+    return;
+  }
+
   if (item.quote) {
     card.append(el('blockquote', 'item-quote',
       item.quote,
@@ -410,11 +418,17 @@ export function renderPostDetail({container, tools, titleEl, data, state, action
 
   // Review items section
   const items = Array.isArray(data.items) ? data.items : [];
-  const itemsSection = el('section', 'detail-section');
+  const total = data.itemTotal ?? items.length;
+  const itemsSection = el('section', 'detail-section post-reviews');
   const itemsHead = el('div', 'section-head',
-    el('h2', '', `Review items (${items.length})`),
+    el('h2', '', `Review items (${total})`),
     button('Request review', () => actions.onAsk(post), 'add', 'plain small'));
   itemsSection.append(itemsHead);
+  if (total > items.length) {
+    itemsSection.append(el('div', 'section-head',
+      el('span', 'muted small', 'Showing the latest ' + items.length),
+      button('All ' + total + ' reviews', () => actions.navigate('#reviews/' + post.id), 'next', 'subtle small')));
+  }
   if (items.length === 0) {
     itemsSection.append(el('p', 'muted', 'No review requests attached to this post. Select text above or click “Request review”.'));
   } else {

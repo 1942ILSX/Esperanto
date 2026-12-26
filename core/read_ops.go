@@ -54,7 +54,7 @@ func (s *Service) handleShow(tx ReadTx, req Request) (Result, error) {
 	post.Replies = replies
 	post.Relations = rels
 
-	items, _, err := tx.ListItems(ItemQuery{PostID: post.ID, Limit: maxPageLimit})
+	items, itemTotal, err := relatedItems(tx, post.ID, req.Compact)
 	if err != nil {
 		return Result{}, err
 	}
@@ -79,6 +79,7 @@ func (s *Service) handleShow(tx ReadTx, req Request) (Result, error) {
 		Post:      &post,
 		Relations: rels,
 		Items:     items,
+		ItemTotal: itemTotal,
 		Backlinks: backlinks,
 		Total:     1,
 	}, nil
@@ -221,6 +222,7 @@ func (s *Service) handleThread(tx ReadTx, req Request) (Result, error) {
 
 	relSeen := make(map[string]bool)
 	itemSeen := make(map[string]bool)
+	itemTotal := 0
 	var (
 		relations []Relation
 		items     []Item
@@ -241,10 +243,11 @@ func (s *Service) handleThread(tx ReadTx, req Request) (Result, error) {
 			}
 		}
 
-		postItems, _, err := tx.ListItems(ItemQuery{PostID: id, Limit: maxPageLimit})
+		postItems, total, err := relatedItems(tx, id, req.Compact)
 		if err != nil {
 			return Result{}, err
 		}
+		itemTotal += total
 		for _, it := range postItems {
 			if !itemSeen[it.ID] {
 				itemSeen[it.ID] = true
@@ -285,6 +288,7 @@ func (s *Service) handleThread(tx ReadTx, req Request) (Result, error) {
 		Posts:     neighborhood,
 		Relations: relations,
 		Items:     items,
+		ItemTotal: itemTotal,
 		Backlinks: backlinks,
 		Total:     skipped + len(neighborhood) + omitted,
 		Offset:    req.Offset,

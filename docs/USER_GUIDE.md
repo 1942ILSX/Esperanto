@@ -186,8 +186,10 @@ esperanto -p atlas-demo thread P0001 --limit 20 --offset 0 --compact --json
   包含旧版。关联数据较多时，点 **Relations** 展开完整列表。
 - `posts`、`brief`、`search`、`show`、`thread`、`reviews` 和 `catchup` 都支持 `--compact`。当 agent 只需要索引时，
   用它配合 `--json` 省去列表中的正文。被省略的 Post 有 `truncated: true` 标记。
-  `brief`、`reviews` 和 `catchup` 的 Review 预览最多保留 280 个 Unicode code point，
+  Review 预览最多保留 280 个 Unicode code point，
   略去 Quote 和 Note。被缩短的 item 标为 `truncated: true`。按 ID 执行 `show` 看原文。
+  `show P0001 --compact` 和 `thread P0001 --compact` 为每篇 Post 附上最新 4 条 Review。
+  用 `reviews --post P0001 --filter all` 翻阅全部，或在 UI 点击 **All N reviews**。
   `--compact` 不会改变 `catchup` 的 ACK 规则。
 - `post` 单独开话题，`reply` 默认继承原 track。`--kind` 可选 `note`（默认）、`idea`、
   `proposal`、`review`、`evidence`、`decision`、`handoff`。`--summary` 给浏览列表的人一句摘要。

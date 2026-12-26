@@ -270,6 +270,7 @@ export function parseHash(hash) {
     } catch {
       // Keep raw arg if percent-encoding is malformed.
     }
+    if (kind === 'reviews' && /^P\d+$/i.test(arg)) return {view: 'reviews', arg: arg.toUpperCase()};
     if (kind === 'track' && arg) return {view: 'track', arg};
     if (kind === 'search' && arg) return {view: 'search', arg};
     if (kind === 'post' && arg) return {view: 'post', arg: arg.toUpperCase()};
@@ -653,7 +654,8 @@ function openQueue(filter) {
 }
 
 function renderReviewsView(token) {
-  byId('view-title').textContent = 'Reviews';
+  const post = state.listArg;
+  byId('view-title').textContent = post ? 'Reviews · ' + post : 'Reviews';
   const filters = byId('filters');
   const queues = state.session.capabilities?.review_queues;
   renderReviewFilters(filters, state.reviewsFilter, queues, (filter) => {
@@ -663,7 +665,12 @@ function renderReviewsView(token) {
       filters.querySelector('select');
     active?.focus({preventScroll: true});
   });
-  return renderResults(token, reviewQuery(state.reviewsFilter, state.actor));
+  const query = reviewQuery(state.reviewsFilter, state.actor);
+  if (post) {
+    query.post_id = post;
+    filters.append(button('Open ' + post, () => navigate('#post/' + post), 'posts', 'plain small'));
+  }
+  return renderResults(token, query);
 }
 
 async function renderCatchupView(token) {
@@ -1147,6 +1154,7 @@ async function loadPostDetail(id, token) {
         post: showRes.post,
         relations: showRes.relations || [],
         items: showRes.items || [],
+        itemTotal: showRes.item_total,
         backlinks: showRes.backlinks || [],
         threadPages: state.session?.capabilities?.thread_pages,
         historyLoaded: state.detailHistory,
@@ -1379,6 +1387,12 @@ async function onRouteChange() {
   const sameList = state.listView === route.view && state.listArg === route.arg;
   const returning = sameList && ['post', 'item'].includes(state.route.view) ? state.route : null;
   if (!sameList) {
+    // A post link includes closed requests. Leaving that scope returns
+    // to the project queue, while returning from an item keeps the page.
+    if (route.view === 'reviews') {
+      if (route.arg) state.reviewsFilter = 'all';
+      else if (state.listView === 'reviews' && state.listArg) state.reviewsFilter = 'open';
+    }
     state.page = null;
     byId('feed')?.scrollTo?.(0, 0);
   }
@@ -1504,13 +1518,8 @@ function wireWorkspaceControls() {
 
   byId('go-back').addEventListener('click', () => {
     byId('workspace').dataset.view = 'list';
-    if (state.listView === 'track' && state.listArg) {
-      navigate(`#track/${encodeURIComponent(state.listArg)}`);
-    } else if (state.listView === 'search' && state.listArg) {
-      navigate(`#search/${encodeURIComponent(state.listArg)}`);
-    } else {
-      navigate(`#${state.listView || 'overview'}`);
-    }
+    const suffix = state.listArg ? '/' + encodeURIComponent(state.listArg) : '';
+    navigate('#' + (state.listView || 'overview') + suffix);
     byId('view-title').focus();
   });
 

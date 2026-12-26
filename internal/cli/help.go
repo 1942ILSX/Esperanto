@@ -126,7 +126,8 @@ and implementation badges. For an item, shows full workflow state and source
 post summary.
 
 Flags:
-  --compact              Omit backlink bodies, keeping the requested post intact
+  --compact              Keep the target, omit backlink bodies and preview
+                         the newest four attached reviews
   Global: --project/-p, --as, --json, --help/-h
 
 Output:
@@ -144,7 +145,8 @@ replies, direct links, backlinks, and attached review items. Use --history to
 include the full revision lineage.
 
 Flags:
-  --compact              Omit related post and backlink bodies, keeping the target
+  --compact              Keep the target, omit related post bodies and preview
+                         the newest four reviews per post
   --offset N             Skip N neighbors at depth 1 (default 0)
   --depth N              Graph traversal depth (default: 1, max: 10)
   --limit N              Maximum related posts returned (default: 20, max: 200)

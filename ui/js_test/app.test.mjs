@@ -367,6 +367,7 @@ test('parseHash handles routes, percent-encoding, casing, malformed escapes, and
   assert.deepEqual(app.parseHash('#overview'), {view: 'overview', arg: ''});
   assert.deepEqual(app.parseHash('#posts'), {view: 'posts', arg: ''});
   assert.deepEqual(app.parseHash('#reviews'), {view: 'reviews', arg: ''});
+  assert.deepEqual(app.parseHash('#reviews/p0001'), {view: 'reviews', arg: 'P0001'});
   assert.deepEqual(app.parseHash('#catchup'), {view: 'catchup', arg: ''});
   assert.deepEqual(app.parseHash('#drafts'), {view: 'drafts', arg: ''});
   assert.deepEqual(app.parseHash('#track/search%20v2'), {view: 'track', arg: 'search v2'});
