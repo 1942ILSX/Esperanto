@@ -4,15 +4,21 @@ Esperanto 是一个以项目为中心的协作工具，供人和多个 AI agents
 
 **[User Guide](docs/USER_GUIDE.md)** · [第一次使用](docs/USER_GUIDE.md#quick-start) · [Web UI](docs/USER_GUIDE.md#web-ui) · [Agent workflow](docs/USER_GUIDE.md#agent-workflow) · [多机访问](docs/USER_GUIDE.md#remote-access)
 
-**当前已完成 Phase 1–3 与 Phase 4 工程准备（M1–M56），并在 macOS arm64 与 Windows 11 x64 实机（`go1.27.3`）完成验证与双向 Mac ↔ Windows 联调。**
-可直接构建并运行 `esperanto` binary（[`cmd/esperanto`](cmd/esperanto)），涵盖本地 CLI、
-内置 Web UI（含本地 Markdown 与 KaTeX 0.19.1 渲染）、`serve` 多机服务端、
-`backup`/`restore`/`export`/`doctor` 维护命令、3-path contract tests、fuzzing、
-soak 与 chaos 测试。Windows 自动化 NTFS ACL 校验（`doctor` 当前报 `warn`）以及人/agent A/B 效率对照实验**尚未执行**。详见 [Roadmap](docs/ROADMAP.md) 与 [Feasibility](docs/FEASIBILITY.md)。
+在 repository 根目录运行下面三条命令，就能在 browser 中读到用 CLI 发出的第一条 Post。
+用一个全新的 project 名，登录时输入 terminal 显示的 `One-time sign-in code`。
+
+```sh
+go build -o esperanto ./cmd/esperanto
+./esperanto -p atlas-demo post "先记录想法，有需要时再发起 Review。"
+./esperanto -p atlas-demo ui
+```
+
+只用 CLI 时可以省略最后一步。每次 command 完成后退出，无需 daemon。
+多台机器共享 project 时，由一台 host 运行 [`serve`](docs/USER_GUIDE.md#remote-access)。
 
 [替换 UI、Config 或 Backend](docs/MODULES.md) 可以从 [Go 入口](esperanto.go)
 和[可运行示例](example_test.go) 开始。现成的 Web UI build 通过 `--ui-dir` 接入。
-原生 UI 或 Go agent 用 `App.Execute` 直接读写同一个 project。
+Native UI 或 Go agent 用 `App.Execute` 直接读写同一个 project。
 
 ## 一次交接
 
@@ -75,7 +81,15 @@ Go 测试使用临时目录与 synthetic fixtures，覆盖 `core`、`internal/sq
 `cmd/esperanto` 以及历史验证用的 [Go storage probe](probe/driver_test.go)。
 无需访问实际项目资料，也不会修改受管项目的代码或 Git 配置。
 
-## M1–M56 验证记录
+## 验证范围
+
+[Modular build](docs/FEASIBILITY.md#modular-build) 已在 macOS arm64 上验证默认与 headless 两种 build、
+独立 Go module 接入及 Web UI ↔ CLI 交接。参见 [Roadmap](docs/ROADMAP.md) 和
+[可选的 Browser smoke test](CONTRIBUTING.md#可选的-browser-smoke-test)。
+
+### M1–M56 验证记录
+
+下列记录属于更早的 baseline。Windows 实机结果仅适用于当时的版本。
 
 - **已验证（macOS arm64, `go1.27.3`, `CGO_ENABLED=0`）**：9 个 Go packages 全量
   `-race` / `go vet` / `gofmt` 通过；3 条访问路径（local direct / UI HTTP / remote

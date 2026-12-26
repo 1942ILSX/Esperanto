@@ -1,5 +1,17 @@
 # Esperanto · Engineering Handoff
 
+## Modular build · 2026-12-26
+
+接手当前版本先读 [Modules](docs/MODULES.md) 和 [User Guide](docs/USER_GUIDE.md)。
+从默认 [composition root](cmd/esperanto/main.go) 进入 [App](esperanto.go)。
+`core`、`config`、`backend`、`ui` 都是公开 package。下方 M1–M56 的旧路径和数据作为历史记录保留。
+
+本轮在 macOS arm64 验证 `go test -race`、headless tests、184 项 JS tests 及默认和外置 UI 的
+[Browser smoke test](CONTRIBUTING.md#可选的-browser-smoke-test)。[CLI benchmark](docs/FEASIBILITY.md#modular-build)
+使用 synthetic fixtures。Windows 复测需要实机，建议同时验证新旧 host 间的交接。
+
+## Historical baseline
+
 2026-12-26 · M1–M56 已完成（macOS `arm64` + **Windows 11 `x64` 实机**, `go1.27.3`）· 累计 fuzz **1.008B+** · **GNU AGPL-3.0**。
 
 ## 从这里开始

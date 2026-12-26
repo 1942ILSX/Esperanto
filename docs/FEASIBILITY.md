@@ -1,8 +1,35 @@
 # Feasibility
 
-**建议用 Go 实现以项目为中心的人与多 agent 协作。** 先验证人在 Web UI 和
-agent 在 CLI 里能否看见同一份原话、异议和证据，并顺利交换角色。
-本地读写已有初步证据，交接效率仍需用[实际任务](ROADMAP.md)衡量。
+人在 Web UI 和 agent 在 CLI 里可以围绕同一条 Post 提问、回应并核验 evidence。
+交接流程已用 synthetic fixtures 跑通。效率改善仍需用[实际任务](ROADMAP.md)衡量。
+
+## Modular build
+
+2026-12-26 在 macOS arm64、Go 1.27.3 上验证，使用 synthetic fixtures。
+
+- 一个外部 Go module 同时换掉三个默认实现。在移除默认 UI、fileconfig 和 SQLite 实现的
+  checkout 上，local direct、host reuse 和 remote client 仍能读写。维护操作按 Backend 的能力开放。
+  [Modules](MODULES.md) 列出接口和可复跑的 contract tests。
+- Chrome 在 1440 px 和 375 px 下分别用默认 binary 和 `headless` + `--ui-dir`
+  跑通 [Web UI ↔ CLI 交接](../ui/browser_test/handoff.mjs)。Windows amd64 默认 build
+  和 Linux amd64 headless build 本轮只做 cross-build。M1–M56 的实机验证数据另列在下文。
+
+[CLI benchmark](../internal/runtime/bench10k_test.go) 写入 10,000 条 Post 和 200 个 Review item。
+每个 command 先执行一次，再执行 15 次取 warm p95，单位为 ms。每次都启动和退出独立 CLI process。
+`search` 一栏列出四组搜索各自的 p95 范围。
+
+| Path | 首次 `brief` | `brief` p95 | `catchup` p95 | `search` p95 |
+| --- | ---: | ---: | ---: | ---: |
+| local direct | 297.6 | 12.4 | 8.5 | 9.2–16.2 |
+| local UI reuse | 10.5 | 9.2 | 8.5 | 8.6–15.5 |
+| remote serve | 9.5 | 9.3 | 8.9 | 8.8–15.3 |
+
+三个 path 在同一台机器顺序运行，共用一次 build。首次 `brief` 包含第一次执行该 binary 的开销。
+没有清空 OS cache。两个 HTTP path 都使用 loopback，跨机器的 network latency 需要另测。
+
+```sh
+ESPERANTO_RUN_BENCH10K=1 go test -v -count=1 -run '^TestBench10kPostsCLI$' ./internal/runtime
+```
 
 ## 1. 为什么要保留原文并限制默认展开范围
 
@@ -28,6 +55,8 @@ Go core，也可以复用 Web UI 已经启动的 backend。远端项目通过同
 [Go embed](https://pkg.go.dev/embed) 可随 binary 打包 UI assets。
 当前 [Go probe](../probe/driver_test.go) 使用 `database/sql` 和
 [modernc.org/sqlite](https://pkg.go.dev/modernc.org/sqlite)。
+
+下面的 package 路径、coverage 和性能数据来自 M1–M56。当前版本见 [Modular build](#modular-build)。
 
 | 证据 | 结果 |
 | --- | --- |

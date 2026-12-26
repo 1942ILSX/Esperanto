@@ -13,6 +13,10 @@ Keep technical terms in English when writing in Chinese.
   [Roadmap](docs/ROADMAP.md) for verified vs. pending deliverables. Keep
   deferred items (MyGo wrapper, Independent Review draft/reveal, Plugin
   runtime, offline sync) clearly labeled as proposals.
+- See [Modules](docs/MODULES.md) before changing UI, Config, or Backend.
+  Select defaults in `cmd/esperanto`. Keep the public `App` usable from a
+  separate Go module with custom providers and no embedded UI. Check both
+  regular and `-tags=headless` builds when changing those boundaries.
 - Keep the [human and agent workflows](docs/WORKFLOWS.md) equivalent.
   Put business rules in the shared Go core.
 - Make ordinary discussion useful on its own. A review request, claim, or

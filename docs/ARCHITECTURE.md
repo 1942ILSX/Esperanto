@@ -1,9 +1,8 @@
 # Architecture
 
-用单一 Go executable 支持本地独立使用和多机协作。CLI、Web UI 和 server
-共用 Go core，每个 project 只有一份可写的数据。该架构已在 macOS `arm64`
-（`go1.27.3`）与 Windows 11 `x64` 实机完成 M1–M56 实现、验证与双向 Mac ↔ Windows 联调；早期 [Go storage probe](../probe/driver_test.go)
-保留作为独立参考。
+CLI、Web UI 和 native client 共享 Go core。每个 project 只有一份可写数据。
+[App](../esperanto.go) 组合 [Config、Backend 与可选 UI](MODULES.md)，默认打包为单一 Go executable。
+访问方式由 project 和当前 host 状态决定。需要查找各个 package 时，从 [Go packages](#3-go-packages) 开始。
 
 ## 1. Hybrid 如何选择访问路径
 
@@ -42,7 +41,8 @@ endpoint 并直接访问原文件。仍在运行但超时或身份不符时返�
 `esperanto --project atlas serve` 在保存该项目的 host 上持续提供 Web UI 和
 API，无需打开 browser。由用户显式运行，可交给 host 的 service manager 托管。
 其他机器使用 browser 或按次运行的 CLI，无需本地代理进程。访问远端项目时，
-`ui` 和 CLI 校验 server 返回的 project 名再继续。`serve --api-only` 只提供 API。`serve` 为宿主本地 CLI 生成独立的
+`ui` 和 CLI 校验 server 返回的 project 名。新建的 alias 还会核对 `connect` 时记录的
+project ID。旧 alias 可重新 `connect` 来保存 ID。`serve --api-only` 只提供 API。`serve` 为宿主本地 CLI 生成独立的
 `localToken` 写入 `endpoint.json` 并绑定宿主 OS 身份，与远端 Bearer token 绑定的
 `opts.Principal`（默认 `"remote"`）相互隔离，保证同机在 direct/`ui`/`serve`-reuse
 之间切换时 `acked_seq` 与幂等回执连续。
@@ -97,7 +97,8 @@ Windows 下的 `LockFileEx`、大小写碰撞、崩溃恢复与长路径已于 M
 假设使用者在 Web UI 点击 Respond，或执行
 `esperanto --project atlas respond I001 --post P0003`。
 
-1. CLI 选择访问路径。直接调用使用本地身份，HTTP handler 从已认证的请求取得身份。
+1. CLI 与 native client 通过 `internal/access` 调用 runtime 提供的 connector 打开 project。
+   Web UI 通过同源 API 连接当前 host。直接调用使用本地身份，HTTP handler 从已认证的请求取得身份。
    每次写入在提交前生成或沿用 request ID。`--as` 只表示署名，不提升权限。
 2. Go core 核对 project 与访问权限。在同一 transaction 内先按 project ID、
    身份和 request ID 查回执。相同内容返回原结果，内容不同则返回冲突。
