@@ -1,0 +1,187 @@
+package runtime_test
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"io"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"testing"
+	"testing/fstest"
+	"time"
+
+	"github.com/1942ILSX/Esperanto/internal/backend"
+	"github.com/1942ILSX/Esperanto/internal/cli"
+	"github.com/1942ILSX/Esperanto/internal/config"
+	"github.com/1942ILSX/Esperanto/internal/core"
+	"github.com/1942ILSX/Esperanto/internal/runtime"
+)
+
+// None of the three default implementations are imported by this test.
+type memoryProfile struct {
+	home  string
+	alias config.ServerConfig
+}
+
+func (p *memoryProfile) Paths() (config.Paths, error) { return config.Paths{Home: p.home}, nil }
+func (*memoryProfile) Identity() string               { return "local-reader" }
+func (*memoryProfile) DefaultProject() string         { return "Example" }
+func (p *memoryProfile) Servers(context.Context) (map[string]string, error) {
+	if p.alias.Name == "" {
+		return nil, nil
+	}
+	return map[string]string{p.alias.Name: p.alias.URL}, nil
+}
+func (p *memoryProfile) LookupServer(_ context.Context, name string) (config.ServerConfig, bool, error) {
+	return p.alias, name == p.alias.Name, nil
+}
+func (p *memoryProfile) PutServer(_ context.Context, alias config.ServerConfig) error {
+	p.alias = alias
+	return nil
+}
+
+// memoryBoard implements only the operations used here. There is no Store,
+// sqlite driver or board.db. Access through HTTP can run on a different goroutine.
+type memoryBoard struct {
+	mu            sync.Mutex
+	post          *core.Post
+	opens, closes atomic.Int32
+}
+
+func (*memoryBoard) List(context.Context, config.Paths) ([]string, error) {
+	return []string{"Example"}, nil
+}
+func (*memoryBoard) Check(_ context.Context, _ config.Paths, name string) error {
+	if name != "Example" {
+		return &core.Error{Code: core.ErrNotFound, Message: "missing"}
+	}
+	return nil
+}
+func (b *memoryBoard) Open(ctx context.Context, paths config.Paths, name string, create bool) (backend.Project, error) {
+	if err := b.Check(ctx, paths, name); err != nil {
+		return nil, err
+	}
+	if b.opens.Add(1) == 1 && !create {
+		return nil, &core.Error{Code: core.ErrNotFound, Message: "expected explicit first write"}
+	}
+	return b, nil
+}
+func (*memoryBoard) Project() core.Project { return core.Project{ID: "mem-1", Name: "Example"} }
+func (b *memoryBoard) Close() error        { b.closes.Add(1); return nil }
+func (b *memoryBoard) Execute(ctx context.Context, r core.Request) (core.Result, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	out := core.Result{Project: b.Project(), SchemaVersion: core.SchemaVersion, RequestID: r.RequestID}
+	switch r.Op {
+	case core.OpPost:
+		b.post = &core.Post{ID: "P0001", Body: r.Body, Author: core.IdentityFromContext(ctx)}
+		out.Post = b.post
+	case core.OpBrief:
+		out.Posts = []core.Post{*b.post}
+		out.Generation = core.IdentityFromContext(ctx)
+	default:
+		return core.Result{}, &core.Error{Code: core.ErrInvalid, Message: "unexpected request"}
+	}
+	return out, nil
+}
+
+func TestReplaceableModules(t *testing.T) {
+	profile := &memoryProfile{home: filepath.Join(t.TempDir(), "profile")}
+	board := &memoryBoard{}
+	const page = "<title>Independent UI</title>"
+	modules := runtime.Modules{
+		Config:  profile,
+		Backend: board,
+		UI:      fstest.MapFS{"index.html": {Data: []byte(page)}},
+	}
+	paths, _ := profile.Paths()
+	t.Setenv("ESPERANTO_HOME", filepath.Join(profile.home, "wrong"))
+	t.Setenv("ESPERANTO_PROJECT", "wrong")
+	run := func(want int, input string, args ...string) string {
+		t.Helper()
+		var out, errOut bytes.Buffer
+		opts := modules.AppOptions(nil)
+		opts.Stdin, opts.Stdout, opts.Stderr = strings.NewReader(input), &out, &errOut
+		code := cli.NewApp(opts).Run(t.Context(), append(args, "--json"))
+		if code != want {
+			t.Fatalf("%v: exit %d, want %d. %s", args, code, want, errOut.String())
+		}
+		if input != "" && strings.Contains(out.String()+errOut.String(), strings.TrimSpace(input)) {
+			t.Fatal("secret exposed by command")
+		}
+		return out.String()
+	}
+	assertBrief := func(principal string, args ...string) {
+		t.Helper()
+		var got core.Result
+		if err := json.Unmarshal([]byte(run(0, "", append(args, "brief")...)), &got); err != nil {
+			t.Fatal(err)
+		}
+		if got.Project != board.Project() || len(got.Posts) != 1 || got.Posts[0].Body != "first" || got.Posts[0].Author != profile.Identity() || got.Generation != principal {
+			t.Fatalf("wrong project, state or identity: %+v", got)
+		}
+	}
+	run(0, "", "post", "first")
+	assertBrief("local-reader")
+	run(6, "", "doctor")
+	if _, err := os.Stat(profile.home); !os.IsNotExist(err) {
+		t.Fatalf("direct commands touched the filesystem: %v", err)
+	}
+
+	checkRoot := func(h *runtime.ServerHandle, want int) {
+		t.Helper()
+		t.Cleanup(func() { _ = h.Stop(context.Background()) })
+		client := http.Client{Timeout: 3 * time.Second}
+		resp, err := client.Get(h.Origin + "/")
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		body, err := io.ReadAll(resp.Body)
+		if err != nil || resp.StatusCode != want || want == 200 && string(body) != page {
+			t.Fatalf("root returned %d, err %v", resp.StatusCode, err)
+		}
+	}
+	ui, err := modules.StartUI(t.Context(), runtime.UIOptions{Paths: paths, ProjectName: "Example"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	checkRoot(ui, http.StatusOK)
+	assertBrief("local-reader")
+	if err := ui.Stop(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+
+	modules.UI = nil
+	host, err := modules.StartServe(t.Context(), runtime.ServeOptions{Paths: paths, ProjectName: "Example", Addr: "127.0.0.1:0", Principal: "remote-reader"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	checkRoot(host, http.StatusNotFound)
+	assertBrief("local-reader")
+	run(0, host.Token+"\n", "connect", "peer", host.Origin, "--token-stdin")
+	assertBrief("remote-reader", "--project", "peer/Example")
+	var list cli.ProjectsResult
+	if err := json.Unmarshal([]byte(run(0, "", "projects")), &list); err != nil {
+		t.Fatal(err)
+	}
+	if len(list.Projects) != 1 || list.Projects[0] != "Example" || len(list.Servers) != 1 || list.Servers[0].Name != "peer" || list.Servers[0].URL != host.Origin {
+		t.Fatalf("wrong catalog: %+v", list)
+	}
+	if err := host.Stop(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if board.opens.Load() != 4 || board.closes.Load() != 4 {
+		t.Fatalf("direct, UI and serve opened %d, closed %d", board.opens.Load(), board.closes.Load())
+	}
+	for _, path := range []string{paths.ProjectsDir(), paths.ConfigFile(), os.Getenv("ESPERANTO_HOME")} {
+		if _, err := os.Stat(path); !os.IsNotExist(err) {
+			t.Fatalf("unexpected default adapter state at %q", path)
+		}
+	}
+}

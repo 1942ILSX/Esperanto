@@ -1101,39 +1101,6 @@ func TestCLIHandlersTextJSONAndErrors(t *testing.T) {
 	}
 }
 
-func TestDoctorTextOutput(t *testing.T) {
-	paths := config.Paths{Home: t.TempDir()}
-	seedLocalProject(t, paths, "atlas")
-
-	var stdout, stderr bytes.Buffer
-	app := cli.NewApp(cli.AppOptions{
-		Config:      fileconfig.At(paths),
-		Stdout:      &stdout,
-		Stderr:      &stderr,
-		Maintenance: MaintenanceHandlers(),
-	})
-	if code := app.Run(context.Background(), []string{"--project", "atlas", "doctor"}); code != 0 {
-		t.Fatalf("doctor text exited %d: stdout=%q stderr=%q", code, stdout.String(), stderr.String())
-	}
-	if !strings.Contains(stdout.String(), "atlas") || !strings.Contains(stdout.String(), "backend_runtime") {
-		t.Fatalf("doctor text output missing expected details:\n%s", stdout.String())
-	}
-
-	// Missing project errors cleanly for doctor/backup/export, and remote ref is rejected.
-	for _, args := range [][]string{
-		{"--project", "missing", "doctor"},
-		{"--project", "missing", "backup", filepath.Join(t.TempDir(), "out.db")},
-		{"--project", "missing", "export", filepath.Join(t.TempDir(), "out.md")},
-		{"--project", "lab/atlas", "doctor"},
-	} {
-		stdout.Reset()
-		stderr.Reset()
-		if code := app.Run(context.Background(), args); code == 0 {
-			t.Fatalf("expected non-zero exit for %v", args)
-		}
-	}
-}
-
 func TestUIWatchdogAndEndpointEdgeCases(t *testing.T) {
 	start := time.Now()
 	w := &uiWatchdog{

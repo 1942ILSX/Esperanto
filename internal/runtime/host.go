@@ -18,10 +18,10 @@ import (
 	"sync"
 	"time"
 
+	"github.com/1942ILSX/Esperanto/internal/backend"
 	"github.com/1942ILSX/Esperanto/internal/config"
 	"github.com/1942ILSX/Esperanto/internal/core"
 	"github.com/1942ILSX/Esperanto/internal/filelock"
-	"github.com/1942ILSX/Esperanto/internal/sqlite"
 	"github.com/1942ILSX/Esperanto/internal/web"
 )
 
@@ -189,7 +189,10 @@ func (m Modules) StartUI(ctx context.Context, opts UIOptions) (*ServerHandle, er
 	if err != nil {
 		return nil, &core.Error{Code: core.ErrInvalid, Message: err.Error()}
 	}
-	if err := checkProjectNameCase(opts.Paths.ProjectsDir(), opts.ProjectName); err != nil {
+	if m.Backend == nil {
+		return nil, backend.Unavailable()
+	}
+	if err := m.Backend.Check(ctx, opts.Paths, opts.ProjectName); err != nil {
 		return nil, err
 	}
 	lockPath := filepath.Join(runDir, "backend.lock")
@@ -201,17 +204,6 @@ func (m Modules) StartUI(ctx context.Context, opts UIOptions) (*ServerHandle, er
 	}
 	if locked {
 		return reuseExistingHandle(ctx, opts.ProjectName, epPath)
-	}
-
-	dbPath, err := opts.Paths.ProjectDB(opts.ProjectName)
-	if err != nil {
-		return nil, &core.Error{Code: core.ErrInvalid, Message: err.Error()}
-	}
-	if _, statErr := os.Stat(dbPath); errors.Is(statErr, os.ErrNotExist) {
-		return nil, &core.Error{
-			Code:    core.ErrNotFound,
-			Message: fmt.Sprintf("local project %q does not exist (create it with: esperanto --project %s post \"...\")", opts.ProjectName, opts.ProjectName),
-		}
 	}
 
 	lock, acquired, err := tryAcquireWithRetry(ctx, lockPath)
@@ -229,23 +221,14 @@ func (m Modules) StartUI(ctx context.Context, opts UIOptions) (*ServerHandle, er
 		}
 	}()
 
-	store, err := sqlite.Open(dbPath, sqlite.OpenOptions{
-		Name:            opts.ProjectName,
-		CreateIfMissing: false,
-	})
+	project, err := backend.Open(ctx, m.Backend, opts.Paths, opts.ProjectName, false)
 	if err != nil {
-		if errors.Is(err, os.ErrNotExist) {
-			return nil, &core.Error{
-				Code:    core.ErrNotFound,
-				Message: fmt.Sprintf("local project %q does not exist (create it with: esperanto --project %s post \"...\")", opts.ProjectName, opts.ProjectName),
-			}
-		}
-		return nil, &core.Error{Code: core.ErrInternal, Message: fmt.Sprintf("open local project %q: %v", opts.ProjectName, err)}
+		return nil, err
 	}
-	closeStore := true
+	closeProject := true
 	defer func() {
-		if closeStore {
-			_ = store.Close()
+		if closeProject {
+			_ = project.Close()
 		}
 	}()
 
@@ -284,8 +267,8 @@ func (m Modules) StartUI(ctx context.Context, opts UIOptions) (*ServerHandle, er
 
 	handler, err := web.NewHandler(web.Config{
 		UI:                m.UI,
-		Project:           store.Project(),
-		Executor:          core.NewService(store),
+		Project:           project.Project(),
+		Executor:          project,
 		Token:             token,
 		Principal:         principal,
 		Origin:            origin,
@@ -304,7 +287,7 @@ func (m Modules) StartUI(ctx context.Context, opts UIOptions) (*ServerHandle, er
 		Version:   web.APIVersion,
 		Mode:      "ui",
 		Origin:    origin,
-		Project:   store.Project(),
+		Project:   project.Project(),
 		Token:     token,
 		PID:       os.Getpid(),
 		StartedAt: time.Now().UTC().Format(time.RFC3339Nano),
@@ -330,7 +313,7 @@ func (m Modules) StartUI(ctx context.Context, opts UIOptions) (*ServerHandle, er
 	done := make(chan struct{})
 	removeEP = false
 	closeLn = false
-	closeStore = false
+	closeProject = false
 	releaseLock = false
 
 	var serveWG sync.WaitGroup
@@ -367,7 +350,7 @@ func (m Modules) StartUI(ctx context.Context, opts UIOptions) (*ServerHandle, er
 		cancel()
 		serveWG.Wait()
 		_ = RemoveEndpoint(epPath)
-		_ = store.Close()
+		_ = project.Close()
 		_ = lock.Release()
 	}()
 
@@ -375,7 +358,7 @@ func (m Modules) StartUI(ctx context.Context, opts UIOptions) (*ServerHandle, er
 		Origin:    origin,
 		LoginCode: loginCode,
 		Token:     token,
-		Project:   store.Project(),
+		Project:   project.Project(),
 		Mode:      "ui",
 		Done:      done,
 		stop: func(stopCtx context.Context) error {
@@ -451,7 +434,10 @@ func (m Modules) StartServe(ctx context.Context, opts ServeOptions) (*ServerHand
 	if err != nil {
 		return nil, &core.Error{Code: core.ErrInvalid, Message: err.Error()}
 	}
-	if err := checkProjectNameCase(opts.Paths.ProjectsDir(), opts.ProjectName); err != nil {
+	if m.Backend == nil {
+		return nil, backend.Unavailable()
+	}
+	if err := m.Backend.Check(ctx, opts.Paths, opts.ProjectName); err != nil {
 		return nil, err
 	}
 	lockPath := filepath.Join(runDir, "backend.lock")
@@ -465,17 +451,6 @@ func (m Modules) StartServe(ctx context.Context, opts ServeOptions) (*ServerHand
 		return nil, &core.Error{
 			Code:    core.ErrConflict,
 			Message: fmt.Sprintf("a backend is already running for project %q", opts.ProjectName),
-		}
-	}
-
-	dbPath, err := opts.Paths.ProjectDB(opts.ProjectName)
-	if err != nil {
-		return nil, &core.Error{Code: core.ErrInvalid, Message: err.Error()}
-	}
-	if _, statErr := os.Stat(dbPath); errors.Is(statErr, os.ErrNotExist) {
-		return nil, &core.Error{
-			Code:    core.ErrNotFound,
-			Message: fmt.Sprintf("local project %q does not exist (create it with: esperanto --project %s post \"...\")", opts.ProjectName, opts.ProjectName),
 		}
 	}
 
@@ -496,23 +471,14 @@ func (m Modules) StartServe(ctx context.Context, opts ServeOptions) (*ServerHand
 		}
 	}()
 
-	store, err := sqlite.Open(dbPath, sqlite.OpenOptions{
-		Name:            opts.ProjectName,
-		CreateIfMissing: false,
-	})
+	project, err := backend.Open(ctx, m.Backend, opts.Paths, opts.ProjectName, false)
 	if err != nil {
-		if errors.Is(err, os.ErrNotExist) {
-			return nil, &core.Error{
-				Code:    core.ErrNotFound,
-				Message: fmt.Sprintf("local project %q does not exist (create it with: esperanto --project %s post \"...\")", opts.ProjectName, opts.ProjectName),
-			}
-		}
-		return nil, &core.Error{Code: core.ErrInternal, Message: fmt.Sprintf("open local project %q: %v", opts.ProjectName, err)}
+		return nil, err
 	}
-	closeStore := true
+	closeProject := true
 	defer func() {
-		if closeStore {
-			_ = store.Close()
+		if closeProject {
+			_ = project.Close()
 		}
 	}()
 
@@ -554,11 +520,10 @@ func (m Modules) StartServe(ctx context.Context, opts ServeOptions) (*ServerHand
 		}
 	}
 
-	svc := core.NewService(store)
 	publicHandler, err := web.NewHandler(web.Config{
 		UI:         m.UI,
-		Project:    store.Project(),
-		Executor:   svc,
+		Project:    project.Project(),
+		Executor:   project,
 		Token:      remoteToken,
 		Principal:  principal,
 		Principals: opts.Principals,
@@ -573,8 +538,8 @@ func (m Modules) StartServe(ctx context.Context, opts ServeOptions) (*ServerHand
 	}
 	localHandler, err := web.NewHandler(web.Config{
 		UI:        m.UI,
-		Project:   store.Project(),
-		Executor:  svc,
+		Project:   project.Project(),
+		Executor:  project,
 		Token:     localToken,
 		Principal: localIdentity,
 		Origin:    localHandlerOrigin,
@@ -588,7 +553,7 @@ func (m Modules) StartServe(ctx context.Context, opts ServeOptions) (*ServerHand
 		Mode:        "serve",
 		Origin:      origin,
 		LocalOrigin: localOrigin,
-		Project:     store.Project(),
+		Project:     project.Project(),
 		Token:       localToken,
 		PID:         os.Getpid(),
 		StartedAt:   time.Now().UTC().Format(time.RFC3339Nano),
@@ -643,7 +608,7 @@ func (m Modules) StartServe(ctx context.Context, opts ServeOptions) (*ServerHand
 	done := make(chan struct{})
 	removeEP = false
 	closeLn = false
-	closeStore = false
+	closeProject = false
 	releaseLock = false
 
 	var serveWG sync.WaitGroup
@@ -691,7 +656,7 @@ func (m Modules) StartServe(ctx context.Context, opts ServeOptions) (*ServerHand
 		cancel()
 		serveWG.Wait()
 		_ = RemoveEndpoint(epPath)
-		_ = store.Close()
+		_ = project.Close()
 		_ = lock.Release()
 	}()
 
@@ -699,7 +664,7 @@ func (m Modules) StartServe(ctx context.Context, opts ServeOptions) (*ServerHand
 		Origin:      origin,
 		LocalOrigin: localOrigin,
 		Token:       remoteToken,
-		Project:     store.Project(),
+		Project:     project.Project(),
 		Mode:        "serve",
 		Done:        done,
 		stop: func(stopCtx context.Context) error {
@@ -778,21 +743,6 @@ type wrappedCoreError struct {
 func (e wrappedCoreError) Error() string { return e.err.Error() }
 
 func (e wrappedCoreError) Unwrap() []error { return []error{e.core, e.err} }
-
-func checkProjectNameCase(projectsDir, name string) error {
-	err := config.CheckProjectNameCase(projectsDir, name)
-	if err == nil {
-		return nil
-	}
-	code := core.ErrInternal
-	if errors.Is(err, os.ErrExist) {
-		code = core.ErrConflict
-	}
-	return wrappedCoreError{
-		core: &core.Error{Code: code, Message: err.Error()},
-		err:  err,
-	}
-}
 
 func lockAcquireError(action string, err error) *core.Error {
 	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {

@@ -1,4 +1,6 @@
-package runtime
+// Package sqlitecli supplies the default SQLite backend with its optional
+// maintenance commands for the Esperanto executable.
+package sqlitecli
 
 import (
 	"context"
@@ -16,14 +18,18 @@ import (
 	"github.com/1942ILSX/Esperanto/internal/config"
 	"github.com/1942ILSX/Esperanto/internal/core"
 	"github.com/1942ILSX/Esperanto/internal/filelock"
+	rt "github.com/1942ILSX/Esperanto/internal/runtime"
 	"github.com/1942ILSX/Esperanto/internal/sqlite"
 	"github.com/1942ILSX/Esperanto/internal/web"
 )
 
+// Backend adds SQLite-specific commands to the local project provider.
+type Backend struct{ sqlite.Backend }
+
 // MaintenanceHandlers returns cli.MaintenanceHandlers wired to local SQLite
 // backup, restore, export, and doctor operations plus runtime lock/endpoint
 // inspection.
-func MaintenanceHandlers() cli.MaintenanceHandlers {
+func (Backend) MaintenanceHandlers() cli.MaintenanceHandlers {
 	return cli.MaintenanceHandlers{
 		Backup:  runBackup,
 		Restore: runRestore,
@@ -334,7 +340,7 @@ func checkBackendRuntime(paths config.Paths, projectName, projectID string) sqli
 	}
 
 	if locked {
-		ep, err := ReadEndpoint(epPath)
+		ep, err := rt.ReadEndpoint(epPath)
 		if err != nil {
 			return sqlite.DoctorCheck{
 				Name:     "backend_runtime",
@@ -464,7 +470,7 @@ func resolveMaintenancePaths(app *cli.App, ref config.ProjectRef) (config.Paths,
 	if err != nil {
 		return config.Paths{}, "", &core.Error{Code: core.ErrInvalid, Message: err.Error()}
 	}
-	if err := checkProjectNameCase(paths.ProjectsDir(), ref.Name); err != nil {
+	if err := sqlite.CheckName(paths, ref.Name); err != nil {
 		return config.Paths{}, "", err
 	}
 	return paths, dbPath, nil

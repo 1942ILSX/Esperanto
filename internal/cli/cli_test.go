@@ -17,6 +17,7 @@ import (
 	"github.com/1942ILSX/Esperanto/internal/config"
 	"github.com/1942ILSX/Esperanto/internal/config/fileconfig"
 	"github.com/1942ILSX/Esperanto/internal/core"
+	"github.com/1942ILSX/Esperanto/internal/sqlite"
 )
 
 type runResult struct {
@@ -59,6 +60,7 @@ func (e *cliEnv) runWithStdin(stdin string, args ...string) runResult {
 		envCopy[k] = v
 	}
 	app := NewApp(AppOptions{
+		Backend:     sqlite.Backend{},
 		Stdin:       strings.NewReader(stdin),
 		Stdout:      &stdout,
 		Stderr:      &stderr,
@@ -608,7 +610,8 @@ func TestNoAccidentalDBCreation(t *testing.T) {
 	t.Run("invalid UTF-8 identity exits 2 without creating local db", func(t *testing.T) {
 		env := newCLIEnv(t)
 		app := NewApp(AppOptions{
-			Config: fileconfig.Provider{Getenv: func(key string) string { return env.env[key] }},
+			Backend: sqlite.Backend{},
+			Config:  fileconfig.Provider{Getenv: func(key string) string { return env.env[key] }},
 		})
 		ctx := core.WithIdentity(context.Background(), "\xff\xfe")
 		_, err := app.executeOp(ctx, config.ProjectRef{Name: "atlas"}, core.Request{
@@ -1851,8 +1854,9 @@ func TestConnectorAndEnvironmentEdgeCases(t *testing.T) {
 		var stdout, stderr bytes.Buffer
 		home := filepath.Join(t.TempDir(), "nil-ctx-home")
 		app := NewApp(AppOptions{
-			Stdout: &stdout,
-			Stderr: &stderr,
+			Backend: sqlite.Backend{},
+			Stdout:  &stdout,
+			Stderr:  &stderr,
 			Config: fileconfig.Provider{Getenv: func(k string) string {
 				if k == "ESPERANTO_HOME" {
 					return home

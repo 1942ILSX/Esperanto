@@ -137,7 +137,7 @@ func TestRemoteServeContract(t *testing.T) {
 		}
 
 		defaultToken, principals := syntheticTokens()
-		handle, err := runtime.Modules{}.StartServe(context.Background(), runtime.ServeOptions{
+		handle, err := runtime.Modules{Backend: sqlite.Backend{}}.StartServe(context.Background(), runtime.ServeOptions{
 			LocalIdentity: "host",
 			Paths:         paths,
 			ProjectName:   name,

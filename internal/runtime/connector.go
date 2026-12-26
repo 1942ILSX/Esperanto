@@ -5,15 +5,14 @@ import (
 	"errors"
 	"fmt"
 	"net/netip"
-	"os"
 	"path/filepath"
 	"time"
 
+	"github.com/1942ILSX/Esperanto/internal/backend"
 	"github.com/1942ILSX/Esperanto/internal/cli"
 	"github.com/1942ILSX/Esperanto/internal/config"
 	"github.com/1942ILSX/Esperanto/internal/core"
 	"github.com/1942ILSX/Esperanto/internal/filelock"
-	"github.com/1942ILSX/Esperanto/internal/sqlite"
 	"github.com/1942ILSX/Esperanto/internal/web"
 )
 
@@ -23,18 +22,19 @@ const (
 )
 
 // HybridConnector routes local CLI invocations to an active local ui/serve
-// backend when its lock is held, opens SQLite directly otherwise, and routes
+// backend when its lock is held, opens the selected backend directly otherwise, and routes
 // SERVER/PROJECT references over the authenticated HTTP client.
 type HybridConnector struct {
 	settings config.Provider
+	backend  backend.Provider
 }
 
 // Connector uses the selected profile for local discovery and remote aliases.
 func (m Modules) Connector() *HybridConnector {
-	return &HybridConnector{settings: m.Config}
+	return &HybridConnector{settings: m.Config, backend: m.Backend}
 }
 
-// Open returns a cli.Session for ref without ever falling back to SQLite when
+// Open returns a cli.Session for ref without ever falling back to direct mode when
 // a remote reference is used or a local backend lock is held.
 func (c *HybridConnector) Open(ctx context.Context, ref config.ProjectRef, createIfMissing bool) (cli.Session, error) {
 	if ctx == nil {
@@ -58,7 +58,7 @@ func (c *HybridConnector) Open(ctx context.Context, ref config.ProjectRef, creat
 	if err != nil {
 		return cli.Session{}, profileError(err)
 	}
-	return openLocalSession(ctx, paths, ref.Name, createIfMissing)
+	return c.openLocalSession(ctx, paths, ref.Name, createIfMissing)
 }
 
 // resolveRemote verifies identity before either a CLI operation or a browser
@@ -106,7 +106,7 @@ func resolveRemote(ctx context.Context, settings config.Provider, ref config.Pro
 	return web.ClientConfig{Origin: probeClient.Origin(), Token: srv.Token, Project: proj}, nil
 }
 
-func openLocalSession(ctx context.Context, paths config.Paths, projectName string, createIfMissing bool) (cli.Session, error) {
+func (c *HybridConnector) openLocalSession(ctx context.Context, paths config.Paths, projectName string, createIfMissing bool) (cli.Session, error) {
 	runDir, err := paths.ProjectRunDir(projectName)
 	if err != nil {
 		return cli.Session{}, &core.Error{
@@ -125,42 +125,7 @@ func openLocalSession(ctx context.Context, paths config.Paths, projectName strin
 		return sess, nil
 	}
 
-	dbPath, err := paths.ProjectDB(projectName)
-	if err != nil {
-		return cli.Session{}, &core.Error{
-			Code:    core.ErrInvalid,
-			Message: err.Error(),
-		}
-	}
-
-	store, err := sqlite.Open(dbPath, sqlite.OpenOptions{
-		Name:            projectName,
-		CreateIfMissing: createIfMissing,
-	})
-	if err != nil {
-		if errors.Is(err, os.ErrNotExist) {
-			return cli.Session{}, &core.Error{
-				Code:    core.ErrNotFound,
-				Message: fmt.Sprintf("local project %q does not exist (create it with: esperanto --project %s post \"...\")", projectName, projectName),
-			}
-		}
-		if errors.Is(err, os.ErrExist) {
-			return cli.Session{}, &core.Error{
-				Code:    core.ErrConflict,
-				Message: fmt.Sprintf("open local project %q: %v", projectName, err),
-			}
-		}
-		return cli.Session{}, &core.Error{
-			Code:    core.ErrInternal,
-			Message: fmt.Sprintf("open local project %q: %v", projectName, err),
-		}
-	}
-
-	return cli.Session{
-		Executor: core.NewService(store),
-		Close:    store.Close,
-		Mode:     "direct",
-	}, nil
+	return cli.OpenDirect(ctx, c.backend, paths, projectName, createIfMissing)
 }
 
 func checkOrReuseLocalBackend(ctx context.Context, projectName, lockPath, epPath string) (cli.Session, bool, error) {

@@ -24,6 +24,9 @@ func NewService(store Store) *Service {
 	}
 }
 
+// Project returns the identity shared by direct and hosted operations.
+func (s *Service) Project() Project { return s.store.Project() }
+
 // Close releases the underlying Store if non-nil.
 func (s *Service) Close() error {
 	if s == nil || s.store == nil {

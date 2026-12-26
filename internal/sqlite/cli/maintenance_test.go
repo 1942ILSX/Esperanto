@@ -1,4 +1,4 @@
-package runtime
+package sqlitecli
 
 import (
 	"bufio"
@@ -22,6 +22,7 @@ import (
 	"github.com/1942ILSX/Esperanto/internal/config/fileconfig"
 	"github.com/1942ILSX/Esperanto/internal/core"
 	"github.com/1942ILSX/Esperanto/internal/filelock"
+	rt "github.com/1942ILSX/Esperanto/internal/runtime"
 	"github.com/1942ILSX/Esperanto/internal/sqlite"
 	"github.com/1942ILSX/Esperanto/internal/web"
 )
@@ -35,8 +36,8 @@ func newMaintenanceTestApp(t *testing.T) (*cli.App, config.Paths, *bytes.Buffer,
 		Stdout:      &stdout,
 		Stderr:      &stderr,
 		Config:      fileconfig.At(paths),
-		Connector:   testConnector(paths),
-		Maintenance: MaintenanceHandlers(),
+		Connector:   testModules(paths).Connector(),
+		Maintenance: Backend{}.MaintenanceHandlers(),
 	})
 	return app, paths, &stdout, &stderr
 }
@@ -236,7 +237,7 @@ func TestCheckBackendRuntimeValidation(t *testing.T) {
 
 	tests := []struct {
 		name      string
-		ep        EndpointInfo
+		ep        rt.EndpointInfo
 		projectID string
 		wantOK    bool
 		wantSev   string
@@ -244,7 +245,7 @@ func TestCheckBackendRuntimeValidation(t *testing.T) {
 	}{
 		{
 			name: "valid ui loopback endpoint",
-			ep: EndpointInfo{
+			ep: rt.EndpointInfo{
 				Version: web.APIVersion,
 				Mode:    "ui",
 				Origin:  "http://127.0.0.1:41234",
@@ -258,7 +259,7 @@ func TestCheckBackendRuntimeValidation(t *testing.T) {
 		},
 		{
 			name: "project ID mismatch fails",
-			ep: EndpointInfo{
+			ep: rt.EndpointInfo{
 				Version: web.APIVersion,
 				Mode:    "ui",
 				Origin:  "http://127.0.0.1:41234",
@@ -272,7 +273,7 @@ func TestCheckBackendRuntimeValidation(t *testing.T) {
 		},
 		{
 			name: "ui non-loopback origin fails",
-			ep: EndpointInfo{
+			ep: rt.EndpointInfo{
 				Version: web.APIVersion,
 				Mode:    "ui",
 				Origin:  "https://example.org",
@@ -286,7 +287,7 @@ func TestCheckBackendRuntimeValidation(t *testing.T) {
 		},
 		{
 			name: "non-loopback local_origin fails",
-			ep: EndpointInfo{
+			ep: rt.EndpointInfo{
 				Version:     web.APIVersion,
 				Mode:        "serve",
 				Origin:      "https://example.org",
@@ -301,7 +302,7 @@ func TestCheckBackendRuntimeValidation(t *testing.T) {
 		},
 		{
 			name: "serve remote origin with loopback local_origin ok",
-			ep: EndpointInfo{
+			ep: rt.EndpointInfo{
 				Version:     web.APIVersion,
 				Mode:        "serve",
 				Origin:      "https://example.org",
@@ -318,8 +319,8 @@ func TestCheckBackendRuntimeValidation(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			if err := WriteEndpoint(epPath, tc.ep); err != nil {
-				t.Fatalf("WriteEndpoint: %v", err)
+			if err := rt.WriteEndpoint(epPath, tc.ep); err != nil {
+				t.Fatalf("rt.WriteEndpoint: %v", err)
 			}
 			got := checkBackendRuntime(paths, "alpha", tc.projectID)
 			if got.OK != tc.wantOK || got.Severity != tc.wantSev {
@@ -342,7 +343,7 @@ func TestBackupAndExportWhileBackendActive(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
-	h, err := testModules().StartServe(ctx, ServeOptions{
+	h, err := testModules(paths).StartServe(ctx, rt.ServeOptions{
 		Paths:       paths,
 		ProjectName: "live",
 		Addr:        "127.0.0.1:0",
@@ -762,7 +763,7 @@ func TestCheckBackendRuntimeCorruptAndMismatchedEndpointMatrix(t *testing.T) {
 	}()
 
 	const validToken = "synthetic-valid-token-value-123456"
-	validEP := EndpointInfo{
+	validEP := rt.EndpointInfo{
 		Version:     web.APIVersion,
 		Mode:        "ui",
 		Origin:      "http://127.0.0.1:41234",
@@ -771,10 +772,10 @@ func TestCheckBackendRuntimeCorruptAndMismatchedEndpointMatrix(t *testing.T) {
 		Token:       validToken,
 	}
 
-	writeEP := func(t *testing.T, ep EndpointInfo) {
+	writeEP := func(t *testing.T, ep rt.EndpointInfo) {
 		t.Helper()
-		if err := WriteEndpoint(epPath, ep); err != nil {
-			t.Fatalf("WriteEndpoint: %v", err)
+		if err := rt.WriteEndpoint(epPath, ep); err != nil {
+			t.Fatalf("rt.WriteEndpoint: %v", err)
 		}
 	}
 
@@ -788,8 +789,8 @@ func TestCheckBackendRuntimeCorruptAndMismatchedEndpointMatrix(t *testing.T) {
 		{
 			name: "missing endpoint.json",
 			setup: func(t *testing.T) {
-				if err := RemoveEndpoint(epPath); err != nil {
-					t.Fatalf("RemoveEndpoint: %v", err)
+				if err := rt.RemoveEndpoint(epPath); err != nil {
+					t.Fatalf("rt.RemoveEndpoint: %v", err)
 				}
 			},
 			wantOK:  false,
@@ -995,7 +996,7 @@ func TestMaintenanceHandlerInputValidation(t *testing.T) {
 			}
 			return ""
 		}},
-		Maintenance: MaintenanceHandlers(),
+		Maintenance: Backend{}.MaintenanceHandlers(),
 	})
 
 	cases := []struct {
@@ -1457,4 +1458,54 @@ func TestRestorePreflightFailsBeforeAcquiringLock(t *testing.T) {
 			})
 		}
 	})
+}
+
+func TestDoctorTextOutput(t *testing.T) {
+	paths := config.Paths{Home: t.TempDir()}
+	seedMaintenanceProject(t, paths, "atlas")
+
+	var stdout, stderr bytes.Buffer
+	app := cli.NewApp(cli.AppOptions{
+		Config:      fileconfig.At(paths),
+		Stdout:      &stdout,
+		Stderr:      &stderr,
+		Maintenance: Backend{}.MaintenanceHandlers(),
+	})
+	if code := app.Run(context.Background(), []string{"--project", "atlas", "doctor"}); code != 0 {
+		t.Fatalf("doctor text exited %d: stdout=%q stderr=%q", code, stdout.String(), stderr.String())
+	}
+	if !strings.Contains(stdout.String(), "atlas") || !strings.Contains(stdout.String(), "backend_runtime") {
+		t.Fatalf("doctor text output missing expected details:\n%s", stdout.String())
+	}
+
+	// Missing project errors cleanly for doctor/backup/export, and remote ref is rejected.
+	for _, args := range [][]string{
+		{"--project", "missing", "doctor"},
+		{"--project", "missing", "backup", filepath.Join(t.TempDir(), "out.db")},
+		{"--project", "missing", "export", filepath.Join(t.TempDir(), "out.md")},
+		{"--project", "lab/atlas", "doctor"},
+	} {
+		stdout.Reset()
+		stderr.Reset()
+		if code := app.Run(context.Background(), args); code == 0 {
+			t.Fatalf("expected non-zero exit for %v", args)
+		}
+	}
+}
+
+func testModules(paths config.Paths) rt.Modules {
+	return rt.Modules{Config: fileconfig.At(paths), Backend: Backend{}}
+}
+
+type failAfterWriter struct {
+	remaining int
+	err       error
+}
+
+func (w *failAfterWriter) Write(p []byte) (int, error) {
+	if w.remaining <= 0 {
+		return 0, w.err
+	}
+	w.remaining--
+	return len(p), nil
 }

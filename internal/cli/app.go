@@ -11,9 +11,9 @@ import (
 	"os"
 	"unicode/utf8"
 
+	"github.com/1942ILSX/Esperanto/internal/backend"
 	"github.com/1942ILSX/Esperanto/internal/config"
 	"github.com/1942ILSX/Esperanto/internal/core"
-	"github.com/1942ILSX/Esperanto/internal/sqlite"
 )
 
 const (
@@ -51,7 +51,7 @@ type LifecycleHandlers struct {
 }
 
 // MaintenanceHandlers wires local database backup, restore, export, and doctor
-// operations from internal/runtime without coupling internal/cli to runtime details.
+// operations from a backend adapter without coupling internal/cli to runtime details.
 type MaintenanceHandlers struct {
 	Backup  func(ctx context.Context, app *App, ref config.ProjectRef, opts LifecycleOptions, outPath string) error
 	Restore func(ctx context.Context, app *App, ref config.ProjectRef, opts LifecycleOptions, fromPath string) error
@@ -65,6 +65,7 @@ type AppOptions struct {
 	Stdout      io.Writer
 	Stderr      io.Writer
 	Config      config.Provider
+	Backend     backend.Provider
 	Connector   Connector
 	Lifecycle   LifecycleHandlers
 	Maintenance MaintenanceHandlers
@@ -76,6 +77,7 @@ type App struct {
 	stdout      io.Writer
 	stderr      io.Writer
 	settings    config.Provider
+	backend     backend.Provider
 	connector   Connector
 	lifecycle   LifecycleHandlers
 	maintenance MaintenanceHandlers
@@ -96,14 +98,15 @@ func NewApp(opts AppOptions) *App {
 		stderr = os.Stderr
 	}
 	connector := opts.Connector
-	if connector == nil && opts.Config != nil {
-		connector = &DirectConnector{Config: opts.Config}
+	if connector == nil && opts.Config != nil && opts.Backend != nil {
+		connector = &DirectConnector{Config: opts.Config, Backend: opts.Backend}
 	}
 	return &App{
 		stdin:       stdin,
 		stdout:      stdout,
 		stderr:      stderr,
 		settings:    opts.Config,
+		backend:     opts.Backend,
 		connector:   connector,
 		lifecycle:   opts.Lifecycle,
 		maintenance: opts.Maintenance,
@@ -278,17 +281,18 @@ func (a *App) executeOp(ctx context.Context, ref config.ProjectRef, req core.Req
 	return res, nil
 }
 
-// DirectConnector opens local SQLite project databases directly in-process.
+// DirectConnector opens local projects directly in-process.
 // Remote project references fail with core.ErrUnavailable without touching
 // local disk.
 type DirectConnector struct {
-	Config config.Provider
+	Config  config.Provider
+	Backend backend.Provider
 }
 
 var _ Connector = (*DirectConnector)(nil)
 
-// Open opens a direct core.Service session for a local project reference.
-func (c *DirectConnector) Open(_ context.Context, ref config.ProjectRef, createIfMissing bool) (Session, error) {
+// Open opens a direct session for a local project reference.
+func (c *DirectConnector) Open(ctx context.Context, ref config.ProjectRef, createIfMissing bool) (Session, error) {
 	if ref.IsRemote() {
 		return Session{}, &core.Error{
 			Code:    core.ErrUnavailable,
@@ -308,43 +312,16 @@ func (c *DirectConnector) Open(_ context.Context, ref config.ProjectRef, createI
 		return Session{}, &core.Error{Code: code, Message: err.Error()}
 	}
 
-	dbPath, err := paths.ProjectDB(ref.Name)
-	if err != nil {
-		return Session{}, &core.Error{
-			Code:    core.ErrInvalid,
-			Message: err.Error(),
-		}
-	}
+	return OpenDirect(ctx, c.Backend, paths, ref.Name, createIfMissing)
+}
 
-	store, err := sqlite.Open(dbPath, sqlite.OpenOptions{
-		Name:            ref.Name,
-		CreateIfMissing: createIfMissing,
-	})
+// OpenDirect opens the selected backend after any local discovery checks.
+func OpenDirect(ctx context.Context, b backend.Provider, paths config.Paths, name string, create bool) (Session, error) {
+	project, err := backend.Open(ctx, b, paths, name, create)
 	if err != nil {
-		if errors.Is(err, os.ErrNotExist) {
-			return Session{}, &core.Error{
-				Code:    core.ErrNotFound,
-				Message: fmt.Sprintf("local project %q does not exist (create it with: esperanto --project %s post \"...\")", ref.Name, ref.Name),
-			}
-		}
-		if errors.Is(err, os.ErrExist) {
-			return Session{}, &core.Error{
-				Code:    core.ErrConflict,
-				Message: fmt.Sprintf("open local project %q: %v", ref.Name, err),
-			}
-		}
-		return Session{}, &core.Error{
-			Code:    core.ErrInternal,
-			Message: fmt.Sprintf("open local project %q: %v", ref.Name, err),
-		}
+		return Session{}, err
 	}
-
-	svc := core.NewService(store)
-	return Session{
-		Executor: svc,
-		Close:    store.Close,
-		Mode:     "direct",
-	}, nil
+	return Session{Executor: project, Close: project.Close, Mode: "direct"}, nil
 }
 
 func normalizeError(err error, requestID string) *core.Error {

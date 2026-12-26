@@ -6,6 +6,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/1942ILSX/Esperanto/internal/backend"
 	"github.com/1942ILSX/Esperanto/internal/config"
 	"github.com/1942ILSX/Esperanto/internal/core"
 )
@@ -305,9 +306,12 @@ func (a *App) runProjects(ctx context.Context, combined []string) (bool, error) 
 		return jsonMode, &core.Error{Code: code, Message: err.Error()}
 	}
 
-	localProjects, err := paths.ListLocalProjects()
+	if a.backend == nil {
+		return jsonMode, backend.Unavailable()
+	}
+	localProjects, err := a.backend.List(ctx, paths)
 	if err != nil {
-		return jsonMode, &core.Error{Code: core.ErrInternal, Message: err.Error()}
+		return jsonMode, err
 	}
 	if localProjects == nil {
 		localProjects = []string{}
