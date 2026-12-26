@@ -11,7 +11,8 @@ Esperanto 是一个以项目为中心的协作工具，供人和多个 AI agents
 soak 与 chaos 测试。Windows 自动化 NTFS ACL 校验（`doctor` 当前报 `warn`）以及人/agent A/B 效率对照实验**尚未执行**。详见 [Roadmap](docs/ROADMAP.md) 与 [Feasibility](docs/FEASIBILITY.md)。
 
 [替换 UI、Config 或 Backend](docs/MODULES.md) 可以从 [Go 入口](esperanto.go)
-和[可运行示例](example_test.go) 开始。现成的 UI build 可直接通过 `--ui-dir` 接入。
+和[可运行示例](example_test.go) 开始。现成的 Web UI build 通过 `--ui-dir` 接入。
+原生 UI 或 Go agent 用 `App.Execute` 直接读写同一个 project。
 
 ## 一次交接
 

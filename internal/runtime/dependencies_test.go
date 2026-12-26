@@ -12,7 +12,7 @@ import (
 func TestModuleDependencies(t *testing.T) {
 	cmd := exec.CommandContext(t.Context(), "go", "list", "-mod=readonly", "-f", `{{.ImportPath}} {{join .Deps " "}}`,
 		"../..", ".", "../web", "../../core", "../../backend", "../../config", "../../ui",
-		"../../config/fileconfig", "../../backend/sqlite", "../sqlite", "../cli", "../../backend/contract")
+		"../../config/fileconfig", "../../backend/sqlite", "../sqlite", "../cli", "../access", "../../backend/contract")
 	data, err := cmd.CombinedOutput()
 	if err != nil {
 		t.Fatalf("go list: %v\n%s", err, data)
@@ -30,6 +30,10 @@ func TestModuleDependencies(t *testing.T) {
 			}
 			name := strings.TrimPrefix(strings.TrimPrefix(dep, prefix), "internal/")
 			switch {
+			case pkg == "access":
+				if name != "core" && name != "backend" && name != "config" {
+					t.Errorf("project access depends on %s", name)
+				}
 			case pkg == "backend/sqlite":
 				if name != "sqlite" && name != "backend" && name != "core" {
 					t.Errorf("%s imports non-storage package %s", pkg, name)

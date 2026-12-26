@@ -47,3 +47,29 @@ func ExampleApp() {
 	fmt.Println(code, result.Project.Name, result.Post.ID, result.Post.Author)
 	// Output: 0 atlas P0001 Mira
 }
+
+// Execute is suitable for a native view or an agent embedded in a Go tool.
+func ExampleApp_Execute() {
+	home, err := os.MkdirTemp("", "esperanto-native-")
+	if err != nil {
+		panic(err)
+	}
+	defer os.RemoveAll(home)
+
+	app := esperanto.App{
+		Config:  fileconfig.At(config.Paths{Home: home}),
+		Backend: sqlite.New(),
+	}
+	ctx := context.Background()
+	result, err := app.Execute(ctx, "atlas", core.Request{
+		Op:        core.OpPost,
+		Actor:     "Mira",
+		Body:      "Ready for review",
+		RequestID: "review-start-1",
+	})
+	if err != nil {
+		panic(err)
+	}
+	fmt.Println(result.Project.Name, result.Post.ID, result.Post.Body)
+	// Output: atlas P0001 Ready for review
+}

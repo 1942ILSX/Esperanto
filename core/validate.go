@@ -154,8 +154,12 @@ func appendUnique(slice []string, val string) []string {
 	return append(slice, val)
 }
 
+func normalizeOp(op string) string {
+	return strings.ToLower(strings.TrimSpace(op))
+}
+
 func normalizeRequest(req Request) Request {
-	req.Op = strings.ToLower(strings.TrimSpace(req.Op))
+	req.Op = normalizeOp(req.Op)
 	req.Actor = strings.TrimSpace(req.Actor)
 	req.Author = strings.TrimSpace(req.Author)
 	req.Track = strings.TrimSpace(req.Track)
@@ -188,6 +192,27 @@ func normalizeRequest(req Request) Request {
 	req.Supports = dedupeStrings(req.Supports, normalizeID)
 	req.Challenges = dedupeStrings(req.Challenges, normalizeID)
 	return req
+}
+
+// IsWrite reports whether the operation modifies project state, including
+// a consumer's acknowledgment cursor. Unknown operations are not writes.
+func (r Request) IsWrite() bool {
+	switch normalizeOp(r.Op) {
+	case OpPost, OpReply, OpRevise, OpAsk, OpClaim, OpRespond, OpImplement,
+		OpVerify, OpResolve, OpReopen, OpAck, OpSetTrack:
+		return true
+	}
+	return false
+}
+
+// CanCreateProject reports whether the operation can be the first in a
+// project. Call ValidateLocalCreateRequest before opening a new store.
+func (r Request) CanCreateProject() bool {
+	if normalizeOp(r.Op) != OpPost {
+		return false
+	}
+	r = normalizeRequest(r)
+	return r.Target == "" && len(r.Cites) == 0 && len(r.Supports) == 0 && len(r.Challenges) == 0
 }
 
 // ValidateLocalCreateRequest performs stateless normalization and validation on

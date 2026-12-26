@@ -4,34 +4,21 @@ package cli
 
 import (
 	"context"
-	"crypto/rand"
 	"errors"
 	"fmt"
 	"io"
 	"os"
-	"unicode/utf8"
 
 	"github.com/1942ILSX/Esperanto/backend"
 	"github.com/1942ILSX/Esperanto/config"
 	"github.com/1942ILSX/Esperanto/core"
+	"github.com/1942ILSX/Esperanto/internal/access"
 )
 
 const (
 	maxStdinBytes = 256 << 10 // 256 KiB
 	maxNoteBytes  = 64 << 10  // 64 KiB
 )
-
-// Session represents an open connection to a single project's Executor.
-type Session struct {
-	Executor core.Executor
-	Close    func() error
-	Mode     string // "direct", "ui-reuse", "remote"
-}
-
-// Connector opens a Session for a local or remote project reference.
-type Connector interface {
-	Open(ctx context.Context, ref config.ProjectRef, createIfMissing bool) (Session, error)
-}
 
 // LifecycleOptions carries parsed global CLI flags for lifecycle commands
 // (ui, serve, connect).
@@ -66,7 +53,7 @@ type AppOptions struct {
 	Stderr      io.Writer
 	Config      config.Provider
 	Backend     backend.Provider
-	Connector   Connector
+	Connector   access.Connector
 	Lifecycle   LifecycleHandlers
 	Maintenance MaintenanceHandlers
 }
@@ -78,7 +65,7 @@ type App struct {
 	stderr      io.Writer
 	settings    config.Provider
 	backend     backend.Provider
-	connector   Connector
+	connector   access.Connector
 	lifecycle   LifecycleHandlers
 	maintenance MaintenanceHandlers
 }
@@ -165,7 +152,7 @@ func (a *App) Run(ctx context.Context, args []string) int {
 
 	jsonMode, err := a.dispatch(ctx, args)
 	if err != nil {
-		ce := normalizeError(err, "")
+		ce := access.NormalizeError(err, "")
 		_ = formatError(a.Stderr(), ce, jsonMode)
 		return exitCodeForError(ce)
 	}
@@ -217,70 +204,6 @@ func (a *App) resolveProjectRef(parsed *parsedArgs) (config.ProjectRef, error) {
 	return ref, nil
 }
 
-func (a *App) executeOp(ctx context.Context, ref config.ProjectRef, req core.Request, isWrite, createIfMissing bool) (core.Result, error) {
-	if isWrite && req.RequestID == "" {
-		req.RequestID = "req_" + rand.Text()
-	}
-	reqID := ""
-	if isWrite {
-		reqID = req.RequestID
-	}
-
-	if a == nil || a.connector == nil {
-		return core.Result{}, normalizeError(&core.Error{
-			Code:    core.ErrUnavailable,
-			Message: "project connector is not configured",
-		}, reqID)
-	}
-
-	if createIfMissing && !ref.IsRemote() {
-		if err := core.ValidateLocalCreateRequest(req); err != nil {
-			return core.Result{}, normalizeError(err, reqID)
-		}
-		if !utf8.ValidString(core.IdentityFromContext(ctx)) {
-			return core.Result{}, normalizeError(&core.Error{
-				Code:    core.ErrInvalid,
-				Message: "identity must be valid UTF-8",
-			}, reqID)
-		}
-	}
-
-	sess, err := a.connector.Open(ctx, ref, createIfMissing)
-	if err != nil {
-		return core.Result{}, normalizeError(err, reqID)
-	}
-
-	closed := false
-	closeSess := func() error {
-		if closed || sess.Close == nil {
-			return nil
-		}
-		closed = true
-		return sess.Close()
-	}
-	defer func() {
-		_ = closeSess()
-	}()
-
-	if sess.Executor == nil {
-		_ = closeSess()
-		return core.Result{}, normalizeError(&core.Error{
-			Code:    core.ErrUnavailable,
-			Message: "project connector returned nil executor",
-		}, reqID)
-	}
-
-	res, err := sess.Executor.Execute(ctx, req)
-	closeErr := closeSess()
-	if err != nil {
-		return core.Result{}, normalizeError(err, reqID)
-	}
-	if closeErr != nil {
-		return core.Result{}, normalizeError(closeErr, reqID)
-	}
-	return res, nil
-}
-
 // DirectConnector opens local projects directly in-process.
 // Remote project references fail with core.ErrUnavailable without touching
 // local disk.
@@ -289,19 +212,19 @@ type DirectConnector struct {
 	Backend backend.Provider
 }
 
-var _ Connector = (*DirectConnector)(nil)
+var _ access.Connector = (*DirectConnector)(nil)
 
 // Open opens a direct session for a local project reference.
-func (c *DirectConnector) Open(ctx context.Context, ref config.ProjectRef, createIfMissing bool) (Session, error) {
+func (c *DirectConnector) Open(ctx context.Context, ref config.ProjectRef, createIfMissing bool) (access.Session, error) {
 	if ref.IsRemote() {
-		return Session{}, &core.Error{
+		return access.Session{}, &core.Error{
 			Code:    core.ErrUnavailable,
 			Message: fmt.Sprintf("remote project %q requires a configured server and remote transport (run `esperanto connect %s URL`)", ref.String(), ref.Server),
 		}
 	}
 
 	if c == nil || c.Config == nil {
-		return Session{}, &core.Error{Code: core.ErrUnavailable, Message: "configuration provider is not configured"}
+		return access.Session{}, &core.Error{Code: core.ErrUnavailable, Message: "configuration provider is not configured"}
 	}
 	paths, err := c.Config.Paths()
 	if err != nil {
@@ -309,44 +232,10 @@ func (c *DirectConnector) Open(ctx context.Context, ref config.ProjectRef, creat
 		if errors.Is(err, config.ErrInvalidHome) {
 			code = core.ErrInvalid
 		}
-		return Session{}, &core.Error{Code: code, Message: err.Error()}
+		return access.Session{}, &core.Error{Code: code, Message: err.Error()}
 	}
 
-	return OpenDirect(ctx, c.Backend, paths, ref.Name, createIfMissing)
-}
-
-// OpenDirect opens the selected backend after any local discovery checks.
-func OpenDirect(ctx context.Context, b backend.Provider, paths config.Paths, name string, create bool) (Session, error) {
-	project, err := backend.Open(ctx, b, paths.Home, name, create)
-	if err != nil {
-		return Session{}, err
-	}
-	return Session{Executor: project, Close: project.Close, Mode: "direct"}, nil
-}
-
-func normalizeError(err error, requestID string) *core.Error {
-	if err == nil {
-		return nil
-	}
-	var ce *core.Error
-	if errors.As(err, &ce) && ce != nil {
-		cp := *ce
-		if cp.Code == "" {
-			cp.Code = core.ErrInternal
-		}
-		if cp.Message == "" {
-			cp.Message = err.Error()
-		}
-		if cp.RequestID == "" && requestID != "" {
-			cp.RequestID = requestID
-		}
-		return &cp
-	}
-	return &core.Error{
-		Code:      core.ErrInternal,
-		Message:   err.Error(),
-		RequestID: requestID,
-	}
+	return access.OpenDirect(ctx, c.Backend, paths, ref.Name, createIfMissing)
 }
 
 func exitCodeForError(err error) int {

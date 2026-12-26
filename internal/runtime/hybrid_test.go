@@ -21,6 +21,7 @@ import (
 	"github.com/1942ILSX/Esperanto/config"
 	"github.com/1942ILSX/Esperanto/config/fileconfig"
 	"github.com/1942ILSX/Esperanto/core"
+	"github.com/1942ILSX/Esperanto/internal/access"
 	"github.com/1942ILSX/Esperanto/internal/cli"
 	"github.com/1942ILSX/Esperanto/internal/filelock"
 	"github.com/1942ILSX/Esperanto/internal/sqlite"
@@ -28,12 +29,12 @@ import (
 )
 
 type modeSpyConnector struct {
-	inner cli.Connector
+	inner access.Connector
 	mu    sync.Mutex
 	modes []string
 }
 
-func (s *modeSpyConnector) Open(ctx context.Context, ref config.ProjectRef, createIfMissing bool) (cli.Session, error) {
+func (s *modeSpyConnector) Open(ctx context.Context, ref config.ProjectRef, createIfMissing bool) (access.Session, error) {
 	sess, err := s.inner.Open(ctx, ref, createIfMissing)
 	if err != nil {
 		return sess, err

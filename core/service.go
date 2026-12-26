@@ -52,21 +52,14 @@ func (s *Service) Execute(ctx context.Context, req Request) (Result, error) {
 		return Result{}, withRequestID(invalidf("identity must be valid UTF-8"), req.RequestID)
 	}
 
+	if req.IsWrite() {
+		result, err := s.executeWrite(ctx, req)
+		return result, withRequestID(err, req.RequestID)
+	}
 	switch req.Op {
 	case OpBrief, OpShow, OpThread, OpSearch, OpCatchup, OpListPosts, OpListItems, OpListTracks:
-		res, err := s.executeRead(ctx, req)
-		if err != nil {
-			return Result{}, withRequestID(err, req.RequestID)
-		}
-		return res, nil
-
-	case OpPost, OpReply, OpRevise, OpAsk, OpClaim, OpRespond, OpImplement, OpVerify, OpResolve, OpReopen, OpAck, OpSetTrack:
-		res, err := s.executeWrite(ctx, req)
-		if err != nil {
-			return Result{}, withRequestID(err, req.RequestID)
-		}
-		return res, nil
-
+		result, err := s.executeRead(ctx, req)
+		return result, withRequestID(err, req.RequestID)
 	default:
 		return Result{}, withRequestID(invalidf("unknown operation %q", req.Op), req.RequestID)
 	}
@@ -81,8 +74,11 @@ func withRequestID(err error, requestID string) error {
 		return err
 	}
 	var ce *Error
-	if errors.As(err, &ce) && ce.RequestID == "" {
-		ce.RequestID = requestID
+	if errors.As(err, &ce) && ce != nil && ce.RequestID == "" {
+		// A provider can reuse an error value across concurrent operations.
+		result := *ce
+		result.RequestID = requestID
+		return &result
 	}
 	return err
 }

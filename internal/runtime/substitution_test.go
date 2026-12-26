@@ -123,8 +123,14 @@ func TestReplaceableModules(t *testing.T) {
 		}
 		return out.String()
 	}
-	assertBrief := func(principal string, args ...string) {
+	assertBrief := func(principal, project string) {
 		t.Helper()
+		var args []string
+		if project == "" {
+			project = profile.DefaultProject()
+		} else {
+			args = []string{"--project", project}
+		}
 		var got core.Result
 		if err := json.Unmarshal([]byte(run(0, "", append(args, "brief")...)), &got); err != nil {
 			t.Fatal(err)
@@ -132,9 +138,16 @@ func TestReplaceableModules(t *testing.T) {
 		if got.Project != board.Project() || len(got.Posts) != 1 || got.Posts[0].Body != "first" || got.Posts[0].Author != profile.Identity() || got.Generation != principal {
 			t.Fatalf("wrong project, state or identity: %+v", got)
 		}
+
+		// A native view selects a project directly and never touches stdio.
+		app := esperanto.App{Config: modules.Config, Backend: modules.Backend}
+		native, err := app.Execute(t.Context(), project, core.Request{Op: core.OpBrief})
+		if err != nil || native.Project != got.Project || native.Generation != principal || len(native.Posts) != 1 || native.Posts[0].Body != got.Posts[0].Body {
+			t.Fatalf("native read disagrees with CLI: %+v, %v", native, err)
+		}
 	}
 	run(0, "", "post", "first")
-	assertBrief("local-reader")
+	assertBrief("local-reader", "")
 	run(6, "", "doctor")
 	if _, err := os.Stat(profile.home); !os.IsNotExist(err) {
 		t.Fatalf("direct commands touched the filesystem: %v", err)
@@ -159,7 +172,7 @@ func TestReplaceableModules(t *testing.T) {
 		t.Fatal(err)
 	}
 	checkRoot(ui, http.StatusOK)
-	assertBrief("local-reader")
+	assertBrief("local-reader", "")
 	if err := ui.Stop(t.Context()); err != nil {
 		t.Fatal(err)
 	}
@@ -170,7 +183,7 @@ func TestReplaceableModules(t *testing.T) {
 		t.Fatal(err)
 	}
 	checkRoot(host, http.StatusNotFound)
-	assertBrief("local-reader")
+	assertBrief("local-reader", "")
 	// Remove the local backend while its host is still running. The external
 	// client must never attach to that host through local discovery.
 	modules.Backend = nil
@@ -178,7 +191,7 @@ func TestReplaceableModules(t *testing.T) {
 	run(6, "", "ui", "--no-open")
 	run(6, "", "serve", "--addr", "127.0.0.1:0")
 	run(0, host.Token+"\n", "connect", "peer", host.Origin, "--token-stdin")
-	assertBrief("remote-reader", "--project", "peer/Example")
+	assertBrief("remote-reader", "peer/Example")
 	run(6, "", "--project", "peer/Example", "ui", "--no-open")
 	var list cli.ProjectsResult
 	if err := json.Unmarshal([]byte(run(0, "", "projects")), &list); err != nil {
@@ -197,7 +210,7 @@ func TestReplaceableModules(t *testing.T) {
 	if err := host.Stop(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	if board.opens.Load() != 4 || board.closes.Load() != 4 {
+	if board.opens.Load() != 5 || board.closes.Load() != 5 {
 		t.Fatalf("direct, UI and serve opened %d, closed %d", board.opens.Load(), board.closes.Load())
 	}
 	for _, path := range []string{filepath.Join(paths.Home, "projects"), filepath.Join(paths.Home, "config.json"), os.Getenv("ESPERANTO_HOME")} {

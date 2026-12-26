@@ -17,6 +17,7 @@ import (
 	"github.com/1942ILSX/Esperanto/config"
 	"github.com/1942ILSX/Esperanto/config/fileconfig"
 	"github.com/1942ILSX/Esperanto/core"
+	"github.com/1942ILSX/Esperanto/internal/access"
 	"github.com/1942ILSX/Esperanto/internal/sqlite"
 )
 
@@ -32,7 +33,7 @@ type cliEnv struct {
 	env         map[string]string
 	lifecycle   LifecycleHandlers
 	maintenance MaintenanceHandlers
-	connector   Connector
+	connector   access.Connector
 }
 
 func newCLIEnv(t *testing.T) *cliEnv {
@@ -614,10 +615,10 @@ func TestNoAccidentalDBCreation(t *testing.T) {
 			Config:  fileconfig.Provider{Getenv: func(key string) string { return env.env[key] }},
 		})
 		ctx := core.WithIdentity(context.Background(), "\xff\xfe")
-		_, err := app.executeOp(ctx, config.ProjectRef{Name: "atlas"}, core.Request{
+		_, err := access.Execute(ctx, app.connector, config.ProjectRef{Name: "atlas"}, core.Request{
 			Op:   core.OpPost,
 			Body: "hello",
-		}, true, true)
+		})
 		if err == nil {
 			t.Fatal("expected error for invalid UTF-8 identity, got nil")
 		}
@@ -1797,10 +1798,10 @@ func TestLifecycleHooks(t *testing.T) {
 }
 
 type stubConnector struct {
-	open func(ctx context.Context, ref config.ProjectRef, createIfMissing bool) (Session, error)
+	open func(ctx context.Context, ref config.ProjectRef, createIfMissing bool) (access.Session, error)
 }
 
-func (s stubConnector) Open(ctx context.Context, ref config.ProjectRef, createIfMissing bool) (Session, error) {
+func (s stubConnector) Open(ctx context.Context, ref config.ProjectRef, createIfMissing bool) (access.Session, error) {
 	return s.open(ctx, ref, createIfMissing)
 }
 
@@ -1827,8 +1828,8 @@ func TestConnectorAndEnvironmentEdgeCases(t *testing.T) {
 		env := newCLIEnv(t)
 		closed := false
 		env.connector = stubConnector{
-			open: func(context.Context, config.ProjectRef, bool) (Session, error) {
-				return Session{
+			open: func(context.Context, config.ProjectRef, bool) (access.Session, error) {
+				return access.Session{
 					Executor: nil,
 					Close: func() error {
 						closed = true
@@ -2530,65 +2531,6 @@ func TestExitCodeForError(t *testing.T) {
 			}
 		})
 	}
-}
-
-func TestNormalizeError(t *testing.T) {
-	if got := normalizeError(nil, "req_1"); got != nil {
-		t.Fatalf("normalizeError(nil) = %+v, want nil", got)
-	}
-
-	t.Run("empty code filled and request_id attached without mutating input", func(t *testing.T) {
-		orig := &core.Error{}
-		got := normalizeError(orig, "req_42")
-		if got == nil {
-			t.Fatal("normalizeError returned nil")
-		}
-		if got.Code != core.ErrInternal {
-			t.Fatalf("Code = %q, want %q", got.Code, core.ErrInternal)
-		}
-		if got.Message != "" {
-			t.Fatalf("Message = %q, want empty (bare core.Error.Error returns e.Message)", got.Message)
-		}
-		if got.RequestID != "req_42" {
-			t.Fatalf("RequestID = %q, want %q", got.RequestID, "req_42")
-		}
-		// Original error must not be mutated.
-		if orig.Code != "" || orig.RequestID != "" {
-			t.Fatalf("normalizeError mutated input error: %+v", orig)
-		}
-	})
-
-	t.Run("wrapped empty-message core.Error fills Message from outer error", func(t *testing.T) {
-		orig := &core.Error{}
-		wrapped := fmt.Errorf("outer context: %w", orig)
-		got := normalizeError(wrapped, "req_msg")
-		if got.Code != core.ErrInternal || got.Message != "outer context: " || got.RequestID != "req_msg" {
-			t.Fatalf("normalizeError(wrapped empty) = %+v", got)
-		}
-	})
-
-	t.Run("existing request_id preserved", func(t *testing.T) {
-		orig := &core.Error{Code: core.ErrConflict, Message: "clash", RequestID: "req_orig"}
-		got := normalizeError(orig, "req_new")
-		if got.Code != core.ErrConflict || got.Message != "clash" || got.RequestID != "req_orig" {
-			t.Fatalf("normalizeError = %+v, want code=conflict msg=clash req=req_orig", got)
-		}
-	})
-
-	t.Run("wrapped core.Error unwrapped cleanly", func(t *testing.T) {
-		wrapped := fmt.Errorf("outer: %w", &core.Error{Code: core.ErrNotFound, Message: "missing item"})
-		got := normalizeError(wrapped, "req_wrap")
-		if got.Code != core.ErrNotFound || got.Message != "missing item" || got.RequestID != "req_wrap" {
-			t.Fatalf("normalizeError(wrapped) = %+v", got)
-		}
-	})
-
-	t.Run("non-core error converted to internal with request_id", func(t *testing.T) {
-		got := normalizeError(errors.New("disk full"), "req_io")
-		if got.Code != core.ErrInternal || got.Message != "disk full" || got.RequestID != "req_io" {
-			t.Fatalf("normalizeError(plain) = %+v", got)
-		}
-	})
 }
 
 func TestReconstructLifecycleArgs(t *testing.T) {
@@ -3344,7 +3286,7 @@ func TestAuditRegressionsM44(t *testing.T) {
 		env.assertHomeUntouched()
 	})
 
-	t.Run("respond note over 64 KiB rejected before executeOp", func(t *testing.T) {
+	t.Run("respond note over 64 KiB rejected before execution", func(t *testing.T) {
 		env := newCLIEnv(t)
 		oversized := strings.Repeat("n", maxNoteBytes+1)
 
@@ -3403,7 +3345,7 @@ func TestAuditRegressionsM44(t *testing.T) {
 		}
 	})
 
-	t.Run("blank body rejected for all hasTextArg commands before executeOp", func(t *testing.T) {
+	t.Run("blank body rejected for all hasTextArg commands before execution", func(t *testing.T) {
 		env := newCLIEnv(t)
 		cmds := []struct {
 			name string
@@ -3441,7 +3383,7 @@ func TestAuditRegressionsM44(t *testing.T) {
 		}
 	})
 
-	t.Run("blank respond note without post rejected before executeOp", func(t *testing.T) {
+	t.Run("blank respond note without post rejected before execution", func(t *testing.T) {
 		env := newCLIEnv(t)
 		cases := []struct {
 			name  string

@@ -8,6 +8,7 @@ import (
 
 	"github.com/1942ILSX/Esperanto/config"
 	"github.com/1942ILSX/Esperanto/core"
+	"github.com/1942ILSX/Esperanto/internal/access"
 )
 
 // ServerSummary describes a configured remote server alias without exposing
@@ -268,12 +269,12 @@ func (a *App) dispatch(ctx context.Context, args []string) (bool, error) {
 	}
 	jsonMode := parsed.boolVal("json")
 
-	req, isWrite, createIfMissing, ref, err := a.buildCoreRequest(cmd, parsed)
+	req, ref, err := a.buildCoreRequest(cmd, parsed)
 	if err != nil {
 		return jsonMode, err
 	}
 
-	res, err := a.executeOp(ctx, ref, req, isWrite, createIfMissing)
+	res, err := access.Execute(ctx, a.connector, ref, req)
 	if err != nil {
 		return jsonMode, err
 	}
@@ -573,15 +574,6 @@ func (a *App) runMaintenance(ctx context.Context, cmd string, combined []string)
 	}
 }
 
-func hasAnyNonBlank(values []string) bool {
-	for _, v := range values {
-		if strings.TrimSpace(v) != "" {
-			return true
-		}
-	}
-	return false
-}
-
 func requirePositiveIfSet(p *parsedArgs, names ...string) error {
 	for _, name := range names {
 		if p.has(name) && p.intVal(name) <= 0 {
@@ -591,10 +583,10 @@ func requirePositiveIfSet(p *parsedArgs, names ...string) error {
 	return nil
 }
 
-func (a *App) buildCoreRequest(cmd string, p *parsedArgs) (req core.Request, isWrite bool, createIfMissing bool, ref config.ProjectRef, err error) {
+func (a *App) buildCoreRequest(cmd string, p *parsedArgs) (req core.Request, ref config.ProjectRef, err error) {
 	req.Compact = p.boolVal("compact")
 	if err := requirePositiveIfSet(p, "expected-version", "limit", "depth", "max-bytes"); err != nil {
-		return req, false, false, ref, err
+		return req, ref, err
 	}
 	pos := p.positionals
 
@@ -608,10 +600,10 @@ func (a *App) buildCoreRequest(cmd string, p *parsedArgs) (req core.Request, isW
 	switch cmd {
 	case "post":
 		if len(pos) == 0 {
-			return req, false, false, ref, invalidArgf("post requires TEXT (or - to read from stdin)")
+			return req, ref, invalidArgf("post requires TEXT (or - to read from stdin)")
 		}
 		if len(pos) > 1 {
-			return req, false, false, ref, invalidArgf("post accepts a single TEXT argument (got %d)", len(pos))
+			return req, ref, invalidArgf("post accepts a single TEXT argument (got %d)", len(pos))
 		}
 		textArg = pos[0]
 		hasTextArg = true
@@ -624,14 +616,10 @@ func (a *App) buildCoreRequest(cmd string, p *parsedArgs) (req core.Request, isW
 		req.Cites = p.sliceVal("cites")
 		req.Supports = p.sliceVal("supports")
 		req.Challenges = p.sliceVal("challenges")
-		isWrite = true
-		createIfMissing = !hasAnyNonBlank(req.Cites) &&
-			!hasAnyNonBlank(req.Supports) &&
-			!hasAnyNonBlank(req.Challenges)
 
 	case "reply":
 		if len(pos) != 2 {
-			return req, false, false, ref, invalidArgf("reply requires POST_ID and TEXT (or - to read from stdin)")
+			return req, ref, invalidArgf("reply requires POST_ID and TEXT (or - to read from stdin)")
 		}
 		textArg = pos[1]
 		hasTextArg = true
@@ -646,11 +634,10 @@ func (a *App) buildCoreRequest(cmd string, p *parsedArgs) (req core.Request, isW
 		req.Cites = p.sliceVal("cites")
 		req.Supports = p.sliceVal("supports")
 		req.Challenges = p.sliceVal("challenges")
-		isWrite = true
 
 	case "revise":
 		if len(pos) != 2 {
-			return req, false, false, ref, invalidArgf("revise requires POST_ID and TEXT (or - to read from stdin)")
+			return req, ref, invalidArgf("revise requires POST_ID and TEXT (or - to read from stdin)")
 		}
 		textArg = pos[1]
 		hasTextArg = true
@@ -665,32 +652,31 @@ func (a *App) buildCoreRequest(cmd string, p *parsedArgs) (req core.Request, isW
 		req.Supports = p.sliceVal("supports")
 		req.Challenges = p.sliceVal("challenges")
 		req.ExpectedVersion = p.intVal("expected-version")
-		isWrite = true
 
 	case "show":
 		if len(pos) != 1 {
-			return req, false, false, ref, invalidArgf("show requires exactly one ID (post or item)")
+			return req, ref, invalidArgf("show requires exactly one ID (post or item)")
 		}
 		req.Op = core.OpShow
 		req.Target = pos[0]
 
 	case "thread":
 		if len(pos) != 1 {
-			return req, false, false, ref, invalidArgf("thread requires exactly one POST_ID")
+			return req, ref, invalidArgf("thread requires exactly one POST_ID")
 		}
 		req.Op = core.OpThread
 		req.Target = pos[0]
 		req.Depth = p.intVal("depth")
 		req.Offset = p.intVal("offset")
 		if req.Offset > 0 && req.Depth > 1 {
-			return req, false, false, ref, invalidArgf("thread --offset requires --depth 1")
+			return req, ref, invalidArgf("thread --offset requires --depth 1")
 		}
 		req.Limit = p.intVal("limit")
 		req.IncludeHistory = p.boolVal("history")
 
 	case "brief":
 		if len(pos) != 0 {
-			return req, false, false, ref, invalidArgf("brief takes no positional arguments")
+			return req, ref, invalidArgf("brief takes no positional arguments")
 		}
 		req.Op = core.OpBrief
 		req.Track = p.stringVal("track")
@@ -698,7 +684,7 @@ func (a *App) buildCoreRequest(cmd string, p *parsedArgs) (req core.Request, isW
 
 	case "posts", "reviews":
 		if len(pos) != 0 {
-			return req, false, false, ref, invalidArgf("%s takes no positional arguments", cmd)
+			return req, ref, invalidArgf("%s takes no positional arguments", cmd)
 		}
 		req.Track = p.stringVal("track")
 		req.Author = p.stringVal("author")
@@ -718,10 +704,10 @@ func (a *App) buildCoreRequest(cmd string, p *parsedArgs) (req core.Request, isW
 
 	case "search":
 		if len(pos) == 0 {
-			return req, false, false, ref, invalidArgf("search requires a QUERY")
+			return req, ref, invalidArgf("search requires a QUERY")
 		}
 		if len(pos) > 1 {
-			return req, false, false, ref, invalidArgf("search accepts a single QUERY argument; quote multi-word queries")
+			return req, ref, invalidArgf("search accepts a single QUERY argument; quote multi-word queries")
 		}
 		req.Op = core.OpSearch
 		req.Query = pos[0]
@@ -732,7 +718,7 @@ func (a *App) buildCoreRequest(cmd string, p *parsedArgs) (req core.Request, isW
 
 	case "catchup":
 		if len(pos) != 0 {
-			return req, false, false, ref, invalidArgf("catchup takes no positional arguments")
+			return req, ref, invalidArgf("catchup takes no positional arguments")
 		}
 		req.Op = core.OpCatchup
 		req.Consumer = p.stringVal("consumer")
@@ -742,27 +728,26 @@ func (a *App) buildCoreRequest(cmd string, p *parsedArgs) (req core.Request, isW
 
 	case "ack":
 		if len(pos) > 1 {
-			return req, false, false, ref, invalidArgf("ack accepts at most one CURSOR argument")
+			return req, ref, invalidArgf("ack accepts at most one CURSOR argument")
 		}
 		if len(pos) == 1 && p.has("cursor") {
-			return req, false, false, ref, invalidArgf("specify cursor either as a positional argument or via --cursor, not both")
+			return req, ref, invalidArgf("specify cursor either as a positional argument or via --cursor, not both")
 		}
 		cursor := p.stringVal("cursor")
 		if len(pos) == 1 {
 			cursor = pos[0]
 		}
 		if strings.TrimSpace(cursor) == "" {
-			return req, false, false, ref, invalidArgf("ack requires a cursor (positional argument or --cursor)")
+			return req, ref, invalidArgf("ack requires a cursor (positional argument or --cursor)")
 		}
 		req.Op = core.OpAck
 		req.Cursor = cursor
 		req.Consumer = p.stringVal("consumer")
 		req.Track = p.stringVal("track")
-		isWrite = true
 
 	case "ask":
 		if len(pos) != 2 {
-			return req, false, false, ref, invalidArgf("ask requires POST_ID and TEXT (or - to read from stdin)")
+			return req, ref, invalidArgf("ask requires POST_ID and TEXT (or - to read from stdin)")
 		}
 		textArg = pos[1]
 		hasTextArg = true
@@ -773,28 +758,26 @@ func (a *App) buildCoreRequest(cmd string, p *parsedArgs) (req core.Request, isW
 		req.Anchor = p.stringVal("anchor")
 		req.Kind = p.stringVal("kind")
 		req.Track = p.stringVal("track")
-		isWrite = true
 
 	case "claim":
 		if len(pos) != 1 {
-			return req, false, false, ref, invalidArgf("claim requires exactly one ITEM_ID")
+			return req, ref, invalidArgf("claim requires exactly one ITEM_ID")
 		}
 		if p.boolVal("release") && p.has("to") {
-			return req, false, false, ref, invalidArgf("--release and --to cannot be used together")
+			return req, ref, invalidArgf("--release and --to cannot be used together")
 		}
 		req.Op = core.OpClaim
 		req.Target = pos[0]
 		req.To = p.stringVal("to")
 		req.Release = p.boolVal("release")
 		req.ExpectedVersion = p.intVal("expected-version")
-		isWrite = true
 
 	case "respond":
 		if len(pos) < 1 || len(pos) > 2 {
-			return req, false, false, ref, invalidArgf("respond requires ITEM_ID and optional NOTE (or --post / --note)")
+			return req, ref, invalidArgf("respond requires ITEM_ID and optional NOTE (or --post / --note)")
 		}
 		if len(pos) == 2 && p.has("note") {
-			return req, false, false, ref, invalidArgf("specify note either as a positional argument or via --note, not both")
+			return req, ref, invalidArgf("specify note either as a positional argument or via --note, not both")
 		}
 		if len(pos) == 2 {
 			respondNoteRaw = pos[1]
@@ -808,16 +791,15 @@ func (a *App) buildCoreRequest(cmd string, p *parsedArgs) (req core.Request, isW
 		req.PostID = p.stringVal("post")
 		req.ExpectedVersion = p.intVal("expected-version")
 		if strings.TrimSpace(req.PostID) == "" && strings.TrimSpace(respondNoteRaw) == "" {
-			return req, false, false, ref, invalidArgf("respond requires --post, --note, or a positional NOTE")
+			return req, ref, invalidArgf("respond requires --post, --note, or a positional NOTE")
 		}
-		isWrite = true
 
 	case "implement":
 		if len(pos) != 1 {
-			return req, false, false, ref, invalidArgf("implement requires exactly one ITEM_ID")
+			return req, ref, invalidArgf("implement requires exactly one ITEM_ID")
 		}
 		if p.has("evidence") && p.has("post") {
-			return req, false, false, ref, invalidArgf("specify evidence via --evidence or --post, not both")
+			return req, ref, invalidArgf("specify evidence via --evidence or --post, not both")
 		}
 		req.Op = core.OpImplement
 		req.Target = pos[0]
@@ -825,14 +807,13 @@ func (a *App) buildCoreRequest(cmd string, p *parsedArgs) (req core.Request, isW
 		req.PostID = p.stringVal("post")
 		req.Note = p.stringVal("note")
 		req.ExpectedVersion = p.intVal("expected-version")
-		isWrite = true
 
 	case "verify":
 		if len(pos) != 1 {
-			return req, false, false, ref, invalidArgf("verify requires exactly one ITEM_ID")
+			return req, ref, invalidArgf("verify requires exactly one ITEM_ID")
 		}
 		if p.has("evidence") && p.has("post") {
-			return req, false, false, ref, invalidArgf("specify evidence via --evidence or --post, not both")
+			return req, ref, invalidArgf("specify evidence via --evidence or --post, not both")
 		}
 		req.Op = core.OpVerify
 		req.Target = pos[0]
@@ -840,81 +821,77 @@ func (a *App) buildCoreRequest(cmd string, p *parsedArgs) (req core.Request, isW
 		req.PostID = p.stringVal("post")
 		req.Note = p.stringVal("note")
 		req.ExpectedVersion = p.intVal("expected-version")
-		isWrite = true
 
 	case "resolve":
 		if len(pos) != 1 {
-			return req, false, false, ref, invalidArgf("resolve requires exactly one ITEM_ID")
+			return req, ref, invalidArgf("resolve requires exactly one ITEM_ID")
 		}
 		req.Op = core.OpResolve
 		req.Target = pos[0]
 		req.Disposition = p.stringVal("disposition")
 		req.Note = p.stringVal("note")
 		req.ExpectedVersion = p.intVal("expected-version")
-		isWrite = true
 
 	case "reopen":
 		if len(pos) != 1 {
-			return req, false, false, ref, invalidArgf("reopen requires exactly one ITEM_ID")
+			return req, ref, invalidArgf("reopen requires exactly one ITEM_ID")
 		}
 		req.Op = core.OpReopen
 		req.Target = pos[0]
 		req.Reason = p.stringVal("reason")
 		req.Note = p.stringVal("note")
 		req.ExpectedVersion = p.intVal("expected-version")
-		isWrite = true
 
 	case "track":
 		switch {
 		case len(pos) == 0:
 			if p.has("headline") || p.has("next") || p.has("state") {
-				return req, false, false, ref, invalidArgf("--headline, --next, and --state are only valid with `track set NAME`")
+				return req, ref, invalidArgf("--headline, --next, and --state are only valid with `track set NAME`")
 			}
 			req.Op = core.OpListTracks
 		case pos[0] == "list":
 			if len(pos) > 1 {
-				return req, false, false, ref, invalidArgf("track list takes no extra arguments")
+				return req, ref, invalidArgf("track list takes no extra arguments")
 			}
 			if p.has("headline") || p.has("next") || p.has("state") {
-				return req, false, false, ref, invalidArgf("--headline, --next, and --state are only valid with `track set NAME`")
+				return req, ref, invalidArgf("--headline, --next, and --state are only valid with `track set NAME`")
 			}
 			req.Op = core.OpListTracks
 		case pos[0] == "set":
 			if len(pos) != 2 || strings.TrimSpace(pos[1]) == "" {
-				return req, false, false, ref, invalidArgf("track set requires a single track NAME")
+				return req, ref, invalidArgf("track set requires a single track NAME")
 			}
 			req.Op = core.OpSetTrack
 			req.Track = pos[1]
 			req.Headline = p.stringVal("headline")
 			req.NextStep = p.stringVal("next")
 			req.State = p.stringVal("state")
-			isWrite = true
 		default:
-			return req, false, false, ref, invalidArgf("unknown track subcommand %q; expected list or set", pos[0])
+			return req, ref, invalidArgf("unknown track subcommand %q; expected list or set", pos[0])
 		}
 
 	default:
-		return req, false, false, ref, invalidArgf("unknown command %q", cmd)
+		return req, ref, invalidArgf("unknown command %q", cmd)
 	}
 
 	ref, err = a.resolveProjectRef(p)
 	if err != nil {
-		return req, false, false, ref, err
+		return req, ref, err
 	}
 
 	if hasTextArg {
 		body, err := a.readTextArg(textArg)
 		if err != nil {
-			return req, false, false, ref, err
+			return req, ref, err
 		}
 		if len(body) > maxStdinBytes {
-			return req, false, false, ref, &core.Error{
+			return req, ref, &core.Error{
 				Code:    core.ErrTooLarge,
 				Message: "body exceeds 256 KiB limit",
 			}
 		}
 		if strings.TrimSpace(body) == "" {
-			return req, false, false, ref, invalidArgf("body is required")
+			return req, ref, invalidArgf("body is required")
 		}
 		req.Body = body
 	}
@@ -922,21 +899,21 @@ func (a *App) buildCoreRequest(cmd string, p *parsedArgs) (req core.Request, isW
 	if hasRespondNote {
 		note, err := a.readTextArg(respondNoteRaw)
 		if err != nil {
-			return req, false, false, ref, err
+			return req, ref, err
 		}
 		if len(strings.TrimSpace(note)) > maxNoteBytes {
-			return req, false, false, ref, &core.Error{
+			return req, ref, &core.Error{
 				Code:    core.ErrTooLarge,
 				Message: "note exceeds 64 KiB limit",
 			}
 		}
 		if strings.TrimSpace(req.PostID) == "" && strings.TrimSpace(note) == "" {
-			return req, false, false, ref, invalidArgf("respond requires --post, --note, or a positional NOTE")
+			return req, ref, invalidArgf("respond requires --post, --note, or a positional NOTE")
 		}
 		req.Note = note
 	}
 
 	req.Actor = p.stringVal("as")
 	req.RequestID = p.stringVal("request-id")
-	return req, isWrite, createIfMissing, ref, nil
+	return req, ref, nil
 }

@@ -11,7 +11,7 @@ import (
 
 	"github.com/1942ILSX/Esperanto/config"
 	"github.com/1942ILSX/Esperanto/core"
-	"github.com/1942ILSX/Esperanto/internal/cli"
+	"github.com/1942ILSX/Esperanto/internal/access"
 	"github.com/1942ILSX/Esperanto/internal/sqlite"
 	"github.com/1942ILSX/Esperanto/internal/web"
 )
@@ -373,7 +373,7 @@ func TestSoak8ClientsLocalDirect(t *testing.T) {
 	_, itemIDs := seedSoakProject(t, paths, projectName)
 
 	conn := testConnector(paths)
-	sessions := make([]cli.Session, soakWorkers)
+	sessions := make([]access.Session, soakWorkers)
 	for i := range soakWorkers {
 		sess, err := conn.Open(context.Background(), config.ProjectRef{Name: projectName}, false)
 		if err != nil {

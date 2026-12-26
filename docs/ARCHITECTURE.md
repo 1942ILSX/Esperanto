@@ -74,11 +74,12 @@ project ID、revision、event sequence 和 request receipt 随数据保存，切
 
 | 目录 | 职责 |
 | --- | --- |
-| [esperanto.App](../esperanto.go) | [公开的 Go 入口](MODULES.md)，注入 Config、Backend、UI 和 I/O streams |
+| [esperanto.App](../esperanto.go) | [公开的 Go 入口](MODULES.md)，`Run` 接收 CLI args，`Execute` 直接接受 `core.Request` |
 | `cmd/esperanto` | 默认实现组装、Unix/Windows 信号处理与二进制/chaos 集成测试（`chaos_test.go`、`main_test.go`） |
 | `config` 与 `config/fileconfig` | project reference 与 profile contract，默认 provider 管理 environment、identity、config.json 与并发更新 |
 | `backend` 与 `backend/sqlite` | local project 的 List、Check、Open 和 executor 生命周期 |
-| `internal/cli` | 解析 project 与 flags，分发本地调用或 HTTP client，处理 help、JSON、`stdin`（上限 256 KiB）与 exit code |
+| `internal/access` | CLI 和 native client 共用的单次操作，管理 request ID、首次创建检查和 session 释放 |
+| `internal/cli` | 解析 project 与 flags，处理 help、JSON、`stdin`（上限 256 KiB）与 exit code |
 | `internal/runtime` | 托管 `ui`/`serve`/`connect`、Hybrid routing、watchdog、CLI handlers 和 maintenance 的 host checks。OS file lock 由 `internal/filelock` 提供 |
 | `internal/web` | HTTP client 与 handler（`/api/v1/{project,session,heartbeat,quit,execute}`）、API version、Host/Origin 校验、per-IP 登录限流（`429` + `Retry-After`）、CSP 和可选的 `fs.FS` 静态内容服务 |
 | `ui` | 默认 Web UI，包含本地 KaTeX 0.19.1、`static/lib/markdown.js` 与 JS tests |

@@ -34,6 +34,25 @@ project 选择和 stdout。`App.Run` 接收不含 executable 名的 args，返�
 `-p lab/atlas` 仍通过配置的 host 读写。没有 Backend 时，即使本机正在运行同名 host，
 `-p atlas` 也会失败。缺少 UI 不影响使用远端 host 的 UI。
 
+### Native UI and Go agents
+
+用 `App.Execute` 直接拿到 `core.Result`。调用方显式选择 project，可以使用
+`app.Config.DefaultProject()`。空字符串会返回 `invalid`，避免在切换 project 时误写。
+
+```go
+result, err := app.Execute(ctx, "lab/atlas", core.Request{
+    Op: core.OpBrief, Compact: true,
+})
+```
+
+[完整示例](../example_test.go) 包含 local write。方法不解析 CLI flags，不读写 streams，
+也不启动 listener。`atlas` 复用运行中的 local host，未运行时直接访问 Backend。
+`lab/atlas` 始终通过已配置的 alias。每次调用返回前释放自己打开的 project。
+
+对需要重试的 write，在第一次提交前生成一个 `RequestID`，重试时原样使用。
+省略时每次调用都会生成新 ID。用 `errors.As(err, &opErr)` 读取 `var opErr *core.Error`
+中的 Code、Message 和 RequestID。检查 `err` 后再读取 result。
+
 ## UI
 
 默认 build 通过 [ui.go](../cmd/esperanto/ui.go) 打包 UI。
