@@ -151,7 +151,9 @@ display math `$$x^2$$` 和 `math` code block，使用本地 KaTeX。需要引用
   `serve` 由 host 单独管理。
 
 **Keyboard shortcuts**　`N` 新建，`/` 搜索，`J` / `K` 移动焦点，`Enter` 打开，
-`R` 刷新，`?` 查看快捷键，`Esc` 关闭弹窗或离开搜索框。输入文字时先退出编辑区。
+`R` 刷新，`?` 查看快捷键，`Esc` 关闭 dialog、离开搜索框或返回列表。
+窄屏阅读时，`J` / `K` 可以直接打开同一列表中的下一条或上一条。
+输入文字或使用 IME 时，快捷键暂停。
 
 ## Posts and tracks
 

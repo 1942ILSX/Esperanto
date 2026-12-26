@@ -177,7 +177,8 @@ function attachSelectionToAsk(container, proseEl, selectionBar, post, onAsk) {
   document.addEventListener('selectionchange', updateSelection, {signal: controller.signal});
 }
 
-function renderItemCard(item, actions, navigate) {
+function renderItemCard(item, actions) {
+  const {navigate} = actions;
   const card = el('article', 'item-card');
   const idLink = makeRefButton(item.id, navigate);
   const head = el('div', 'item-head',
@@ -187,9 +188,16 @@ function renderItemCard(item, actions, navigate) {
       el('span', 'muted small', `v${item.version}`)),
     buildItemBadges(item));
   card.append(head);
+  appendItemContent(card, item, actions, true);
+  return card;
+}
 
+// The standalone reader already owns the heading, status and author. Keep
+// the quoted passage, evidence and available actions identical in both views.
+function appendItemContent(card, item, actions, compact) {
+  const {navigate} = actions;
   const metaParts = [];
-  if (item.author) metaParts.push(`From ${item.author}`);
+  if (compact && item.author) metaParts.push(`From ${item.author}`);
   if (item.recipient) metaParts.push(`To ${item.recipient}`);
   if (item.claimant) metaParts.push(`Claimed by ${item.claimant}`);
   if (metaParts.length) {
@@ -275,8 +283,7 @@ function renderItemCard(item, actions, navigate) {
     card.append(details);
   }
 
-  card.append(buildItemActions(item, actions, true));
-  return card;
+  card.append(buildItemActions(item, actions, compact));
 }
 
 /**
@@ -411,7 +418,7 @@ export function renderPostDetail({container, tools, titleEl, data, state, action
     itemsSection.append(el('p', 'muted', 'No review requests attached to this post. Select text above or click “Request review”.'));
   } else {
     for (const item of items) {
-      itemsSection.append(renderItemCard(item, actions, actions.navigate));
+      itemsSection.append(renderItemCard(item, actions));
     }
   }
   article.append(itemsSection);
@@ -556,6 +563,8 @@ export function renderItemDetail({container, tools, titleEl, data, state, action
           el('span', 'muted small', '· updated ', timestamp(item.updated_at, true)) : null)),
   );
 
+  appendItemContent(view, item, actions, false);
+
   if (data.post) {
     const srcCard = el('div', 'source-post-card',
       el('div', 'muted small', 'Source post: '),
@@ -567,6 +576,5 @@ export function renderItemDetail({container, tools, titleEl, data, state, action
     view.append(el('p', 'muted', 'Source post: ', makeRefButton(item.post_id, actions.navigate)));
   }
 
-  view.append(renderItemCard(item, actions, actions.navigate));
   container.append(view);
 }

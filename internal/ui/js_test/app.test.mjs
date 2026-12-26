@@ -115,9 +115,10 @@ function hydrateIndexDom() {
   const reader = createEl('section', 'reader');
   const goBack = createEl('button', 'go-back', {type: 'button', 'data-icon': 'back'});
   const detailTitle = createEl('h2', 'detail-title', {tabindex: '-1'});
+  const refreshDetail = createEl('button', 'refresh-detail', {type: 'button', 'data-icon': 'refresh'});
   const tools = createEl('div', 'tools');
   const reading = createEl('div', 'reading');
-  reader.append(goBack, detailTitle, tools, reading);
+  reader.append(goBack, detailTitle, refreshDetail, tools, reading);
 
   // Sync banner
   const syncMessage = createEl('div', 'sync-message', {hidden: true});
@@ -1385,6 +1386,80 @@ test('item detail view (#item/I001) loads show and renders item detail', async (
   const showCalls = fetchCalls.filter((c) => c.body?.op === 'show');
   assert.equal(showCalls.length, 1);
   assert.equal(showCalls[0].body.target, 'I001');
+});
+
+test('a newer review refreshes its list once even if the first list read finishes last', async () => {
+  let release;
+  const firstRead = new Promise((resolve) => { release = resolve; });
+  let listReads = 0;
+  const item = {id: 'I001', post_id: 'P0001', track: 'core', kind: 'review', body: 'Check', version: 1};
+  const responded = {...item, status: 'RESPONDED', version: 2};
+  fetchImpl = async (url, options, body) => {
+    if (body.op === 'list_items') {
+      if (++listReads === 1) return firstRead;
+      return jsonResponse(200, {latest: 21, pending: 1, items: [responded]});
+    }
+    if (body.op === 'show') return jsonResponse(200, {latest: 21, pending: 1, item: responded});
+    throw new Error('Unexpected request ' + body.op);
+  };
+  const navigate = async (hash) => {
+    env.location.hash = hash;
+    env.window.dispatchEvent({type: 'hashchange'});
+    await flushAsync();
+  };
+  await navigate('#reviews');
+  await navigate('#item/I001');
+  assert.equal(listReads, 1);
+  release(jsonResponse(200, {latest: 20, pending: 3, items: [{...item, status: 'OPEN'}]}));
+  await flushAsync();
+  assert.equal(listReads, 2);
+  assert.match(env.elementsById.get('rows').textContent, /Responded/);
+  assert.match(env.elementsById.get('reading').textContent, /Responded/);
+  await navigate('#item/I001');
+  assert.equal(listReads, 2);
+});
+
+test('reader shortcuts still work with a hidden list and rapid navigation', async () => {
+  const narrow = env.window.matchMedia('(max-width: 900px)');
+  narrow.dispatch(true);
+  const items = ['I001', 'I002'].map((id) => ({
+    id, post_id: 'P0001', kind: 'review', status: 'OPEN', body: id, track: 'core', version: 1,
+  }));
+  fetchImpl = async (url, options, body) => {
+    if (body.op === 'list_items') return jsonResponse(200, {items, latest: 24});
+    if (body.op === 'show') return jsonResponse(200, {item: items[0], latest: 24});
+    throw new Error('Unexpected request ' + body.op);
+  };
+  const changed = async () => {
+    env.window.dispatchEvent({type: 'hashchange'});
+    await flushAsync();
+  };
+  const press = (key) => env.document.dispatchEvent(makeKeyEvent(env.document.body, key));
+  try {
+    env.location.hash = '#reviews';
+    await changed();
+    env.location.hash = '#item/I001';
+    await changed();
+    // Both keys arrive before the next browser hashchange.
+    press('j');
+    assert.equal(env.location.hash, '#item/I002');
+    press('k');
+    assert.equal(env.location.hash, '#item/I001');
+    await changed();
+    press('/');
+    assert.equal(env.location.hash, '#reviews');
+    await changed();
+    assert.equal(env.document.activeElement, env.elementsById.get('search-query'));
+    env.document.activeElement.blur();
+    env.location.hash = '#item/I001';
+    await changed();
+    press('Escape');
+    await changed();
+    assert.equal(env.location.hash, '#reviews');
+    assert.equal(env.document.activeElement.dataset.id, 'I001');
+  } finally {
+    narrow.dispatch(false);
+  }
 });
 
 test('mobile #go-back returns from detail view to track, search, and overview', async () => {

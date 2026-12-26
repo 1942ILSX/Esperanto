@@ -859,6 +859,10 @@ test('renderItemDetail handles missing item, null/empty post_id (M9), and linked
   openBtn.click();
   assert.equal(calls.navigate.at(-1), '#post/P0009');
 
+  assert.equal(container.querySelectorAll('.item-body').length, 1);
+  assert.equal(container.querySelectorAll('.item-card').length, 0);
+  assert.equal(container.querySelectorAll('.item-actions').length, 1);
+  assert.equal(container.textContent.split('bob').length - 1, 1);
   const srcCard = container.querySelector('.source-post-card');
   assert.ok(srcCard);
   assert.ok(srcCard.textContent.includes('Source post:'));

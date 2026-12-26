@@ -62,6 +62,9 @@ const state = {
   actor: 'human',
   tracks: [],
   pendingCount: 0,
+  latest: 0,
+  listLatest: null,
+  refreshThrough: 0,
   route: {view: 'overview', arg: ''},
   listView: 'overview',
   listArg: '',
@@ -169,6 +172,9 @@ function returnToSignIn(message = '') {
   state.actor = 'human';
   state.tracks = [];
   state.pendingCount = 0;
+  state.latest = 0;
+  state.listLatest = null;
+  state.refreshThrough = 0;
   state.route = {view: 'overview', arg: ''};
   state.listView = 'overview';
   state.listArg = '';
@@ -505,10 +511,25 @@ function makeItemRow(item) {
   return btn;
 }
 
-function updatePendingFromResult(res) {
-  if (typeof res?.pending === 'number') {
-    state.pendingCount = res.pending;
+// Readers and lists can complete in either order. A newer detail can expose
+// changes by another client, including reviews that left the current filter.
+// Re-read the list at most once for each newly observed event sequence.
+function observeResult(res, source) {
+  const seq = Number.isSafeInteger(res?.latest) ? res.latest : null;
+  if (source === 'list') state.listLatest = seq;
+  if (seq === null || seq >= state.latest) {
+    if (seq !== null) state.latest = seq;
+    if (typeof res?.pending === 'number') state.pendingCount = res.pending;
   }
+  if (source === 'write' || state.listLatest === null || state.listView === 'drafts' ||
+      state.latest <= state.listLatest || state.latest <= state.refreshThrough ||
+      !['post', 'item'].includes(state.route.view)) return;
+
+  state.refreshThrough = state.latest;
+  const token = state.routeToken;
+  queueMicrotask(() => {
+    if (token === state.routeToken) refreshList();
+  });
 }
 
 async function performAck(cursor, consumer, btn = null) {
@@ -562,6 +583,7 @@ function buildAckButton(catchupRes, consumer) {
 }
 
 function showLoading(rowsEl) {
+  state.listLatest = null;
   rowsEl.replaceChildren(el('p', 'loading-row muted', 'Loading…'));
 }
 
@@ -582,7 +604,7 @@ async function renderOverview(token) {
     if (token !== state.routeToken || epoch !== state.sessionEpoch) return;
     clearSyncError();
     if (Array.isArray(briefRes.tracks)) state.tracks = briefRes.tracks;
-    updatePendingFromResult(briefRes);
+    observeResult(briefRes, 'list');
     renderNav();
 
     rowsEl.replaceChildren(...overview({
@@ -665,7 +687,7 @@ async function renderCatchupView(token) {
     });
     if (token !== state.routeToken || epoch !== state.sessionEpoch) return;
     clearSyncError();
-    updatePendingFromResult(res);
+    observeResult(res, 'list');
     renderNav();
 
     const events = Array.isArray(res.events) ? res.events : [];
@@ -973,7 +995,7 @@ async function renderResults(token, query) {
     if (!current()) return;
     state.page = page.current;
     if (Array.isArray(metadata?.tracks)) state.tracks = metadata.tracks;
-    updatePendingFromResult(page.result);
+    observeResult(page.result, 'list');
     clearSyncError();
     renderNav();
 
@@ -1013,7 +1035,7 @@ async function renderResults(token, query) {
 function buildReaderActions() {
   const afterMutation = async (res, {skipDetail = false} = {}) => {
     if (Array.isArray(res?.tracks)) state.tracks = res.tracks;
-    updatePendingFromResult(res);
+    observeResult(res, 'write');
     renderNav();
     await (skipDetail ? refreshList() : refreshCurrent());
   };
@@ -1123,7 +1145,7 @@ async function loadPostDetail(id, token) {
     ]);
     if (token !== state.detailToken || epoch !== state.sessionEpoch) return;
     clearSyncError();
-    updatePendingFromResult(showRes);
+    observeResult(showRes, 'detail');
     renderNav();
 
     renderPostDetail({
@@ -1163,7 +1185,7 @@ async function loadItemDetail(id, token) {
     const res = await executeInSession({op: 'show', target: id});
     if (token !== state.detailToken || epoch !== state.sessionEpoch) return;
     clearSyncError();
-    updatePendingFromResult(res);
+    observeResult(res, 'detail');
     renderNav();
 
     renderItemDetail({
@@ -1358,7 +1380,7 @@ async function onRouteChange() {
   renderNav();
   clearReader();
   await refreshList();
-  if (returning && state.route === route && !isModalOpen()) {
+  if (returning && state.route === route && !isModalOpen() && !isEditableTarget(document.activeElement)) {
     const rows = [...byId('rows').querySelectorAll('.row-card')];
     const index = rows.findIndex((r) => r.dataset.id === returning.arg && r.dataset.kind === returning.view);
     if (index >= 0) {
@@ -1376,9 +1398,26 @@ export function isEditableTarget(target) {
   return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
 }
 
+function singlePaneReader() {
+  return byId('workspace').dataset.view === 'detail' &&
+    window.matchMedia?.('(max-width: 900px)').matches;
+}
+
 function moveActiveRow(delta) {
   const rows = [...byId('rows').querySelectorAll('.row-card')];
   if (!rows.length) return;
+  // A narrow viewport hides the entire list. Follow the adjacent record
+  // there instead of moving keyboard focus onto an invisible button.
+  if (singlePaneReader()) {
+    // A second key can arrive before the previous hashchange has fired.
+    const target = parseHash(location.hash);
+    const current = rows.findIndex((row) =>
+      row.dataset.kind === target.view && row.dataset.id === target.arg);
+    if (current >= 0) rows[current + delta]?.click();
+    return;
+  }
+  const focused = rows.indexOf(document.activeElement);
+  if (focused >= 0) state.activeRowIndex = focused;
   const next = state.activeRowIndex < 0 ?
     (delta > 0 ? 0 : rows.length - 1) :
     Math.max(0, Math.min(rows.length - 1, state.activeRowIndex + delta));
@@ -1412,7 +1451,11 @@ function wireShortcuts() {
       openNewPost();
     } else if (key === '/') {
       e.preventDefault();
+      if (singlePaneReader()) byId('go-back').click();
       byId('search-query').focus();
+    } else if (key === 'Escape' && byId('workspace').dataset.view === 'detail') {
+      e.preventDefault();
+      byId('go-back').click();
     } else if (key === 'j' || key === 'J') {
       e.preventDefault();
       moveActiveRow(1);
@@ -1440,6 +1483,7 @@ function wireWorkspaceControls() {
   byId('new-post').addEventListener('click', openNewPost);
   byId('mobile-post').addEventListener('click', openNewPost);
   byId('refresh').addEventListener('click', refreshCurrent);
+  byId('refresh-detail').addEventListener('click', refreshCurrent);
   byId('retry-sync').addEventListener('click', refreshCurrent);
 
   byId('skip').addEventListener('click', () => {

@@ -2246,10 +2246,11 @@ export function openShortcutsModal() {
   const shortcuts = [
     ['N', 'New post'],
     ['/', 'Focus search'],
-    ['J / K', 'Move active row down / up'],
+    ['J / K', 'Next / previous row or open entry in a narrow window'],
+    ['Enter', 'Open focused row'],
     ['R', 'Refresh current view'],
     ['?', 'Show keyboard shortcuts'],
-    ['Esc', 'Close active dialog or menu'],
+    ['Esc', 'Close dialog or menu, leave search, or return to list'],
   ];
   const list = el('dl', 'shortcut-grid');
   for (const [key, desc] of shortcuts) {
