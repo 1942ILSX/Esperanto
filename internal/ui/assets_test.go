@@ -20,6 +20,22 @@ var (
 	cssFontRe    = regexp.MustCompile(`url\((fonts/[^)]+)\)`)
 )
 
+func TestOfflineTheme(t *testing.T) {
+	for _, name := range []string{"mark.svg", "terrain.svg", "fonts/Saira-var.woff2", "fonts/Saira-OFL.txt"} {
+		data, err := fs.ReadFile(Files(), name)
+		if err != nil {
+			t.Errorf("default UI is missing %q: %v", name, err)
+			continue
+		}
+		if strings.HasSuffix(name, ".woff2") && !strings.HasPrefix(string(data), "wOF2") {
+			t.Errorf("%q is not a WOFF2 font", name)
+		}
+		if strings.HasSuffix(name, ".txt") && !strings.Contains(string(data), "SIL OPEN FONT LICENSE") {
+			t.Errorf("%q lacks its license text", name)
+		}
+	}
+}
+
 func TestEmbeddedAssetsAndNoExternalLoads(t *testing.T) {
 	h, err := web.NewHandler(web.Config{
 		UI:       Files(),

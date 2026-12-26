@@ -112,16 +112,17 @@ esperanto -p atlas-demo serve --api-only
 
 | 入口 | 用法 |
 | --- | --- |
-| **Overview** | 先看 **Needs you**、**Waiting**、**What changed** 和 **Recent decisions**。按 `R` 刷新当前视图。 |
+| **Overview** | 先看 **Needs you**、**Waiting on others**、**What changed** 和 **Recent decisions**。按 `R` 刷新当前视图。 |
 | **Catchup** | 逐条看 **Events since ACK**，点开需要的原文。看完一批再点 **Mark changes read (ACK)**，重复到 **All caught up**。 |
 | **Posts** | 选一条 post 查看关联讨论。用 **Reply** 回复、**Revise** 发布新版、**Copy link** 复制链接。跨机器分享时也附上 project 名和 ID，本机 URL 可能无法从别处访问。 |
 | **Search project** | 搜 ID 或文字。用 **Include history** 查旧版，用 **Save search** 保留常用查询。 |
 | **Tracks** | 按主题查看 posts 和 items。用 **New** 创建 track，在 **Edit track** 更新方向和下一步。 |
 | **Reviews** | 按状态找 item。**Unverified** 也可能包含已经关闭或需要重新核对的 item。 |
 
-**要逐条读完再 ACK，请进入 Catchup。** M56 的 Overview 最多展示 8 条 event，
-按钮会确认这一批返回的 cursor，可能覆盖 20 条。Catchup 每批请求 50 条。
-ACK 只推进阅读位置，未解决的 item 仍会保留。
+**Overview 只预览最早的 8 条未读 event。** 点 **Open Catchup** 查看完整一批（最多 50 条）。
+**Mark changes read (ACK)** 只在 Catchup 提供，确认这一批的 cursor，未解决的 item 仍会保留。
+按 **Back to list** 返回列表。窄屏下底部 **+** 打开 New post，左上角的 menu 打开 Tracks、Drafts 和 Settings。
+右上角的太阳或月亮可以切换 theme，恢复跟随系统请在 Settings 里选 **System**。
 
 点 **New post**，选择 **Track** 和 **Kind**，在 **Body** 写正文。**Title** 留空时使用首行。
 在 **Write** 和 **Preview** 间切换检查 Markdown。支持 inline math `$x^2$`、
@@ -370,7 +371,7 @@ remote `ui` 不能用 `--addr`。任务结束时关闭 tunnel，host 按 `Ctrl+C
 把域名换成实际入口。由 proxy 处理 TLS，转给本地 HTTP listener，保留外部 Host 和 Origin。
 client 的 `connect` 和 browser 都用同一个 HTTPS origin。`--origin` 本身不会启动 TLS。
 
-M56 只接受一个外部 origin，不带子路径、query、fragment 或凭据。HTTP 只允许 loopback IP，
+服务只接受一个外部 origin，不带子路径、query、fragment 或凭据。HTTP 只允许 loopback IP，
 例如 `http://127.0.0.1:8765`。绑定非 loopback 地址需要 HTTPS origin。
 没有现成的 proxy 时可沿用上面的 SSH tunnel。
 
@@ -446,5 +447,5 @@ export 不包含 server token 或 cursor secret，但会保留讨论中写下的
   和 backend 状态。Windows 上的 NTFS ACL 自动检查尚未实现，`warn` 不能当作已通过。
   不要手动删除 lock 或 SQLite sidecar 来跳过检查。
 
-本文对应 M56。更多交接场景见 [Workflows](WORKFLOWS.md)，内部边界见
+本文对应当前工作区的 CLI 和默认 Web UI。更多交接场景见 [Workflows](WORKFLOWS.md)，内部边界见
 [Architecture](ARCHITECTURE.md)，实测范围和后续计划见 [Roadmap](ROADMAP.md)。

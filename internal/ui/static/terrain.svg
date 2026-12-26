@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 840 400" fill="none">
+  <defs>
+    <pattern id="survey" width="72" height="72" patternUnits="userSpaceOnUse">
+      <path d="M0 0h72v72" stroke="#fff" stroke-opacity=".1"/>
+      <path d="M0 5V0h5m62 0h5v5M0 67v5h5m62 0h5v-5" stroke="#fff" stroke-opacity=".32"/>
+    </pattern>
+    <path id="crest" d="M-259 9c24-39 86-20 111-58s80-33 94-44c46-38 85-25 120-35s108-5 117 34 77 32 67 85-55 31-87 68-88 14-125 48-123 39-149 16-18-39-78-53-82-20-70-61z"/>
+    <g id="ridge">
+      <use href="#crest"/>
+      <use href="#crest" transform="scale(.964 .955)"/>
+      <use href="#crest" transform="scale(.927 .909)"/>
+      <use href="#crest" transform="scale(.886 .86)"/>
+      <use href="#crest" transform="scale(.842 .813)" stroke-opacity=".9"/>
+      <use href="#crest" transform="scale(.802 .767)"/>
+    </g>
+    <g id="range" stroke="#ced0cf" stroke-opacity=".54" stroke-width=".82">
+      <use href="#ridge"/>
+      <use href="#ridge" transform="scale(.765 .722)" stroke-width="1.1"/>
+      <use href="#ridge" transform="scale(.572 .492)" stroke-width="1.55"/>
+      <use href="#ridge" transform="scale(.423 .325)" stroke-width="2"/>
+      <use href="#ridge" transform="scale(.29 .19)" stroke-width="2.9"/>
+      <use href="#ridge" transform="scale(.167 .097)" stroke-width="3.6"/>
+    </g>
+    <g id="relay">
+      <circle r="8" fill="#202020" stroke="#fff" stroke-width="1.2"/>
+      <circle r="2.6" fill="#fff"/>
+    </g>
+  </defs>
+
+  <path fill="#272828" d="M0 0h840v400H0z"/>
+  <use href="#range" transform="translate(65 306) rotate(32) scale(1.46 1.36)" opacity=".55"/>
+  <use href="#range" transform="translate(520 155) rotate(-30) scale(1.38 1.28)"/>
+  <use href="#range" transform="translate(273 -108) rotate(-41) scale(1.1 1.35)" opacity=".74"/>
+  <use href="#range" transform="translate(791 360) rotate(-11) scale(1.24 1.12)" opacity=".74"/>
+  <path fill="url(#survey)" d="M0 0h840v400H0z"/>
+
+  <path d="m176 388 112-112h88l82-82 110 0 94-94h68l116-116"
+        stroke="#181818" stroke-width="5"/>
+  <path d="m176 388 112-112h88l82-82 110 0 94-94h68l116-116"
+        stroke="#ffef00" stroke-dasharray="6 4" stroke-width="1.8"/>
+  <use href="#relay" x="376" y="276"/>
+  <use href="#relay" x="662" y="100"/>
+  <g transform="translate(568 194)" stroke="#ffef00">
+    <circle r="60" fill="#ffef00" fill-opacity=".045" stroke-opacity=".36"/>
+    <circle r="42" stroke-dasharray="1 4"/>
+    <path d="M0-69v21m0 96v21m-69-69h21m96 0h21"/>
+    <path d="M0-22 22 0 0 22-22 0z" stroke-width="1.5" fill="#1b1b1b"/>
+    <path d="M0-14 14 0 0 14-14 0z" fill="#ffef00"/>
+    <circle r="4.5" stroke="none" fill="#1b1b1b"/>
+  </g>
+</svg>

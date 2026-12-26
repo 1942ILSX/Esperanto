@@ -263,6 +263,9 @@ test('headings, paragraphs, horizontal rules, and nested blockquotes', () => {
   const input = [
     '# H1 mapped',
     '## H2 mapped',
+    '### Subhead',
+    '#### Detail',
+    '##### Fifth',
     '###### H6 mapped',
     '',
     'Line one',
@@ -277,13 +280,20 @@ test('headings, paragraphs, horizontal rules, and nested blockquotes', () => {
   assert.equal(findByTag(frag, 'h1').length, 0);
   assert.equal(findByTag(frag, 'h2')[0].textContent, 'H1 mapped');
   assert.equal(findByTag(frag, 'h3')[0].textContent, 'H2 mapped');
-  assert.equal(findByTag(frag, 'h6')[0].textContent, 'H6 mapped');
+  assert.deepEqual(findByTag(frag, 'h6').map((h) => h.textContent), ['Fifth', 'H6 mapped']);
   const p = findByTag(frag, 'p')[0];
   assert.equal(findByTag(p, 'br').length, 1);
   assert.equal(findByTag(frag, 'hr').length, 1);
   const outer = findByTag(frag, 'blockquote')[0];
   const inner = findByTag(outer, 'blockquote')[0];
   assert.equal(inner.textContent, 'Inner quote');
+});
+
+test('pasted sections retain relative nesting below the project post title', () => {
+  const {renderMarkdown} = loadRenderer();
+  const fragment = renderMarkdown('## Intro\n#### Detail\n#### Note\n## Result');
+  assert.deepEqual(findByTag(fragment, 'h2').map((h) => h.textContent), ['Intro', 'Result']);
+  assert.deepEqual(findByTag(fragment, 'h3').map((h) => h.textContent), ['Detail', 'Note']);
 });
 
 test('unordered and ordered lists support nesting and start attribute', () => {

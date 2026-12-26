@@ -1,5 +1,12 @@
 # Third-Party Notices
 
+## Saira
+
+The default UI bundles the Saira variable font in `static/fonts/Saira-var.woff2`.
+Copyright 2020 The Saira Project Authors (https://github.com/Omnibus-Type/Saira).
+The [SIL Open Font License 1.1](static/fonts/Saira-OFL.txt) ships alongside the
+font. This WOFF2 subset comes from [endfield-ui-skill](https://github.com/hhikr/endfield-ui-skill/tree/main/assets/fonts).
+
 ## KaTeX 0.19.1
 
 Bundled locally under `internal/ui/static/lib/` (`katex.min.js`, `katex.min.css`, `fonts/*.woff2`); `katex.min.css` is trimmed to `.woff2`-only `@font-face` rules matching the 20 bundled `.woff2` font files.

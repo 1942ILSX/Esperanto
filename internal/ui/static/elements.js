@@ -35,6 +35,8 @@ const paths = {
   link: 'm10 14 4-4m-3-3 2-2a4.3 4.3 0 1 1 6 6l-2 2m-4 4-2 2a4.3 4.3 0 1 1-6-6l2-2',
   menu: 'M3 6h18M3 12h18M3 18h18',
   next: 'M4 12h16m-7-7 7 7-7 7',
+  moon: 'M20.5 14.5A9 9 0 0 1 9.5 3.4 9 9 0 1 0 20.5 14.5Z',
+  sun: 'M17 12a5 5 0 1 1-10 0 5 5 0 0 1 10 0M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5M17.5 17.5 19 19M5 19l1.5-1.5M17.5 6.5 19 5',
   note: 'M5 3h14v13l-5 5H5zm9 18v-5h5M9 8h6M9 12h4',
   open: 'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0',
   overview: 'M3 4h7v7H3zm11 0h7v4h-7zM3 15h7v5H3zm11-3h7v8h-7z',
@@ -104,6 +106,7 @@ export function timestamp(value, compact = false) {
       Object.prototype.toString.call(normalized) === '[object Date]' ?
       date.toISOString() : String(normalized);
   if (compact) {
+    time.title = formatted;
     const minutes = Math.max(0, Math.floor((Date.now() - date.getTime()) / 60000));
     time.textContent = minutes < 1 ? 'Now' : minutes < 60 ? minutes + 'm' :
         minutes < 1440 ? Math.floor(minutes / 60) + 'h' :

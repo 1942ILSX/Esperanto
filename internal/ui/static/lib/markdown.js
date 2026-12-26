@@ -1323,6 +1323,7 @@
     }
 
     const mathClosers = computeDisplayMathClosers(lines);
+    const outline = [];
     let i = 0;
     while (i < lines.length) {
       const line = lines[i];
@@ -1343,7 +1344,12 @@
 
       const heading = ATX_HEADING_RE.exec(line);
       if (heading) {
-        const level = Math.min(heading[1].length + 1, 6);
+        // The post title already supplies h1. A pasted document may start
+        // at ## or skip levels. Preserve nesting without creating gaps.
+        const rank = heading[1].length;
+        while (outline.length && outline[outline.length - 1] >= rank) outline.pop();
+        outline.push(rank);
+        const level = Math.min(outline.length + 1, 6);
         const h = document.createElement('h' + level);
         parseInline(heading[2] || '', h, false);
         parent.appendChild(h);

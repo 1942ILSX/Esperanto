@@ -309,6 +309,8 @@ export function renderPostDetail({container, tools, titleEl, data, state, action
     copyText(url, copyLinkBtn);
   }, 'link', 'plain small');
 
+  copyLinkBtn.title = 'Copy link';
+  copyLinkBtn.setAttribute('aria-label', 'Copy link');
   tools.append(
     button('Reply', () => actions.onReply(post), 'reply', 'subtle small'),
     button('Request review', () => actions.onAsk(post), 'quote', 'subtle small'),

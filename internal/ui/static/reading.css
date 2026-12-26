@@ -1,6 +1,14 @@
 /* Reading pane */
+.section-actions {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
 #reader {
-  background: var(--paper);
+  background: var(--sheet);
+  container: reader / inline-size;
   display: flex;
   flex-direction: column;
   height: 100%;
@@ -19,9 +27,10 @@
   gap: 20px;
   grid-template-columns: minmax(0, 1fr);
   margin: 0 auto;
-  max-width: 78ch;
+  max-width: min(100%, 810px);
   min-width: 0;
-  padding: 24px 28px 72px;
+  overflow-wrap: anywhere;
+  padding: 32px clamp(20px, 5cqi, 46px) 72px;
   width: 100%;
 }
 
@@ -112,7 +121,7 @@ button.ref-chip:hover:not(:disabled) {
   border-left: 3px solid var(--accent);
   border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
   color: var(--ink);
-  font-size: 14.5px;
+  font-size: 15px;
   line-height: 1.62;
   margin: 4px 0 0;
   padding: 10px 14px;
@@ -185,7 +194,7 @@ button.ref-chip:hover:not(:disabled) {
 /* Prose typography */
 .prose {
   color: var(--ink);
-  font-size: 15px;
+  font-size: 16px;
   line-height: 1.72;
   min-width: 0;
   overflow-wrap: anywhere;
@@ -713,6 +722,28 @@ button.thread-card:hover:not(:disabled) {
   padding: 10px 13px;
 }
 
+@container reader (width < 650px) {
+  #reader .bar {
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  #tools:not(:empty) {
+    flex-basis: 100%;
+    flex-wrap: wrap;
+    justify-content: flex-start;
+  }
+
+  #tools [aria-label='Copy link'] {
+    border-radius: 50%;
+    font-size: 0;
+    gap: 0;
+    margin-left: auto;
+    padding: 0;
+    width: 32px;
+  }
+}
+
 /* Mobile tightening */
 @media (max-width: 900px) {
   .post-detail,
@@ -731,7 +762,7 @@ button.thread-card:hover:not(:disabled) {
   }
 
   .prose {
-    font-size: 14.5px;
+    font-size: 15px;
   }
 
   .prose pre {

@@ -81,7 +81,13 @@ function scheduleFocus(target) {
     modalFocusTimer = null;
     const dialog = byId('modal');
     if (gen === modalGen && dialog && dialog.open && target.isConnected && !target.closest('[hidden]')) {
-      target.focus();
+      // Keep the scope and first fields visible when opening a long form
+      // on a phone. Focusing the editor here opens the on-screen keyboard.
+      if (window.matchMedia?.('(pointer: coarse)')?.matches) {
+        dialog.querySelector('.modal-title')?.focus({preventScroll: true});
+      } else {
+        target.focus();
+      }
     }
   }, 0);
 }
@@ -178,6 +184,7 @@ function showModalContent({title, body, foot, cleanup, wide = false}) {
 
   const heading = el('h2', 'modal-title', title);
   heading.id = 'modal-title';
+  heading.tabIndex = -1;
   const closeBtn = el('button', 'icon-button', icon('close'));
   closeBtn.type = 'button';
   closeBtn.setAttribute('aria-label', 'Close dialog');

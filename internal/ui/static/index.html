@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="color-scheme" content="light dark">
   <meta name="referrer" content="no-referrer">
   <title>Esperanto</title>
@@ -11,44 +11,49 @@
   <link rel="stylesheet" href="/lib/katex.min.css">
   <link rel="stylesheet" href="/ui.css">
   <link rel="stylesheet" href="/workspace.css">
+  <link rel="stylesheet" href="/feed.css">
   <link rel="stylesheet" href="/reading.css">
   <script defer src="/lib/katex.min.js"></script>
   <script defer src="/lib/markdown.js"></script>
   <script type="module" src="/app.js"></script>
 </head>
 <body>
-  <section id="entrance" class="entrance">
+  <main id="entrance" class="entrance">
     <div class="gate">
-      <div class="wordmark">
-        <img src="/mark.svg" width="32" height="32" alt="">Esperanto
-      </div>
-      <noscript>This workspace needs JavaScript to load your project.</noscript>
-      <p id="loading" hidden>Opening your project…</p>
-      <form id="sign-in" aria-labelledby="sign-in-title" hidden>
-        <img class="landscape" src="/letter.svg" width="448" height="136" alt="">
-        <div class="gate-body">
-          <h1 id="sign-in-title">Open a project</h1>
-          <p id="sign-in-hint" class="muted">
-            Enter the code from <code>esperanto ui</code> or the project token
-            from your host.
-          </p>
-          <label for="token">Sign-in code or token</label>
-          <div class="secret">
-            <input id="token" name="token" type="password" autocomplete="current-password"
-                   autocapitalize="none" autocorrect="off" spellcheck="false"
-                   aria-describedby="sign-in-hint" required>
-            <button class="icon-button" id="show-token" type="button"
-                    aria-label="Show token" aria-pressed="false"></button>
-          </div>
-          <p id="sign-in-error" class="error" role="alert"></p>
-          <button type="submit" class="primary">
-            Sign in <span data-icon="next"></span>
-          </button>
+      <div class="gate-cover">
+        <div class="wordmark">
+          <img src="/mark.svg" width="40" height="40" alt="">Esperanto
         </div>
-      </form>
-      <p class="gate-host muted" id="host"></p>
+        <div class="gate-caption">Project workspace</div>
+      </div>
+      <div class="gate-panel">
+        <noscript>This workspace needs JavaScript to load your project.</noscript>
+        <p id="loading" hidden>Opening your project…</p>
+        <form id="sign-in" aria-labelledby="sign-in-title" hidden>
+          <div class="gate-body">
+            <h1 id="sign-in-title">Open a project</h1>
+            <p id="sign-in-hint" class="muted">
+              Enter the code from <code>esperanto ui</code> or the project token
+              from your host.
+            </p>
+            <label for="token">Sign-in code or token</label>
+            <div class="secret">
+              <input id="token" name="token" type="password" autocomplete="current-password"
+                     autocapitalize="none" autocorrect="off" spellcheck="false"
+                     aria-describedby="sign-in-hint" required>
+              <button class="icon-button" id="show-token" type="button"
+                      aria-label="Show token" aria-pressed="false"></button>
+            </div>
+            <p id="sign-in-error" class="error" role="alert"></p>
+            <button type="submit" class="primary">
+              Sign in <span data-icon="next"></span>
+            </button>
+          </div>
+        </form>
+        <p class="gate-host muted" id="host"></p>
+      </div>
     </div>
-  </section>
+  </main>
 
   <div id="workspace" hidden>
     <button class="skip" type="button" id="skip">Skip to content</button>
@@ -62,20 +67,20 @@
                   aria-label="Close navigation" data-icon="close"></button>
         </div>
         <div class="rail-middle scroll-area">
-          <button id="project" class="project plain" type="button">
+          <button id="project" class="project plain" title="Project settings" type="button">
             <span data-icon="project"></span>
             <span id="project-name" class="ellipsis"></span>
             <span data-icon="settings"></span>
           </button>
           <button type="button" class="primary new-post" id="new-post">
-            <span data-icon="compose"></span>New post <kbd aria-hidden="true">N</kbd>
+            New post <kbd aria-hidden="true">N</kbd>
           </button>
           <nav id="sections" aria-label="Project"></nav>
           <nav id="tracks" aria-label="Tracks"></nav>
           <nav id="saved" aria-label="Saved searches"></nav>
         </div>
         <div class="rail-foot">
-          <button type="button" class="account plain" id="account"></button>
+          <button type="button" class="account plain" id="account" title="Account and appearance"></button>
           <button type="button" class="icon-button" id="help"
                   aria-label="Keyboard shortcuts" data-icon="keyboard"></button>
         </div>
@@ -90,33 +95,32 @@
             <span class="mobile ellipsis muted" id="mobile-project"></span>
             <h1 id="view-title" tabindex="-1" class="ellipsis"></h1>
           </div>
+          <search>
+            <form id="search-form" aria-label="Search posts">
+              <label class="sr-only" for="search-query">Search project</label>
+              <div class="search-box">
+                <button type="submit" class="icon-button" aria-label="Search"
+                        data-icon="search"></button>
+                <input id="search-query" name="query" type="search" required
+                       placeholder="Search project" autocapitalize="none"
+                       autocorrect="off" spellcheck="false" enterkeyhint="search">
+                <kbd aria-hidden="true">/</kbd>
+                <button id="clear-search" type="button" class="icon-button"
+                        aria-label="Clear search" data-icon="close" hidden></button>
+              </div>
+            </form>
+          </search>
           <button class="icon-button" id="refresh" type="button"
-                  aria-label="Refresh project" data-icon="refresh"></button>
-          <button class="primary mobile" id="mobile-post" type="button">
-            <span data-icon="compose"></span> New post
-          </button>
+                  aria-label="Refresh project" title="Refresh project (R)" data-icon="refresh"></button>
+          <button class="icon-button" id="appearance" type="button"
+                  aria-label="Switch theme"></button>
         </header>
-        <search>
-          <form id="search-form" aria-label="Search posts">
-            <label class="sr-only" for="search-query">Search project</label>
-            <div class="search-box">
-              <button type="submit" class="icon-button" aria-label="Search"
-                      data-icon="search"></button>
-              <input id="search-query" name="query" type="search" required
-                     placeholder="Search project" autocapitalize="none"
-                     autocorrect="off" spellcheck="false" enterkeyhint="search">
-              <kbd aria-hidden="true">/</kbd>
-              <button id="clear-search" type="button" class="icon-button"
-                      aria-label="Clear search" data-icon="close" hidden></button>
-            </div>
-          </form>
-        </search>
         <div id="filters"></div>
         <div id="rows" class="scroll-area"></div>
       </section>
       <section id="reader" aria-label="Details">
         <header class="bar">
-          <button type="button" class="icon-button mobile" id="go-back"
+          <button type="button" class="icon-button" id="go-back"
                   aria-label="Back to list" data-icon="back"></button>
           <h2 class="bar-title ellipsis" id="detail-title" tabindex="-1"></h2>
           <div class="actions" id="tools"></div>
@@ -124,6 +128,13 @@
         <div class="scroll-area" id="reading"></div>
       </section>
     </main>
+    <nav class="dock mobile" aria-label="Quick navigation">
+      <a href="#overview" data-route="overview"><span data-icon="overview"></span>Overview</a>
+      <a href="#posts" data-route="posts"><span data-icon="posts"></span>Posts</a>
+      <button type="button" id="mobile-post" aria-label="New post" data-icon="add"></button>
+      <a href="#reviews" data-route="reviews"><span data-icon="reviews"></span>Reviews</a>
+      <a href="#catchup" data-route="catchup"><span data-icon="catchup"></span>Catchup</a>
+    </nav>
     <div id="sync-message" class="sync" hidden>
       <span id="sync-label" role="alert"></span>
       <button type="button" class="subtle" id="retry-sync">Refresh</button>

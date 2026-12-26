@@ -94,6 +94,7 @@ function hydrateIndexDom() {
   const mobileProject = createEl('span', 'mobile-project');
   const viewTitle = createEl('h1', 'view-title', {tabindex: '-1'});
   const refresh = createEl('button', 'refresh', {type: 'button', 'data-icon': 'refresh'});
+  const appearance = createEl('button', 'appearance', {type: 'button'});
   const mobilePost = createEl('button', 'mobile-post', {type: 'button'});
   mobilePost.append(createEl('span', '', {'data-icon': 'compose'}));
   const searchForm = createEl('form', 'search-form');
@@ -107,7 +108,7 @@ function hydrateIndexDom() {
   searchForm.append(searchSubmit, searchQuery, clearSearch);
   const filters = createEl('div', 'filters');
   const rows = createEl('div', 'rows');
-  feed.append(openMenu, mobileProject, viewTitle, refresh, mobilePost, searchForm, filters, rows);
+  feed.append(openMenu, mobileProject, viewTitle, refresh, appearance, mobilePost, searchForm, filters, rows);
 
   // Reader column
   const reader = createEl('section', 'reader');
@@ -478,9 +479,16 @@ test('boot signs in, renders overview, and retries ACK with identical request_id
   const rowsEl = env.elementsById.get('rows');
   assert.equal(rowsEl.querySelectorAll('.row-card').length, 3);
 
+  // Overview is only a preview. Its cursor must never be acknowledged here.
+  assert.equal(findButtonByText(rowsEl, 'Mark changes read (ACK)'), null);
+  findButtonByText(rowsEl, 'Open Catchup').click();
+  assert.equal(env.location.hash, '#catchup');
+  env.window.dispatchEvent({type: 'hashchange'});
+  await flushAsync();
+
   // First ACK fails with HTTP 500 -> banner visible.
   const ackBtn1 = findButtonByText(rowsEl, 'Mark changes read (ACK)');
-  assert.ok(ackBtn1, 'Expected ACK button in overview');
+  assert.ok(ackBtn1, 'Expected ACK button in Catchup');
   assert.equal(ackBtn1.disabled, false);
   ackBtn1.click();
   await flushAsync();
@@ -504,6 +512,9 @@ test('boot signs in, renders overview, and retries ACK with identical request_id
   );
   assert.equal(env.elementsById.get('sync-message').hidden, true);
   assert.equal(env.elementsById.get('sync-label').textContent, '');
+  env.location.hash = '#overview';
+  env.window.dispatchEvent({type: 'hashchange'});
+  await flushAsync();
 });
 
 test('keyboard shortcuts handle j/k, /, Escape in search, ?, and IME/target/overlay guards', () => {
@@ -866,8 +877,8 @@ test('catchup view shows truncated banner and disables ACK button when events ar
   assert.equal(env.elementsById.get('view-title').textContent, 'Catchup');
   assert.match(rowsEl.textContent, /Response truncated \(7 omitted\)/);
 
-  const emptyAckBtn = findButtonByText(rowsEl, 'All caught up');
-  assert.ok(emptyAckBtn, 'Expected disabled All caught up button when events are empty');
+  const emptyAckBtn = findButtonByText(rowsEl, 'No events shown');
+  assert.ok(emptyAckBtn, 'A truncated event page must not report All caught up');
   assert.equal(emptyAckBtn.disabled, true);
 
   // Now return non-empty events: ACK button must switch label and be enabled.
@@ -887,6 +898,35 @@ test('catchup view shows truncated banner and disables ACK button when events ar
   assert.ok(activeAckBtn, 'Expected enabled ACK button when events are non-empty');
   assert.equal(activeAckBtn.disabled, false);
   assert.match(rowsEl.textContent, /Response truncated \(7 omitted\)/);
+});
+
+test('the next page can be acknowledged immediately after a successful ACK', async () => {
+  const cursors = [];
+  fetchImpl = async (url, options, body) => {
+    if (body.op === 'ack') {
+      cursors.push(body.cursor);
+      return jsonResponse(200, {ok: true});
+    }
+    assert.equal(body.op, 'catchup');
+    return jsonResponse(200, {
+      events: cursors.length < 2 ? [{op: 'post', target: 'P0001'}] : [],
+      cursor: 'cursor-' + cursors.length,
+      more: cursors.length === 0,
+    });
+  };
+
+  env.location.hash = '#catchup';
+  env.window.dispatchEvent({type: 'hashchange'});
+  await flushAsync();
+  const rows = env.elementsById.get('rows');
+  for (let i = 0; i < 2; i++) {
+    const ack = findButtonByText(rows, 'Mark changes read (ACK)');
+    assert.equal(ack.disabled, false);
+    ack.click();
+    await flushAsync(32);
+  }
+  assert.deepEqual(cursors, ['cursor-0', 'cursor-1']);
+  assert.equal(findButtonByText(rows, 'All caught up').disabled, true);
 });
 
 test('track view toggles Active/Include superseded/Items chips and Edit track opens track modal', async () => {
@@ -1623,14 +1663,14 @@ test('navigating from #post/P0001 to #overview and signing out clean up reader s
   await flushAsync();
   assert.deepEqual(threadHistoryFlags, [false, true]);
 
-  // 3. Navigate to #overview -> renderEmptyReader cleans up listener.
+  // 3. Navigate to #overview -> clearReader cleans up listener.
   bar1.hidden = true;
   env.location.hash = '#overview';
   env.window.dispatchEvent({type: 'hashchange'});
   await flushAsync();
   env.document.dispatchEvent({type: 'selectionchange'});
   assert.equal(bar1.hidden, true);
-  assert.match(reading.textContent, /Select a post or review item/);
+  assert.equal(reading.textContent, '');
 
   // 4. Re-open #post/P0001, then sign out -> returnToSignIn cleans up listener and clears DOM + state.
   env.location.hash = '#post/P0001';
@@ -2037,6 +2077,9 @@ test('stale Resume, ACK, and heartbeat callbacks after sign-out are ignored', as
     env.elementsById.get('sign-in').dispatchEvent({type: 'submit'});
     await flushAsync();
 
+    env.location.hash = '#catchup';
+    env.window.dispatchEvent({type: 'hashchange'});
+    await flushAsync();
     // Start in-flight heartbeat and ACK.
     assert.equal(typeof intervalFn, 'function');
     const hbPromise = intervalFn();

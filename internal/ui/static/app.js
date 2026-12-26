@@ -54,6 +54,7 @@ import {
   openTrackModal,
   openVerifyModal,
 } from './modals.js';
+import {eventRow, makeSection, overview} from './feed.js';
 import {cleanupReader, renderItemDetail, renderPostDetail} from './reader.js';
 
 
@@ -334,6 +335,11 @@ function renderNav() {
     {view: 'drafts', label: 'Drafts', glyph: 'drafts', hash: '#drafts', count: draftsCount},
   ];
 
+  for (const link of document.querySelectorAll('[data-route]')) {
+    if (link.dataset.route === activeNav) link.setAttribute('aria-current', 'page');
+    else link.removeAttribute('aria-current');
+  }
+
   const sectionList = el('ul', 'nav-list');
   for (const item of items) {
     const btn = el('button', 'nav-item plain',
@@ -441,6 +447,7 @@ function makePostRow(post) {
   btn.type = 'button';
   btn.dataset.kind = 'post';
   btn.dataset.id = post.id;
+  btn.title = post.title;
   if (state.route.view === 'post' && state.route.arg === post.id) {
     btn.classList.add('selected');
   }
@@ -471,6 +478,7 @@ function makeItemRow(item) {
   btn.type = 'button';
   btn.dataset.kind = 'item';
   btn.dataset.id = item.id;
+  btn.title = item.body;
   if (state.route.view === 'item' && state.route.arg === item.id) {
     btn.classList.add('selected');
   }
@@ -491,39 +499,6 @@ function makeItemRow(item) {
     btn.append(el('div', 'row-meta muted small', metaParts.join(' · ')));
   }
   return btn;
-}
-
-function makeEventRow(ev) {
-  const target = String(ev.target || '');
-  const isPost = /^P\d+$/i.test(target);
-  const isItem = /^I\d+$/i.test(target);
-  const clickable = isPost || isItem || ev.op === 'set_track';
-
-  const row = el(clickable ? 'button' : 'div', 'event-row' + (clickable ? ' plain' : ''));
-  if (clickable) {
-    row.type = 'button';
-    row.addEventListener('click', () => {
-      if (isPost) navigate(`#post/${target.toUpperCase()}`);
-      else if (isItem) navigate(`#item/${target.toUpperCase()}`);
-      else navigate(`#track/${encodeURIComponent(target)}`);
-    });
-  }
-
-  row.append(
-    el('span', 'tag kind', ev.op),
-    el('span', 'mono small', target || '—'),
-    el('span', 'ellipsis', ev.detail || ''),
-    el('span', 'muted small', ev.actor || ''),
-    timestamp(ev.created_at, true),
-  );
-  return row;
-}
-
-function makeSection(title, count, bodyNodes, extraHeader = null) {
-  const head = el('div', 'feed-section-head',
-    el('h2', '', count != null ? `${title} (${count})` : title),
-    extraHeader);
-  return el('section', 'feed-section', head, ...bodyNodes);
 }
 
 function updatePendingFromResult(res) {
@@ -554,23 +529,26 @@ async function performAck(cursor, consumer, btn = null) {
     state.pendingAckKey = '';
     state.pendingAckRequestID = '';
     announce('Changes marked read (ACK).');
-    await refreshCurrent();
   } catch (err) {
     if (err?.name === 'AbortError' || epoch !== state.sessionEpoch) return;
     handleError(err);
+    return;
   } finally {
     if (epoch === state.sessionEpoch) {
       state.ackInFlight = false;
       if (btn) btn.disabled = false;
     }
   }
+  // Build the next page after releasing the guard so a second page of
+  // changes can be marked read without a manual refresh.
+  await refreshCurrent();
 }
 
 function buildAckButton(catchupRes, consumer) {
   const events = Array.isArray(catchupRes?.events) ? catchupRes.events : [];
   const hasNew = events.length > 0;
   const btn = button(
-    hasNew ? 'Mark changes read (ACK)' : 'All caught up',
+    hasNew ? 'Mark changes read (ACK)' : catchupRes?.more ? 'No events shown' : 'All caught up',
     () => performAck(catchupRes.cursor, consumer, btn),
     'check',
     hasNew ? 'primary small' : 'subtle small',
@@ -595,7 +573,7 @@ async function renderOverview(token) {
   try {
     const [briefRes, catchupRes] = await Promise.all([
       executeInSession({op: 'brief', actor: state.actor}),
-      executeInSession({op: 'catchup', actor: state.actor, consumer, limit: 20}),
+      executeInSession({op: 'catchup', actor: state.actor, consumer, limit: 8}),
     ]);
     if (token !== state.routeToken || epoch !== state.sessionEpoch) return;
     clearSyncError();
@@ -603,57 +581,15 @@ async function renderOverview(token) {
     updatePendingFromResult(briefRes);
     renderNav();
 
-    const needsYou = Array.isArray(briefRes.needs_you) ? briefRes.needs_you : [];
-    const waiting = Array.isArray(briefRes.waiting) ? briefRes.waiting : [];
-    const decisions = Array.isArray(briefRes.recent_decisions) ? briefRes.recent_decisions : [];
-    const events = Array.isArray(catchupRes.events) ? catchupRes.events : [];
-
-    const nodes = [];
-
-    nodes.push(makeSection(
-      'Needs you',
-      needsYou.length,
-      needsYou.length ? needsYou.map(makeItemRow) :
-        [el('p', 'muted empty-inline', 'No items waiting for your response.')],
-    ));
-
-    nodes.push(makeSection(
-      'Waiting',
-      waiting.length,
-      waiting.length ? waiting.map(makeItemRow) :
-        [el('p', 'muted empty-inline', 'No items waiting on others.')],
-    ));
-
-    const ackNote = el('p', 'muted small',
-      `Consumer: ${consumer} · acked seq ${catchupRes.acked_seq || 0} / latest ${catchupRes.latest || 0}. Unresolved items stay visible after ACK.`);
-    const changedNodes = [ackNote];
-    if (catchupRes.truncated) {
-      changedNodes.push(el('p', 'callout warning',
-        `Truncated: ${catchupRes.omitted || 0} entries omitted. Open Catchup to inspect more.`));
-    }
-    if (events.length) {
-      changedNodes.push(...events.slice(0, 8).map(makeEventRow));
-      if (events.length > 8) {
-        changedNodes.push(button(`View all ${events.length} changes`, () => navigate('#catchup'), 'next', 'plain small'));
-      }
-    } else {
-      changedNodes.push(el('p', 'muted empty-inline', 'No new events since your last ACK.'));
-    }
-    nodes.push(makeSection(
-      'What changed',
-      events.length,
-      changedNodes,
-      buildAckButton(catchupRes, consumer),
-    ));
-
-    nodes.push(makeSection(
-      'Recent decisions',
-      decisions.length,
-      decisions.length ? decisions.map(makePostRow) :
-        [el('p', 'muted empty-inline', 'No decisions or proposals yet.')],
-    ));
-
-    rowsEl.replaceChildren(...nodes);
+    rowsEl.replaceChildren(...overview({
+      name: state.session.project.name,
+      brief: briefRes,
+      catchup: catchupRes,
+      navigate,
+      postRow: makePostRow,
+      compose: openNewPost,
+    }));
+    markSelectedRows();
   } catch (err) {
     if (err?.name === 'AbortError' || token !== state.routeToken || epoch !== state.sessionEpoch) return;
     handleError(err, rowsEl);
@@ -806,14 +742,16 @@ async function renderCatchupView(token) {
     const nodes = [headerCard];
     if (res.truncated) {
       nodes.push(el('div', 'callout warning',
-        `Response truncated (${res.omitted || 0} omitted). ACK this page and refresh to fetch the next batch.`));
+        `Response truncated (${res.omitted || 0} omitted). ` +
+          (events.length ? 'Mark this page read to see the next batch.' :
+            'No events can be acknowledged. Refresh or check the project in the CLI.')));
     }
 
     nodes.push(makeSection(
       'Events since ACK',
       events.length,
-      events.length ? events.map(makeEventRow) :
-        [el('p', 'muted empty-inline', 'No new events since your last ACK.')],
+      events.length ? events.map((event) => eventRow(event, navigate)) :
+        [el('p', 'muted empty-inline', res.more ? 'No events on this page.' : 'No new events since your last ACK.')],
     ));
 
     nodes.push(makeSection(
@@ -1291,17 +1229,12 @@ async function loadItemDetail(id, token) {
   }
 }
 
-function renderEmptyReader() {
-  const titleEl = byId('detail-title');
-  titleEl.textContent = 'Details';
+function clearReader() {
+  byId('detail-title').textContent = '';
   byId('tools').replaceChildren();
   const reading = byId('reading');
   cleanupReader(reading);
-  reading.replaceChildren(
-    el('div', 'empty-state',
-      el('p', 'muted', 'Select a post or review item to read its full context.'),
-      button('New post', () => openNewPost(), 'compose', 'subtle')),
-  );
+  reading.replaceChildren();
 }
 
 function openNewPost() {
@@ -1322,12 +1255,26 @@ function openNewPost() {
   }));
 }
 
+function usesDarkPalette() {
+  const mode = document.documentElement.dataset.theme;
+  return mode ? mode === 'dark' : Boolean(window.matchMedia?.('(prefers-color-scheme: dark)')?.matches);
+}
+
+function renderAppearance() {
+  const btn = byId('appearance');
+  const dark = usesDarkPalette();
+  btn.title = dark ? 'Use light theme' : 'Use dark theme';
+  btn.setAttribute('aria-label', btn.title);
+  btn.replaceChildren(icon(dark ? 'sun' : 'moon'));
+}
+
 export function applyTheme(mode) {
   if (mode === 'light' || mode === 'dark') {
     document.documentElement.dataset.theme = mode;
   } else {
     delete document.documentElement.dataset.theme;
   }
+  renderAppearance();
 }
 
 function openSettings() {
@@ -1362,6 +1309,7 @@ function openSettings() {
 
 async function refreshList() {
   const token = ++state.routeToken;
+  byId('workspace').dataset.list = state.listView;
   switch (state.listView) {
     case 'posts':
       await renderPostsView(token);
@@ -1441,7 +1389,7 @@ async function onRouteChange() {
   state.detailToken += 1;
   workspace.dataset.view = 'list';
   renderNav();
-  renderEmptyReader();
+  clearReader();
   await refreshList();
 }
 
@@ -1509,6 +1457,10 @@ function wireWorkspaceControls() {
   byId('project').addEventListener('click', openSettings);
   byId('account').addEventListener('click', openSettings);
   byId('help').addEventListener('click', openShortcutsModal);
+  byId('appearance').addEventListener('click', () => {
+    applyTheme(setTheme(usesDarkPalette() ? 'light' : 'dark'));
+  });
+  window.matchMedia?.('(prefers-color-scheme: dark)')?.addEventListener?.('change', renderAppearance);
   byId('new-post').addEventListener('click', openNewPost);
   byId('mobile-post').addEventListener('click', openNewPost);
   byId('refresh').addEventListener('click', refreshCurrent);

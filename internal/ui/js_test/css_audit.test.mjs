@@ -7,7 +7,7 @@ import {fileURLToPath} from 'node:url';
 const testDir = path.dirname(fileURLToPath(import.meta.url));
 const staticDir = path.resolve(testDir, '../static');
 
-const APP_CSS_FILES = ['ui.css', 'workspace.css', 'reading.css'];
+const APP_CSS_FILES = ['ui.css', 'workspace.css', 'feed.css', 'reading.css'];
 const ALL_CSS_FILES = [...APP_CSS_FILES, 'lib/katex.min.css'];
 const JS_FILES = [
   ...fs
@@ -984,24 +984,53 @@ test('css audit helpers handle quoted url(), comment-like strings, unquoted quot
   assert.equal(pseudoAndMediaClasses.has('light'), false);
 });
 
-test('accessibility contrast and reduced-motion rules meet M36 requirements', () => {
+// Relative luminance in linear sRGB. Exercise the actual palette rather
+// than pinning a specific color so both schemes can evolve independently.
+function luminance(hex) {
+  if (hex?.length === 4) hex = '#' + [...hex.slice(1)].map((c) => c + c).join('');
+  assert.match(hex, /^#[a-f\d]{6}$/i);
+  const [r, g, b] = hex.slice(1).match(/../g).map((component) => {
+    const c = parseInt(component, 16) / 255;
+    return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+test('both palettes keep text and focus visible on the workspace surfaces', () => {
+  const css = stripCssComments(readStatic('ui.css'));
+  for (const block of [/:root\s*\{([^}]*)\}/, /:root\[data-theme='dark'\]\s*\{([^}]*)\}/]) {
+    const body = css.match(block)[1];
+    const colors = new Map([...body.matchAll(/--([\w-]+):\s*(#[\w]+);/g)].map(
+      ([, key, color]) => [key, color]));
+    const check = (ink, surface, min) => {
+      const a = luminance(colors.get(ink));
+      const b = luminance(colors.get(surface));
+      const ratio = (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+      assert.ok(ratio >= min, ink + ' on ' + surface + ' contrast below ' + min + ' (' + ratio + ')');
+    };
+    for (const surface of ['paper', 'sheet', 'wash']) {
+      check('ink', surface, 4.5);
+      check('muted', surface, 4.5);
+      check('focus', surface, 3);
+    }
+    for (const tag of ['open', 'claimed', 'responded', 'resolved', 'verified', 'unverified']) {
+      check(tag + '-ink', tag + '-bg', 4.5);
+    }
+  }
+});
+
+test('motion overrides and focus targets remain accessible', () => {
   const uiCss = stripCssComments(readStatic('ui.css'));
   const readingCss = stripCssComments(readStatic('reading.css'));
   const indexHtml = readStatic('index.html');
-
-  const rootMatch = uiCss.match(/:root\s*\{([^}]*)\}/);
-  assert.ok(rootMatch, 'expected :root block in ui.css');
-  const focusMatch = rootMatch[1].match(/--focus\s*:\s*([^;]+);/);
-  assert.ok(focusMatch, 'expected --focus in :root');
-  assert.equal(focusMatch[1].trim().toLowerCase(), '#b4690e');
 
   const reducedMotionMatch = uiCss.match(
     /@media\s*\(prefers-reduced-motion:\s*reduce\)\s*\{([\s\S]*?)\n\}/,
   );
   assert.ok(reducedMotionMatch, 'expected prefers-reduced-motion block in ui.css');
-  assert.match(reducedMotionMatch[1], /animation-duration:\s*\.01ms\s*!important/);
+  assert.match(reducedMotionMatch[1], /animation:\s*none\s*!important/);
   assert.match(reducedMotionMatch[1], /scroll-behavior:\s*auto\s*!important/);
-  assert.match(reducedMotionMatch[1], /transition-duration:\s*\.01ms\s*!important/);
+  assert.match(reducedMotionMatch[1], /transition:\s*none\s*!important/);
 
   assert.match(
     readingCss,
