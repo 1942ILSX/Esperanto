@@ -13,6 +13,7 @@ const INDEX_HTML = fs.readFileSync(INDEX_HTML_PATH, 'utf8');
 let env;
 let app;
 let drafts;
+let preferences;
 
 let savedNoAutoBootDesc;
 let savedFetchDesc;
@@ -328,6 +329,7 @@ before(async () => {
   hydrateIndexDom();
 
   drafts = await import('../static/drafts.js');
+  preferences = await import('../static/preferences.js');
   app = await import('../static/app.js');
 });
 
@@ -1481,7 +1483,7 @@ test('settings via #account handles actor change, theme change, sign out, and 2-
   await flushAsync();
 
   assert.equal(env.modal.open, false);
-  assert.equal(drafts.getActor('proj-1'), 'alice');
+  assert.equal(preferences.getActor('proj-1'), 'alice');
   assert.match(accountBtn.textContent, /alice/);
   const refreshedBrief = fetchCalls.filter((c) => c.body?.op === 'brief').at(-1);
   assert.ok(refreshedBrief, 'Expected view refresh brief call after actor change');
@@ -1491,13 +1493,13 @@ test('settings via #account handles actor change, theme change, sign out, and 2-
   accountBtn.click();
   findButtonByText(env.modal, 'Dark').click();
   assert.equal(root.dataset.theme, 'dark');
-  assert.equal(drafts.getTheme(), 'dark');
+  assert.equal(preferences.getTheme(), 'dark');
   findButtonByText(env.modal, 'Light').click();
   assert.equal(root.dataset.theme, 'light');
-  assert.equal(drafts.getTheme(), 'light');
+  assert.equal(preferences.getTheme(), 'light');
   findButtonByText(env.modal, 'System').click();
   assert.equal('theme' in root.dataset, false);
-  assert.equal(drafts.getTheme(), 'system');
+  assert.equal(preferences.getTheme(), 'system');
   findButtonByText(env.modal, 'Done').click();
   assert.equal(env.modal.open, false);
 

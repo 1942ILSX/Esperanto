@@ -210,6 +210,32 @@ function parseList(raw) {
     .filter(Boolean);
 }
 
+// Keep the recovery message next to the editor. Repeating a live-region
+// announcement on every keystroke makes typing with a screen reader unusable.
+function draftFeedback(projectID, actor, slot, restored) {
+  const note = el('p', 'field-hint muted', restored ? 'Draft restored from this browser.' : '');
+  note.setAttribute('role', 'status');
+
+  function update(data, discarded = false) {
+    const saved = data ? saveDraft(projectID, actor, slot, data) : clearDraft(projectID, actor, slot);
+    const success = data ? 'Draft saved locally.' : discarded ? 'Draft cleared.' : '';
+    const failure = data ? 'Draft not saved. Copy your text before closing.' : 'Could not clear this draft.';
+    const message = saved ? success : failure;
+    if (note.textContent !== message) note.textContent = message;
+    note.classList.toggle('muted', saved);
+    note.classList.toggle('error', !saved);
+    return saved;
+  }
+
+  // A second tab may have edited this slot since the request was sent.
+  function finish(requestID, key = 'pendingRequestID') {
+    if (loadDraft(projectID, actor, slot)?.[key] !== requestID) return '';
+    return clearDraft(projectID, actor, slot) ? '' : ' Could not remove the local draft.';
+  }
+
+  return {note, update, finish, discard: () => update(null, true)};
+}
+
 function makeField(labelText, control, hintText = '') {
   const field = el('div', 'field');
   const id = control.id || 'f_' + Math.random().toString(36).slice(2, 9);
@@ -534,10 +560,7 @@ export function openComposeModal({
   form.noValidate = true;
 
   const errorBox = el('div', 'modal-error');
-  const draftNote = el('p', 'field-hint muted');
-  if (saved) {
-    draftNote.textContent = 'Draft restored from this browser.';
-  }
+  const draft = draftFeedback(project.id, actor, slot, saved);
 
   const trackOptions = tracks.map((t) => t.name);
   const baseTrack = (mode === 'post' ? '' : targetPost?.track) || defaultTrack || 'inbox';
@@ -615,13 +638,7 @@ export function openComposeModal({
       data.title.trim() || data.summary.trim() || data.body.trim() ||
       data.refs.trim() || data.cites.trim() || data.supports.trim() || data.challenges.trim(),
     );
-    if (hasContent) {
-      saveDraft(project.id, actor, slot, data);
-      draftNote.textContent = 'Draft saved locally.';
-    } else {
-      clearDraft(project.id, actor, slot);
-      draftNote.textContent = '';
-    }
+    draft.update(hasContent ? data : null);
   };
 
   const editor = buildBodyEditor(
@@ -671,9 +688,7 @@ export function openComposeModal({
   const discardBtn = el('button', 'plain small', 'Discard draft');
   discardBtn.type = 'button';
   discardBtn.addEventListener('click', () => {
-    if (inFlight) return;
-    clearDraft(project.id, actor, slot);
-    draftNote.textContent = 'Draft cleared.';
+    if (inFlight || !draft.discard()) return;
     if (mode === 'revise' && targetPost) {
       titleInput.value = targetPost.title || '';
       summaryInput.value = targetPost.summary || '';
@@ -709,7 +724,7 @@ export function openComposeModal({
     makeField('Summary', summaryInput),
     editor.element,
     relationsGroup,
-    el('div', 'draft-bar', draftNote, discardBtn),
+    el('div', 'draft-bar', discardBtn),
   );
 
   const cancelBtn = el('button', 'subtle', 'Cancel');
@@ -779,14 +794,13 @@ export function openComposeModal({
     setComposeBusy(true);
     try {
       const result = await execute(req, signal ? {signal} : undefined);
-      if (loadDraft(project.id, actor, slot)?.pendingRequestID === submittedRequestID) {
-        clearDraft(project.id, actor, slot);
-      }
+      const cleanup = draft.finish(submittedRequestID);
       if (!sessionIsActive(isSessionCurrent)) return;
       closeIfCurrent(openedGen);
-      announce(mode === 'reply' ? `Posted reply ${result.post?.id || ''}.` :
+      const message = mode === 'reply' ? `Posted reply ${result.post?.id || ''}.` :
         mode === 'revise' ? `Published revision ${result.post?.id || ''}.` :
-        `Published ${result.post?.id || 'post'}.`);
+        `Published ${result.post?.id || 'post'}.`;
+      announce(message + cleanup);
       if (typeof onSuccess === 'function') onSuccess(result);
     } catch (err) {
       if (err?.name === 'AbortError' || !sessionIsActive(isSessionCurrent)) {
@@ -812,7 +826,7 @@ export function openComposeModal({
     submit();
   });
 
-  const foot = el('div', 'foot-actions', cancelBtn, submitBtn);
+  const foot = el('div', 'foot-actions', draft.note, cancelBtn, submitBtn);
   openedGen = showModalContent({title: heading, body: form, foot, wide: true});
   form.addEventListener('keydown', (e) => {
     if ((e.metaKey || e.ctrlKey) && e.key === 'Enter' && !e.isComposing && e.keyCode !== 229) {
@@ -867,10 +881,7 @@ export function openAskModal({
 
   const errorBox = el('div', 'modal-error');
   const scopeWrap = el('div');
-  const draftNote = el('p', 'field-hint muted');
-  if (saved && !quote) {
-    draftNote.textContent = 'Draft restored from this browser.';
-  }
+  const draft = draftFeedback(project.id, actor, slot, saved && !quote);
 
   const toInput = makeInput({
     value: saved?.to || '',
@@ -903,22 +914,16 @@ export function openAskModal({
 
   const persist = () => {
     const hasContent = Boolean(toInput.value.trim() || bodyInput.value.trim() || currentQuote);
-    if (hasContent) {
-      saveDraft(project.id, actor, slot, {
-        mode: 'ask',
-        postID: post.id,
-        to: toInput.value,
-        kind: kindSelect.value,
-        body: bodyInput.value,
-        quote: currentQuote,
-        anchor: currentAnchor,
-        pendingRequestID,
-      });
-      draftNote.textContent = 'Draft saved locally.';
-    } else {
-      clearDraft(project.id, actor, slot);
-      draftNote.textContent = '';
-    }
+    draft.update(hasContent ? {
+      mode: 'ask',
+      postID: post.id,
+      to: toInput.value,
+      kind: kindSelect.value,
+      body: bodyInput.value,
+      quote: currentQuote,
+      anchor: currentAnchor,
+      pendingRequestID,
+    } : null);
   };
 
   for (const input of [toInput, kindSelect, bodyInput]) {
@@ -947,8 +952,7 @@ export function openAskModal({
   const discardBtn = el('button', 'plain small', 'Discard draft');
   discardBtn.type = 'button';
   discardBtn.addEventListener('click', () => {
-    if (inFlight) return;
-    clearDraft(project.id, actor, slot);
+    if (inFlight || !draft.discard()) return;
     toInput.value = '';
     kindSelect.value = 'review';
     bodyInput.value = '';
@@ -960,7 +964,6 @@ export function openAskModal({
     }
     pendingRequestID = '';
     updateScope();
-    draftNote.textContent = 'Draft cleared.';
   });
 
   form.append(
@@ -968,7 +971,7 @@ export function openAskModal({
       makeField('Recipient (optional)', toInput),
       makeField('Kind', kindSelect)),
     makeField('Request', bodyInput),
-    el('div', 'draft-bar', draftNote, discardBtn),
+    el('div', 'draft-bar', discardBtn),
   );
 
   const cancelBtn = el('button', 'subtle', 'Cancel');
@@ -1011,12 +1014,10 @@ export function openAskModal({
         quote: currentQuote,
         anchor: currentAnchor,
       }, signal ? {signal} : undefined);
-      if (loadDraft(project.id, actor, slot)?.pendingRequestID === submittedRequestID) {
-        clearDraft(project.id, actor, slot);
-      }
+      const cleanup = draft.finish(submittedRequestID);
       if (!sessionIsActive(isSessionCurrent)) return;
       closeIfCurrent(openedGen);
-      announce(`Created ${result.item?.id || 'review request'}.`);
+      announce(`Created ${result.item?.id || 'review request'}.` + cleanup);
       if (typeof onSuccess === 'function') onSuccess(result);
     } catch (err) {
       if (err?.name === 'AbortError' || !sessionIsActive(isSessionCurrent)) {
@@ -1041,7 +1042,7 @@ export function openAskModal({
   openedGen = showModalContent({
     title: `Request review on ${post.id}`,
     body: form,
-    foot: el('div', 'foot-actions', cancelBtn, submitBtn),
+    foot: el('div', 'foot-actions', draft.note, cancelBtn, submitBtn),
   });
   scheduleFocus(bodyInput);
 }
@@ -1217,10 +1218,7 @@ export function openRespondModal({item, project, actor, signal = null, isSession
 
   const errorBox = el('div', 'modal-error');
   const createdNotice = el('div', 'created-reply-notice');
-  const draftNote = el('p', 'field-hint muted');
-  if (saved) {
-    draftNote.textContent = 'Draft restored from this browser.';
-  }
+  const draft = draftFeedback(project.id, actor, slot, saved);
 
   const scope = buildScopeBanner(project, actor, [
     {label: 'Item', value: item.id},
@@ -1313,13 +1311,7 @@ export function openRespondModal({item, project, actor, signal = null, isSession
     const hasContent = Boolean(
       data.existingPostID.trim() || data.replyBody.trim() || data.note.trim() || data.createdReplyID,
     );
-    if (hasContent) {
-      saveDraft(project.id, actor, slot, data);
-      draftNote.textContent = 'Draft saved locally.';
-    } else {
-      clearDraft(project.id, actor, slot);
-      draftNote.textContent = '';
-    }
+    draft.update(hasContent ? data : null);
   };
 
   const setMode = (next, {focusTab = false} = {}) => {
@@ -1377,8 +1369,7 @@ export function openRespondModal({item, project, actor, signal = null, isSession
   const discardBtn = el('button', 'plain small', 'Discard draft');
   discardBtn.type = 'button';
   discardBtn.addEventListener('click', () => {
-    if (inFlight) return;
-    clearDraft(project.id, actor, slot);
+    if (inFlight || !draft.discard()) return;
     postIDInput.value = '';
     replyEditor.setValue('');
     noteInput.value = '';
@@ -1387,7 +1378,6 @@ export function openRespondModal({item, project, actor, signal = null, isSession
     respondExpectedVersion = 0;
     createdReplyID = '';
     renderCreatedNotice();
-    draftNote.textContent = 'Draft cleared.';
   });
 
   form.append(
@@ -1400,7 +1390,7 @@ export function openRespondModal({item, project, actor, signal = null, isSession
     linkPane,
     newPane,
     makeField('Note (optional)', noteInput),
-    el('div', 'draft-bar', draftNote, discardBtn),
+    el('div', 'draft-bar', discardBtn),
   );
 
   const cancelBtn = el('button', 'subtle', 'Cancel');
@@ -1489,12 +1479,10 @@ export function openRespondModal({item, project, actor, signal = null, isSession
         note,
         expected_version: item.version,
       }, execOpts);
-      if (loadDraft(project.id, actor, slot)?.respondRequestID === submittedRespondRequestID) {
-        clearDraft(project.id, actor, slot);
-      }
+      const cleanup = draft.finish(submittedRespondRequestID, 'respondRequestID');
       if (!sessionIsActive(isSessionCurrent)) return;
       closeIfCurrent(openedGen);
-      announce(`Responded to ${item.id}.`);
+      announce(`Responded to ${item.id}.` + cleanup);
       if (typeof onSuccess === 'function') onSuccess(result);
     } catch (err) {
       if (err?.name === 'AbortError' || !sessionIsActive(isSessionCurrent)) {
@@ -1527,7 +1515,7 @@ export function openRespondModal({item, project, actor, signal = null, isSession
   openedGen = showModalContent({
     title: `Respond to ${item.id}`,
     body: form,
-    foot: el('div', 'foot-actions', cancelBtn, submitBtn),
+    foot: el('div', 'foot-actions', draft.note, cancelBtn, submitBtn),
     wide: true,
   });
 }
@@ -2192,8 +2180,8 @@ export function openSettingsModal({
     btn.addEventListener('click', () => {
       currentTheme = opt.value;
       updateThemeButtons();
-      if (typeof onThemeChange === 'function') onThemeChange(opt.value);
-      announce(`Theme set to ${opt.label}.`);
+      const persisted = onThemeChange?.(opt.value);
+      announce(persisted === false ? 'Theme changed for this page only.' : `Theme set to ${opt.label}.`);
     });
     themeButtons.push({value: opt.value, btn});
     themeRow.append(btn);
@@ -2233,8 +2221,8 @@ export function openSettingsModal({
   const saveActor = (e) => {
     e.preventDefault();
     const next = actorInput.value.trim() || 'human';
-    if (typeof onActorChange === 'function') onActorChange(next);
-    announce(`Author name set to ${next}.`);
+    const persisted = onActorChange?.(next);
+    announce(persisted === false ? 'Author changed for this page only.' : `Author name set to ${next}.`);
     closeModal();
   };
   form.addEventListener('submit', saveActor);

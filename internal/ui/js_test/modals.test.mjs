@@ -3076,3 +3076,56 @@ test('openRespondModal switches replyEditor back to write tab and focuses textar
   assert.ok(textarea.focusedCount >= 1);
   assert.ok(form.querySelector('.conflict-box')?.textContent.includes('Write a reply body before submitting.'));
 });
+
+test('the editor distinguishes failed saves, failed deletions and recovery', () => {
+  modals.openComposeModal({mode: 'post', project: PROJECT, actor: 'alice'});
+  const form = env.modal.querySelector('form');
+  const text = form.querySelector('textarea');
+  const note = env.modal.querySelector('.modal-foot').querySelector('.field-hint');
+  const storage = env.localStorage;
+  assert.equal(note.getAttribute('role'), 'status');
+  const unavailable = () => { throw new Error('Storage full'); };
+  try {
+    storage.setItem = unavailable;
+    dispatchInput(text, 'Do not lose my text');
+    assert.match(note.textContent, /not saved/);
+    assert.equal(note.classList.contains('error'), true);
+    delete storage.setItem;
+    dispatchInput(text, 'Recovered text');
+    assert.match(note.textContent, /saved locally/);
+    assert.equal(note.classList.contains('error'), false);
+    storage.removeItem = unavailable;
+    findButton(form, 'Discard draft').click();
+    assert.match(note.textContent, /Could not clear/);
+    assert.equal(text.value, 'Recovered text');
+    assert.equal(drafts.loadDraft(PROJECT.id, 'alice', 'post:new').body, 'Recovered text');
+    delete storage.removeItem;
+    findButton(form, 'Discard draft').click();
+    assert.match(note.textContent, /cleared/);
+    assert.equal(text.value, '');
+  } finally {
+    delete storage.setItem;
+    delete storage.removeItem;
+  }
+});
+
+test('a failed draft cleanup does not turn a confirmed post into a failed write', async () => {
+  let posted;
+  modals.openComposeModal({
+    mode: 'post', project: PROJECT, actor: 'alice',
+    onSuccess: (res) => { posted = res.post; },
+  });
+  dispatchInput(env.modal.querySelector('textarea'), 'One copy');
+  fetchImpl = async () => makeJsonResponse(200, {post: {id: 'P0017'}});
+  env.localStorage.removeItem = () => { throw new Error('Read-only'); };
+  try {
+    findButton(env.modal, 'Publish post').click();
+    await flushMicrotasks();
+    assert.equal(posted.id, 'P0017');
+    assert.equal(modals.isModalOpen(), false);
+    assert.match(env.notice.textContent, /Published P0017.+Could not remove/);
+    assert.ok(drafts.loadDraft(PROJECT.id, 'alice', 'post:new').pendingRequestID);
+  } finally {
+    delete env.localStorage.removeItem;
+  }
+});

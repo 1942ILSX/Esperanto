@@ -2,21 +2,23 @@ import assert from 'node:assert/strict';
 import {after, beforeEach, test} from 'node:test';
 
 import {
-  addSavedSearch,
   clearDraft,
   draftKey,
+  listDrafts,
+  loadDraft,
+  onDraftsChange,
+  saveDraft,
+} from '../static/drafts.js';
+import {
+  addSavedSearch,
   getActor,
   getConsumer,
   getSavedSearches,
   getTheme,
-  listDrafts,
-  loadDraft,
-  onDraftsChange,
   removeSavedSearch,
-  saveDraft,
   setActor,
   setTheme,
-} from '../static/drafts.js';
+} from '../static/preferences.js';
 
 class MemoryStorage {
   constructor() {
@@ -435,4 +437,17 @@ test('getTheme and setTheme persist light/dark, clear system, normalize invalid 
   storage.throwOnRemove = new Error('SecurityError');
   assert.equal(setTheme('system'), 'system');
   storage.throwOnRemove = null;
+});
+
+test('saved searches only report changes that were persisted', () => {
+  addSavedSearch('p1', 'first');
+  storage.throwOnSet = new Error('QuotaExceededError');
+  assert.deepEqual(addSavedSearch('p1', 'second'), ['first']);
+  assert.deepEqual(removeSavedSearch('p1', 'first'), ['first']);
+  assert.deepEqual(getSavedSearches('p1'), ['first']);
+});
+
+test('the draft storage key owns the slot even with inconsistent metadata', () => {
+  storage.setItem(draftKey('p', 'a', 'reply:P1'), JSON.stringify({slot: 'post:new', body: 'old'}));
+  assert.equal(listDrafts('p', 'a')[0].slot, 'reply:P1');
 });

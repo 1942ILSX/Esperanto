@@ -13,19 +13,17 @@ import {
   quitUI,
   sessionCapabilities,
 } from './api.js';
+import {clearDraft, listDrafts, onDraftsChange} from './drafts.js';
 import {
   addSavedSearch,
-  clearDraft,
   getActor,
   getConsumer,
   getSavedSearches,
   getTheme,
-  listDrafts,
-  onDraftsChange,
   removeSavedSearch,
   setActor,
   setTheme,
-} from './drafts.js';
+} from './preferences.js';
 import {
   announce,
   avatar,
@@ -414,7 +412,10 @@ function renderNav() {
     rmBtn.setAttribute('aria-label', `Remove saved search ${q}`);
     rmBtn.addEventListener('click', (e) => {
       e.stopPropagation();
-      removeSavedSearch(state.session.project.id, q);
+      if (removeSavedSearch(state.session.project.id, q).includes(q)) {
+        announce('Could not remove the saved search.');
+        return;
+      }
       renderNav();
       if (state.route.view === 'search' && state.route.arg === q) {
         renderSearchView(q, ++state.routeToken);
@@ -902,8 +903,8 @@ function renderDraftsView() {
     }, 'compose', 'primary small');
 
     const discardBtn = button('Discard', () => {
-      clearDraft(state.session.project.id, state.actor, draft.slot);
-      announce('Draft discarded.');
+      const cleared = clearDraft(state.session.project.id, state.actor, draft.slot);
+      announce(cleared ? 'Draft discarded.' : 'Could not discard this draft.');
     }, 'close', 'plain small');
 
     return el('article', 'info-card draft-card',
@@ -1014,13 +1015,13 @@ async function renderSearchView(query, token) {
       renderSearchView(query, ++state.routeToken);
     }),
     makeChip(isSaved ? 'Saved' : 'Save search', isSaved, () => {
-      if (isSaved) {
-        removeSavedSearch(state.session.project.id, query);
-        announce('Removed saved search.');
-      } else {
-        addSavedSearch(state.session.project.id, query);
-        announce('Search saved.');
+      const update = isSaved ? removeSavedSearch : addSavedSearch;
+      const saved = update(state.session.project.id, query).includes(query);
+      if (isSaved === saved) {
+        announce('Could not update saved searches. Check browser storage.');
+        return;
       }
+      announce(saved ? 'Search saved.' : 'Removed saved search.');
       renderNav();
       renderSearchView(query, ++state.routeToken);
     }),
@@ -1277,18 +1278,24 @@ export function applyTheme(mode) {
   renderAppearance();
 }
 
+function changeTheme(mode) {
+  applyTheme(setTheme(mode));
+  return getTheme() === mode;
+}
+
 function openSettings() {
   openSettingsModal({
     session: state.session,
     actor: state.actor,
-    theme: getTheme(),
+    theme: document.documentElement.dataset.theme || 'system',
     onActorChange: (next) => {
       state.actor = setActor(state.session.project.id, next);
       renderAccountButton();
       renderNav();
       refreshCurrent();
+      return getActor(state.session.project.id) === state.actor;
     },
-    onThemeChange: (next) => applyTheme(setTheme(next)),
+    onThemeChange: changeTheme,
     onSignOut: async () => {
       stopHeartbeat();
       const pending = logout();
@@ -1458,7 +1465,7 @@ function wireWorkspaceControls() {
   byId('account').addEventListener('click', openSettings);
   byId('help').addEventListener('click', openShortcutsModal);
   byId('appearance').addEventListener('click', () => {
-    applyTheme(setTheme(usesDarkPalette() ? 'light' : 'dark'));
+    if (!changeTheme(usesDarkPalette() ? 'light' : 'dark')) announce('Theme changed for this page only.');
   });
   window.matchMedia?.('(prefers-color-scheme: dark)')?.addEventListener?.('change', renderAppearance);
   byId('new-post').addEventListener('click', openNewPost);

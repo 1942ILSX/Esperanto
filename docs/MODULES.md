@@ -47,6 +47,9 @@ Config provider 按需返回 `Paths`、`Identity`、`DefaultProject`。显式 `-
 默认 provider 只在合并和原子替换期间持有 `config.lock`。
 
 Browser 无权读取 host profile。Display author 不改变 principal。
+[Browser preferences](../internal/ui/static/preferences.js) 和 [drafts](../internal/ui/static/drafts.js)
+各自处理数据格式，通过 [storage.js](../internal/ui/static/storage.js) 读写非敏感的 UI 状态。
+Session token 只由 [api.js](../internal/ui/static/api.js) 管理。
 不同 origin 不共享 draft。远端 alias 不可用时保留错误，不创建同名 local project。
 
 ## Backend

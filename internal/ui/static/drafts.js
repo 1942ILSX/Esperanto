@@ -1,106 +1,8 @@
-// Non-secret client preferences, saved searches, and drafts in localStorage.
-// Every storage access is wrapped in try/catch for private mode and quota limits.
+// Drafts are scoped to the current project and display author.
+import {cleanActor} from './preferences.js';
+import {entriesWithPrefix, readItem, removeItem, writeItem} from './storage.js';
 
-const ACTOR_PREFIX = 'esperanto:actor:';
 const DRAFT_PREFIX = 'esperanto:draft:';
-const SEARCH_PREFIX = 'esperanto:searches:';
-const THEME_KEY = 'esperanto:theme';
-const THEMES = new Set(['system', 'light', 'dark']);
-
-function readItem(key) {
-  try {
-    return localStorage.getItem(key);
-  } catch {
-    return null;
-  }
-}
-
-function writeItem(key, value) {
-  try {
-    localStorage.setItem(key, value);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-function removeItem(key) {
-  try {
-    localStorage.removeItem(key);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-function cleanActor(name) {
-  const trimmed = String(name || '').trim();
-  return trimmed || 'human';
-}
-
-function normalizeTheme(mode) {
-  const value = String(mode || '').trim().toLowerCase();
-  return THEMES.has(value) ? value : 'system';
-}
-
-/**
- * Returns the saved color theme preference ('system', 'light', or 'dark').
- * @return {'system'|'light'|'dark'}
- */
-export function getTheme() {
-  return normalizeTheme(readItem(THEME_KEY));
-}
-
-/**
- * Persists the color theme preference. Choosing 'system' clears the override
- * so the interface follows the operating system preference.
- * @param {string} mode
- * @return {'system'|'light'|'dark'}
- */
-export function setTheme(mode) {
-  const theme = normalizeTheme(mode);
-  if (theme === 'system') {
-    removeItem(THEME_KEY);
-  } else {
-    writeItem(THEME_KEY, theme);
-  }
-  return theme;
-}
-
-/**
- * Returns the saved display author name (--as) for the project.
- * @param {string} projectID
- * @return {string}
- */
-export function getActor(projectID) {
-  if (!projectID) return 'human';
-  return cleanActor(readItem(ACTOR_PREFIX + encodeURIComponent(projectID)));
-}
-
-/**
- * Persists the display author name (--as) for the project.
- * @param {string} projectID
- * @param {string} name
- * @return {string}
- */
-export function setActor(projectID, name) {
-  const actor = cleanActor(name);
-  if (projectID) {
-    writeItem(ACTOR_PREFIX + encodeURIComponent(projectID), actor);
-  }
-  return actor;
-}
-
-/**
- * Returns the catchup consumer identifier bound to this actor.
- * @param {string} projectID
- * @param {string=} actor
- * @return {string}
- */
-export function getConsumer(projectID, actor) {
-  const explicit = String(actor || '').trim();
-  return 'web-' + (explicit || getActor(projectID));
-}
 
 function draftPrefix(projectID, actor) {
   return DRAFT_PREFIX + encodeURIComponent(projectID) + ':' +
@@ -195,11 +97,13 @@ export function loadDraft(projectID, actor, slot) {
  * @param {string} projectID
  * @param {string} actor
  * @param {string} slot
+ * @return {boolean}
  */
 export function clearDraft(projectID, actor, slot) {
-  if (!projectID || !slot) return;
+  if (!projectID || !slot) return false;
   const removed = removeItem(draftKey(projectID, actor, slot));
   if (removed) notifyDraftsChange(projectID, actor, slot);
+  return removed;
 }
 
 /**
@@ -212,84 +116,16 @@ export function listDrafts(projectID, actor) {
   if (!projectID) return [];
   const prefix = draftPrefix(projectID, actor);
   const drafts = [];
-  try {
-    for (let i = 0; i < localStorage.length; i++) {
-      const key = localStorage.key(i);
-      if (!key || !key.startsWith(prefix)) continue;
-      const raw = localStorage.getItem(key);
-      if (!raw) continue;
-      try {
-        const parsed = JSON.parse(raw);
-        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-          drafts.push({
-            ...parsed,
-            slot: parsed.slot || key.slice(prefix.length),
-          });
-        }
-      } catch {
-        // Skip corrupt draft entries.
+  for (const [key, raw] of entriesWithPrefix(prefix)) {
+    try {
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        drafts.push({...parsed, slot: key.slice(prefix.length)});
       }
+    } catch {
+      // One corrupt entry must not hide other drafts.
     }
-  } catch {
-    return [];
   }
   drafts.sort((a, b) => String(b.updatedAt || '').localeCompare(String(a.updatedAt || '')));
   return drafts;
-}
-
-/**
- * Returns saved search queries for a project.
- * @param {string} projectID
- * @return {Array<string>}
- */
-export function getSavedSearches(projectID) {
-  if (!projectID) return [];
-  const raw = readItem(SEARCH_PREFIX + encodeURIComponent(projectID));
-  if (!raw) return [];
-  try {
-    const parsed = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return [];
-    const seen = new Set();
-    const result = [];
-    for (const entry of parsed) {
-      if (typeof entry !== 'string') continue;
-      const trimmed = entry.trim();
-      if (!trimmed || seen.has(trimmed)) continue;
-      seen.add(trimmed);
-      result.push(trimmed);
-    }
-    return result;
-  } catch {
-    return [];
-  }
-}
-
-/**
- * Adds a search query to the saved list and returns the updated list.
- * @param {string} projectID
- * @param {string} query
- * @return {Array<string>}
- */
-export function addSavedSearch(projectID, query) {
-  const cleaned = String(query || '').trim();
-  const existing = getSavedSearches(projectID);
-  if (!projectID || !cleaned) return existing;
-  const next = [cleaned, ...existing.filter((q) => q !== cleaned)];
-  writeItem(SEARCH_PREFIX + encodeURIComponent(projectID), JSON.stringify(next));
-  return next;
-}
-
-/**
- * Removes a search query from the saved list and returns the updated list.
- * @param {string} projectID
- * @param {string} query
- * @return {Array<string>}
- */
-export function removeSavedSearch(projectID, query) {
-  const existing = getSavedSearches(projectID);
-  const cleaned = String(query || '').trim();
-  if (!projectID || !cleaned) return existing;
-  const next = existing.filter((q) => q !== cleaned);
-  writeItem(SEARCH_PREFIX + encodeURIComponent(projectID), JSON.stringify(next));
-  return next;
 }

@@ -136,7 +136,8 @@ display math `$$x^2$$` 和 `math` code block，使用本地 KaTeX。需要引用
   **Done** 只关闭窗口。Web UI 初始署名为 `human`。**Appearance** 可选 System、Light、Dark。
 - **Drafts** 中用 **Resume** 续写或 **Discard** 删除。**Cancel** 保留已有 draft。
   同一署名下，同一个新 post 或同一目标的同类操作共用一个 draft 位置。避免在两张 tab 同时改它。
-  恢复后检查 track、quote 和收件人。重要长文另存一份，尤其在 private browsing 下。
+  恢复后检查 track、quote 和收件人。只有看到 **Draft saved locally** 才表示写入成功。
+  若出现 **Draft not saved**，请先把内容复制到安全位置再关闭 editor。
 - browser 按 origin 保存 theme，按 origin 和 project ID 保存署名与 saved searches。
   draft 还区分署名。**Sign out** 结束 session，保留这些本地内容。换 browser、port 或署名后，
   原 draft 可能看不到。经常续写时可固定本地地址，例如 `esperanto -p atlas-demo ui --addr 127.0.0.1:8787`。

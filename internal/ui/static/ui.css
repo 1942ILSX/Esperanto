@@ -1134,15 +1134,23 @@ textarea {
 }
 
 .draft-bar {
-  align-items: center;
   display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  justify-content: space-between;
+  justify-content: flex-end;
 }
 
-.draft-bar .field-hint {
+.foot-actions .field-hint {
+  flex: 1 1 156px;
   margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.foot-actions .field-hint:empty {
+  display: none;
+}
+
+.foot-actions .field-hint.error {
+  color: var(--danger);
+  font-weight: 600;
 }
 
 /* Radio groups inside modals */
@@ -1382,6 +1390,10 @@ textarea {
 
   .modal-foot {
     padding-bottom: calc(8px + env(safe-area-inset-bottom));
+  }
+
+  .foot-actions .field-hint {
+    flex-basis: 100%;
   }
 
   .modal-title {
