@@ -468,9 +468,7 @@ function makePostRow(post) {
   btn.dataset.kind = 'post';
   btn.dataset.id = post.id;
   btn.title = post.title;
-  if (state.route.view === 'post' && state.route.arg === post.id) {
-    btn.classList.add('selected');
-  }
+  setRowSelection(btn);
   btn.addEventListener('click', () => navigate(`#post/${post.id}`));
 
   const tags = el('div', 'tag-row',
@@ -499,9 +497,7 @@ function makeItemRow(item) {
   btn.dataset.kind = 'item';
   btn.dataset.id = item.id;
   btn.title = item.body;
-  if (state.route.view === 'item' && state.route.arg === item.id) {
-    btn.classList.add('selected');
-  }
+  setRowSelection(btn);
   btn.addEventListener('click', () => navigate(`#item/${item.id}`));
 
   const top = el('div', 'row-top',
@@ -1348,11 +1344,16 @@ async function refreshCurrent() {
   await Promise.all(tasks);
 }
 
+function setRowSelection(row) {
+  const selected = row.dataset.kind === state.route.view && row.dataset.id === state.route.arg;
+  row.classList.toggle('selected', selected);
+  if (selected) row.setAttribute('aria-current', 'true');
+  else row.removeAttribute('aria-current');
+}
+
 function markSelectedRows() {
   for (const row of byId('rows').querySelectorAll('.row-card')) {
-    const isMatch = (state.route.view === 'post' && row.dataset.kind === 'post' && row.dataset.id === state.route.arg) ||
-      (state.route.view === 'item' && row.dataset.kind === 'item' && row.dataset.id === state.route.arg);
-    row.classList.toggle('selected', isMatch);
+    setRowSelection(row);
   }
 }
 
@@ -1392,6 +1393,11 @@ async function onRouteChange() {
     markSelectedRows();
     renderNav();
     if (prevView !== 'detail' || targetChanged) {
+      // The split layout reflows long rows. Keep the open record in view
+      // without moving focus away from the reader or scrolling a hidden list.
+      if (!singlePaneReader()) {
+        byId('rows').querySelector('.selected')?.scrollIntoView({block: 'nearest'});
+      }
       byId('detail-title')?.focus?.({preventScroll: true});
     }
     if (!byId('rows').childNodes.length) {
@@ -1462,7 +1468,11 @@ function moveActiveRow(delta) {
     return;
   }
   const focused = rows.indexOf(document.activeElement);
-  if (focused >= 0) state.activeRowIndex = focused;
+  if (focused >= 0) {
+    state.activeRowIndex = focused;
+  } else if (byId('workspace').dataset.view === 'detail') {
+    state.activeRowIndex = rows.findIndex((row) => row.classList.contains('selected'));
+  }
   const next = state.activeRowIndex < 0 ?
     (delta > 0 ? 0 : rows.length - 1) :
     Math.max(0, Math.min(rows.length - 1, state.activeRowIndex + delta));

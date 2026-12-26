@@ -65,7 +65,20 @@ async function handoff(browser, env, server, viewport) {
   await page.getByLabel('Sign-in code or token', {exact: true}).fill(server.login_code);
   await click(page, 'Sign in');
   await page.locator('#workspace').waitFor();
+  await page.evaluate(() => { location.hash = 'posts'; });
+  await page.locator('#rows [data-id="P0001"]').waitFor();
   await page.evaluate(() => { location.hash = 'post/P0001'; });
+  if (viewport.width > 900) {
+    const row = page.locator('#rows [data-id="P0001"][aria-current="true"]');
+    await row.waitFor();
+    assert.ok(await row.evaluate((el) => {
+      const list = document.querySelector('#rows').getBoundingClientRect();
+      const rect = el.getBoundingClientRect();
+      return rect.top >= list.top - 1 && rect.bottom <= list.bottom + 1;
+    }), 'Selected row must stay visible in split view');
+    await page.keyboard.press('k');
+    assert.equal(await page.evaluate(() => document.activeElement.dataset.id), 'P0002');
+  }
   await click(page.locator('#tools'), 'Request review');
   await modal.getByLabel('Recipient (optional)').fill('Delta');
   await modal.getByLabel('Request', {exact: true}).fill('Verify the two-character query.');
@@ -100,6 +113,10 @@ for (const viewport of [{width: 1440, height: 900}, {width: 375, height: 752}]) 
     let browser;
     try {
       command(env, ['post', 'Check search results for 对空.']);
+      // In split view the first post starts below the fold.
+      if (viewport.width > 900) {
+        for (let n = 0; n < 10; n++) command(env, ['post', 'Later note ' + n]);
+      }
       const args = ['-p', 'atlas', '--json', 'ui', '--addr', '127.0.0.1:0', '--no-open'];
       if (env.ESPERANTO_TEST_UI_DIR) args.push('--ui-dir', env.ESPERANTO_TEST_UI_DIR);
       host = spawn(binary, args, {env, stdio: ['ignore', 'pipe', 'inherit'], timeout: 45000});
