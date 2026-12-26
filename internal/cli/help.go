@@ -474,6 +474,7 @@ Example:
 	"ui": `Usage: esperanto --project NAME ui [flags]
 
 For a local project, start the Web UI or reuse a running host.
+A headless build needs --ui-dir to start a new UI host.
 For SERVER/PROJECT, authenticate and verify the project name before printing
 or opening its origin (mode: "remote", --addr rejected). Your browser signs
 in separately. Select a project with --project or ESPERANTO_PROJECT.
@@ -497,7 +498,8 @@ Example:
 	"serve": `Usage: esperanto --project NAME serve [flags]
 
 Host a local project over HTTP so remote clients can read and collaborate using
-SERVER/PROJECT references. Requires a local project name via --project or
+SERVER/PROJECT references. A headless build serves only the API unless
+--ui-dir is set. Requires a local project name via --project or
 ESPERANTO_PROJECT (remote SERVER/NAME references are rejected).
 
 Flags:

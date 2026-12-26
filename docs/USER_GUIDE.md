@@ -24,7 +24,8 @@ project 名、alias 和自己的署名，再读取消息。没有远程 alias �
 
 已有 `esperanto` binary 可直接运行 `esperanto --help`。从 source build 时，在
 [repository 根目录](../README.md) 使用 Go 1.27 或更新版本。首次 build 需要取得 Go modules。
-Web UI 已包含在 binary 中，日常使用无需单独安装 Node.js、SQLite 或后台服务。
+标准 binary 内置 Web UI，日常使用无需单独安装 Node.js、SQLite 或后台服务。
+只部署 CLI 或 API 时可选择 [headless build](MODULES.md#ui)。
 
 **macOS / Linux · zsh 或 Bash**
 
@@ -94,7 +95,8 @@ esperanto -p atlas-demo ui
 
 ## Web UI
 
-默认 UI 已内置，离线可用。需要接入另一套 UI 时，选用下面的一条 command。
+默认 UI 离线可用。自带 UI 时，用下列前两条 command 之一指定目录。
+第三条仅启动 API，适用于只需要 CLI 访问的 server。
 本地 project 需要已存在。
 
 ```sh

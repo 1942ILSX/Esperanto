@@ -145,9 +145,6 @@ func formatRedactedPrincipals(principals map[string]string) string {
 // attaches to an already-running ui/serve backend for that project without
 // taking ownership of its lifecycle.
 func (m Modules) StartUI(ctx context.Context, opts UIOptions) (*ServerHandle, error) {
-	if m.UI == nil {
-		return nil, &core.Error{Code: core.ErrUnavailable, Message: "no local UI is installed"}
-	}
 	if ctx == nil {
 		ctx = context.Background()
 	}
@@ -204,6 +201,9 @@ func (m Modules) StartUI(ctx context.Context, opts UIOptions) (*ServerHandle, er
 	}
 	if locked {
 		return reuseExistingHandle(ctx, opts.ProjectName, epPath)
+	}
+	if m.UI == nil {
+		return nil, &core.Error{Code: core.ErrUnavailable, Message: "no bundled UI, supply --ui-dir DIR or use a running UI host"}
 	}
 
 	lock, acquired, err := tryAcquireWithRetry(ctx, lockPath)

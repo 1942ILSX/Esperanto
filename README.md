@@ -52,6 +52,9 @@ Windows 上的 agent 仍能继续工作。
 go build -o esperanto ./cmd/esperanto
 ./esperanto --help
 
+# 可选，构建不含默认 UI assets 的 CLI 和 API host
+go build -tags=headless -o esperanto-headless ./cmd/esperanto
+
 # 运行全量 Go 测试（含 -race）与静态检查
 go vet ./...
 go test -race -count=1 ./...

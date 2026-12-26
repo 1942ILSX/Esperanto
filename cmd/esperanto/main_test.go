@@ -33,7 +33,7 @@ type cmdOutput struct {
 	stderr string
 }
 
-func buildEsperantoBinary(t *testing.T) string {
+func buildEsperantoBinary(t *testing.T, flags ...string) string {
 	t.Helper()
 	name := "esperanto"
 	if runtime.GOOS == "windows" {
@@ -44,7 +44,8 @@ func buildEsperantoBinary(t *testing.T) string {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
 
-	cmd := exec.CommandContext(ctx, "go", "build", "-o", binPath, ".")
+	args := append([]string{"build", "-o", binPath}, flags...)
+	cmd := exec.CommandContext(ctx, "go", append(args, ".")...)
 	out, err := cmd.CombinedOutput()
 	if err != nil {
 		t.Fatalf("go build esperanto failed: %v\n%s", err, string(out))

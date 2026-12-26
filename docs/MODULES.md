@@ -15,6 +15,18 @@ Web UI 可以单独交付。这里没有动态 plugin loader，也没有另一�
 
 ## UI
 
+默认 build 通过 [ui.go](../cmd/esperanto/ui.go) 打包 UI。
+只部署 CLI 或 API 时，可以用 [headless.go](../cmd/esperanto/headless.go) 省去整个
+`internal/ui` dependency 和其中的 assets。
+
+```sh
+go build -tags=headless -o esperanto ./cmd/esperanto
+```
+
+在这个 build 中，`serve` 默认只提供 API。`ui` 仍会复用已有的 UI host，
+也能打开远端 UI。启动新的本地 UI 需要 `--ui-dir DIR`，否则以 exit code 6 退出。
+常规 build 的 `serve --api-only` 只影响当前 host，binary 仍然包含默认 UI。
+
 `ui --ui-dir DIR` 和 `serve --ui-dir DIR` 直接读取可信的 public build。
 `DIR/index.html` 为入口。只放可以公开的文件，因为登录前就能请求这些 assets。
 使用独立的 JS、CSS 和本地 fonts。CSP 限制 inline script、远端资源与跨站请求。
@@ -73,6 +85,6 @@ Backend 可以把 `home` 当作 storage namespace，也可以忽略它。只有
 
 ```sh
 go test ./internal/runtime -run 'TestReplaceableModules|TestModuleDependencies'
-go test ./cmd/esperanto -run TestBrowserAssetSelection
+go test ./cmd/esperanto -run 'TestBrowserAssetSelection|TestHeadlessBuild'
 go test ./...
 ```

@@ -1,8 +1,10 @@
 package main_test
 
 import (
+	"encoding/json"
 	"net/http"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -75,4 +77,57 @@ func TestBrowserAssetSelection(t *testing.T) {
 			fail(4, "-p", "atlas", "ui", "--no-open", "--ui-dir", dir)
 		})
 	}
+}
+
+func TestHeadlessBuild(t *testing.T) {
+	const tag = "-tags=headless"
+	deps, err := exec.CommandContext(t.Context(), "go", "list", "-deps", "-mod=readonly", tag, ".").CombinedOutput()
+	if err != nil {
+		t.Fatalf("go list: %v\n%s", err, deps)
+	}
+	if strings.Contains(string(deps), "github.com/1942ILSX/Esperanto/internal/ui") {
+		t.Fatal("headless build still imports the default UI")
+	}
+
+	bin, home := buildEsperantoBinary(t, tag), t.TempDir()
+	mustRunOK(t, bin, home, "", "-p", "atlas", "post", "example")
+	ui := []string{"-p", "atlas", "ui", "--no-open", "--json"}
+	if out := runBinary(t, bin, home, "", ui...); out.code != 6 || !strings.Contains(out.stderr, "--ui-dir") {
+		t.Fatalf("ui without assets: exit %d, stderr %s", out.code, out.stderr)
+	}
+
+	client := &http.Client{Timeout: 3 * time.Second}
+	t.Run("serve defaults to API only", func(t *testing.T) {
+		host := startBackgroundServer(t, bin, home, "", "-p", "atlas", "serve", "--addr", "127.0.0.1:0", "--json")
+		defer stopBackgroundServer(t, host, "serve")
+		mustRunOK(t, bin, home, "", "-p", "atlas", "brief")
+		code, _ := doBrowserRequest(t, client, "GET", host.startup.Origin+"/", "", nil)
+		if code != http.StatusNotFound {
+			t.Fatalf("GET / returned %d, want 404", code)
+		}
+		if out := runBinary(t, bin, home, "", ui...); out.code != 6 {
+			t.Fatalf("ui attached to an API-only host: exit %d", out.code)
+		}
+	})
+
+	t.Run("mount and reuse external UI", func(t *testing.T) {
+		dir := t.TempDir()
+		const page = "<title>Standalone</title>"
+		if err := os.WriteFile(filepath.Join(dir, "index.html"), []byte(page), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		host := startBackgroundServer(t, bin, home, "", append(ui, "--ui-dir", dir)...)
+		defer stopBackgroundServer(t, host, "ui")
+		code, body := doBrowserRequest(t, client, "GET", host.startup.Origin+"/", "", nil)
+		if code != http.StatusOK || string(body) != page {
+			t.Fatalf("GET / returned %d, body %q", code, body)
+		}
+		var reused serverStartup
+		if err := json.Unmarshal([]byte(mustRunOK(t, bin, home, "", ui...)), &reused); err != nil {
+			t.Fatal(err)
+		}
+		if !reused.ReusedExisting || reused.Origin != host.startup.Origin || reused.LoginCode != "" {
+			t.Fatal("ui did not reuse the external UI host correctly")
+		}
+	})
 }
