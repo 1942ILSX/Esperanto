@@ -2176,3 +2176,34 @@ func TestOversizedPageReturnsTooLarge(t *testing.T) {
 		t.Fatalf("oversized result produced status %d, error %v", w.Code, problem.Error)
 	}
 }
+
+// encoding/json replaces invalid UTF-8 with U+FFFD. Reject it before sending
+// the request so hosted and direct writes preserve the same user content.
+func TestClientPreservesText(t *testing.T) {
+	var requests atomic.Int32
+	const text = "协作、é、🌍 and a literal replacement character \uFFFD"
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requests.Add(1)
+		var req core.Request
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.Body != text {
+			t.Errorf("unexpected request body: %q, %v", req.Body, err)
+		}
+		w.Header().Set(VersionHeader, APIVersion)
+		respond(w, http.StatusOK, core.Result{Project: testProject, SchemaVersion: core.SchemaVersion, RequestID: req.RequestID})
+	}))
+	defer server.Close()
+	client, err := NewClient(ClientConfig{Project: testProject, Token: testToken, Origin: server.URL})
+	if err != nil {
+		t.Fatal(err)
+	}
+	req := core.Request{Op: core.OpPost, Body: "a\xffb", RequestID: "note-1"}
+	_, err = client.Execute(t.Context(), req)
+	var ce *core.Error
+	if !errors.As(err, &ce) || ce.Code != core.ErrInvalid || ce.RequestID != req.RequestID || requests.Load() != 0 {
+		t.Fatalf("malformed text: requests=%d, err=%+v", requests.Load(), ce)
+	}
+	req.Body = text
+	if _, err := client.Execute(t.Context(), req); err != nil || requests.Load() != 1 {
+		t.Fatalf("valid UTF-8: requests=%d, err=%v", requests.Load(), err)
+	}
+}

@@ -169,6 +169,9 @@ func (c *Client) Execute(ctx context.Context, req core.Request) (core.Result, er
 			RequestID: req.RequestID,
 		}
 	}
+	if err := req.ValidateText(); err != nil {
+		return core.Result{}, &core.Error{Code: core.ErrInvalid, Message: err.Error(), RequestID: req.RequestID}
+	}
 	payload, err := encode(req)
 	if err != nil {
 		return core.Result{}, &core.Error{

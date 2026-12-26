@@ -90,12 +90,18 @@ func firstNonEmpty(values ...string) string {
 	return ""
 }
 
-func normalizeID(raw string) string {
+// strings.ToUpper and strings.ToLower can replace malformed bytes. Keep
+// those bytes intact for validation before doing any case conversion.
+func normalizeCase(raw string, convert func(string) string) string {
 	trimmed := strings.TrimSpace(raw)
 	if !utf8.ValidString(trimmed) {
 		return trimmed
 	}
-	return strings.ToUpper(trimmed)
+	return convert(trimmed)
+}
+
+func normalizeID(raw string) string {
+	return normalizeCase(raw, strings.ToUpper)
 }
 
 func matchesPrefixDigits(s string, prefix byte) bool {
@@ -155,7 +161,7 @@ func appendUnique(slice []string, val string) []string {
 }
 
 func normalizeOp(op string) string {
-	return strings.ToLower(strings.TrimSpace(op))
+	return normalizeCase(op, strings.ToLower)
 }
 
 func normalizeRequest(req Request) Request {
@@ -165,15 +171,15 @@ func normalizeRequest(req Request) Request {
 	req.Track = strings.TrimSpace(req.Track)
 	req.Target = normalizeID(req.Target)
 	req.PostID = normalizeID(req.PostID)
-	req.Kind = strings.ToLower(strings.TrimSpace(req.Kind))
-	req.Relation = strings.ToLower(strings.TrimSpace(req.Relation))
-	req.Disposition = strings.ToUpper(strings.TrimSpace(req.Disposition))
-	req.Reason = strings.ToLower(strings.TrimSpace(req.Reason))
+	req.Kind = normalizeCase(req.Kind, strings.ToLower)
+	req.Relation = normalizeCase(req.Relation, strings.ToLower)
+	req.Disposition = normalizeCase(req.Disposition, strings.ToUpper)
+	req.Reason = normalizeCase(req.Reason, strings.ToLower)
 	if req.Op == OpReopen && req.Reason == "" {
 		req.Reason = ReopenRegression
 	}
-	req.Status = strings.ToUpper(strings.TrimSpace(req.Status))
-	req.Filter = strings.ToLower(strings.TrimSpace(req.Filter))
+	req.Status = normalizeCase(req.Status, strings.ToUpper)
+	req.Filter = normalizeCase(req.Filter, strings.ToLower)
 	req.To = strings.TrimSpace(req.To)
 	req.Consumer = strings.TrimSpace(req.Consumer)
 	req.Title = strings.TrimSpace(req.Title)
@@ -357,17 +363,47 @@ func validateBounds(req Request) error {
 		if len(ref) > maxRefItemBytes {
 			return invalidf("ref entry exceeds %d bytes", maxRefItemBytes)
 		}
-		if strings.IndexByte(ref, 0) >= 0 {
-			return invalidf("ref entry must not contain null bytes")
-		}
-		if !utf8.ValidString(ref) {
-			return invalidf("ref entry must be valid UTF-8")
+	}
+	if len(req.Cites) > maxEdgeIDsCount {
+		return invalidf("cites exceeds %d entries", maxEdgeIDsCount)
+	}
+	if len(req.Supports) > maxEdgeIDsCount {
+		return invalidf("supports exceeds %d entries", maxEdgeIDsCount)
+	}
+	if len(req.Challenges) > maxEdgeIDsCount {
+		return invalidf("challenges exceeds %d entries", maxEdgeIDsCount)
+	}
+	for _, group := range []struct {
+		name string
+		ids  []string
+	}{
+		{"cites", req.Cites},
+		{"supports", req.Supports},
+		{"challenges", req.Challenges},
+	} {
+		for _, id := range group.ids {
+			if len(id) > maxIDBytes {
+				return invalidf("%s entry exceeds %d bytes", group.name, maxIDBytes)
+			}
 		}
 	}
+	return req.ValidateText()
+}
+
+// ValidateText rejects invalid UTF-8 and embedded null bytes. Call before
+// JSON encoding, which can silently replace invalid bytes with U+FFFD.
+func (req Request) ValidateText() error {
 	for _, f := range []struct {
 		name string
 		val  string
 	}{
+		{"op", req.Op},
+		{"request_id", req.RequestID},
+		{"kind", req.Kind},
+		{"relation", req.Relation},
+		{"disposition", req.Disposition},
+		{"status", req.Status},
+		{"filter", req.Filter},
 		{"actor", req.Actor},
 		{"author", req.Author},
 		{"consumer", req.Consumer},
@@ -396,31 +432,20 @@ func validateBounds(req Request) error {
 			return invalidf("%s must be valid UTF-8", f.name)
 		}
 	}
-	if len(req.Cites) > maxEdgeIDsCount {
-		return invalidf("cites exceeds %d entries", maxEdgeIDsCount)
-	}
-	if len(req.Supports) > maxEdgeIDsCount {
-		return invalidf("supports exceeds %d entries", maxEdgeIDsCount)
-	}
-	if len(req.Challenges) > maxEdgeIDsCount {
-		return invalidf("challenges exceeds %d entries", maxEdgeIDsCount)
-	}
 	for _, group := range []struct {
-		name string
-		ids  []string
+		name   string
+		values []string
 	}{
+		{"ref", req.Refs},
 		{"cites", req.Cites},
 		{"supports", req.Supports},
 		{"challenges", req.Challenges},
 	} {
-		for _, id := range group.ids {
-			if len(id) > maxIDBytes {
-				return invalidf("%s entry exceeds %d bytes", group.name, maxIDBytes)
-			}
-			if strings.IndexByte(id, 0) >= 0 {
+		for _, value := range group.values {
+			if strings.IndexByte(value, 0) >= 0 {
 				return invalidf("%s entry must not contain null bytes", group.name)
 			}
-			if !utf8.ValidString(id) {
+			if !utf8.ValidString(value) {
 				return invalidf("%s entry must be valid UTF-8", group.name)
 			}
 		}
