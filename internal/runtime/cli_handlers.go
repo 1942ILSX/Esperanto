@@ -10,9 +10,10 @@ import (
 	"strings"
 	"time"
 
+	"github.com/1942ILSX/Esperanto/backend"
+	"github.com/1942ILSX/Esperanto/config"
+	"github.com/1942ILSX/Esperanto/core"
 	"github.com/1942ILSX/Esperanto/internal/cli"
-	"github.com/1942ILSX/Esperanto/internal/config"
-	"github.com/1942ILSX/Esperanto/internal/core"
 	"github.com/1942ILSX/Esperanto/internal/web"
 )
 
@@ -106,6 +107,9 @@ func (m Modules) runUICommand(ctx context.Context, app *cli.App, ref config.Proj
 		return nil
 	}
 
+	if m.Backend == nil {
+		return backend.Unavailable()
+	}
 	paths, err := app.ResolvePaths()
 	if err != nil {
 		code := core.ErrInternal
@@ -235,6 +239,9 @@ func (m Modules) runServeCommand(ctx context.Context, app *cli.App, ref config.P
 	}
 	generated := token == ""
 
+	if m.Backend == nil {
+		return backend.Unavailable()
+	}
 	paths, err := app.ResolvePaths()
 	if err != nil {
 		code := core.ErrInternal

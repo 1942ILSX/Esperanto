@@ -8,10 +8,10 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/1942ILSX/Esperanto/internal/backend"
+	"github.com/1942ILSX/Esperanto/backend"
+	"github.com/1942ILSX/Esperanto/config"
+	"github.com/1942ILSX/Esperanto/core"
 	"github.com/1942ILSX/Esperanto/internal/cli"
-	"github.com/1942ILSX/Esperanto/internal/config"
-	"github.com/1942ILSX/Esperanto/internal/core"
 	"github.com/1942ILSX/Esperanto/internal/filelock"
 	"github.com/1942ILSX/Esperanto/internal/web"
 )
@@ -53,6 +53,9 @@ func (c *HybridConnector) Open(ctx context.Context, ref config.ProjectRef, creat
 			return cli.Session{}, &core.Error{Code: core.ErrInternal, Message: "configure remote client"}
 		}
 		return cli.Session{Executor: client, Mode: "remote", Close: func() error { return nil }}, nil
+	}
+	if c.backend == nil {
+		return cli.Session{}, backend.Unavailable()
 	}
 	paths, err := c.settings.Paths()
 	if err != nil {

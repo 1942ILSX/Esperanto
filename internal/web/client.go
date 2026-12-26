@@ -10,7 +10,7 @@ import (
 	"net/url"
 	"time"
 
-	"github.com/1942ILSX/Esperanto/internal/core"
+	"github.com/1942ILSX/Esperanto/core"
 )
 
 const retryHint = "server unreachable or response interrupted; if this was a write, retry with the same --request-id"

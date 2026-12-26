@@ -21,7 +21,7 @@ import (
 
 	_ "modernc.org/sqlite"
 
-	"github.com/1942ILSX/Esperanto/internal/core"
+	"github.com/1942ILSX/Esperanto/core"
 	"github.com/1942ILSX/Esperanto/internal/filelock"
 	rt "github.com/1942ILSX/Esperanto/internal/runtime"
 	"github.com/1942ILSX/Esperanto/internal/sqlite"

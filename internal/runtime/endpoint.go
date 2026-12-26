@@ -9,7 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/1942ILSX/Esperanto/internal/core"
+	"github.com/1942ILSX/Esperanto/core"
 )
 
 // EndpointInfo describes a running local ui or serve backend for host-local

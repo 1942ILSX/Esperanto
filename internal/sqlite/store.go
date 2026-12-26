@@ -15,7 +15,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/1942ILSX/Esperanto/internal/core"
+	"github.com/1942ILSX/Esperanto/core"
 	moderncsqlite "modernc.org/sqlite" // Register the pure-Go SQLite database/sql driver.
 	sqliteLib "modernc.org/sqlite/lib"
 )

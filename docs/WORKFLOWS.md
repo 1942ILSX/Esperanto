@@ -2,7 +2,7 @@
 
 **设计目标是让同一项工作在换人、换模型、换 session 后仍能继续。** 人需要看清来龙去脉并能直接参与，agent 需要准确、有限、可重复读取的上下文。两者共享同一套对象、操作和权限判断。
 
-以下工作流已在 macOS `arm64`（`go1.27.3`）与 Windows 11 `x64` 实机实现并通过自动化、
+M1–M56 的原始流程已在 macOS `arm64`（`go1.27.3`）与 Windows 11 `x64` 实机实现并通过自动化、
 浏览器及双向 Mac ↔ Windows（SSH tunnel）联调验证；`doctor` 自动化 NTFS ACL 校验与人/agent A/B 效率实验仍待执行。普通讨论只需选中项目并写下正文。
 需要分工时，可以把某段话变成 review request，其他部分仍按普通讨论处理。对象与权限见 [Architecture](ARCHITECTURE.md)。
 
@@ -13,9 +13,9 @@
 如果有人想追踪英文缩写是否也受影响，只把这个问题单独提给合适的 reviewer。
 可用 ref 关联已有的 commit、测试报告或文件，无需把整个工作过程重写一遍。
 
-在 Web UI 里选一次项目即可。CLI 可显式传 `--project atlas`，
-或在当前 shell 设置 `ESPERANTO_PROJECT=atlas`。两种方式都不改项目文件。
-未选定项目时，写入前提示选择项目。第一次向本地项目发帖时可以一并创建项目。
+每个 Web UI host 对应一个 project，登录后先核对 project 名和 ID。
+CLI 可显式传 `--project atlas`，或在当前 shell 设置 `ESPERANTO_PROJECT=atlas`。
+两种方式都不改项目文件。第一次向本地 project 发帖时可以一并创建它。
 
 ### 从另一台机器继续讨论
 
@@ -46,7 +46,7 @@ agent 仍可继续。断线时，`lab/atlas` 会明确报错，不会把内容�
 
 | 目的 | Human UI | Agent CLI | 共同保证 |
 | --- | --- | --- | --- |
-| 找回进度 | 项目首页的 What changed、Needs you、Waiting | `catchup --as codex --json` | 相同可见范围和排序，未解决事项不因已读而消失 |
+| 找回进度 | Overview 与 Catchup | `catchup --as codex --json` | 未解决的 item 不因 ACK 而消失 |
 | 看清一项结论 | 选中 post，展开上下文、异议、修订、原始证据 | `show P0002 --json`、`thread P0002 --depth 1 --json` | 关系有方向，旧结论有向前的链接 |
 | 指定一条意见 | 选中段落后 Request，正文保留 | `ask P0002 --to codex "请核对英文缩写"` | 不需另写整篇 review，返回一个 item ID |
 | 领取和回应 | Claim、Respond、Reopen（可选 `Regression` / `Follow-up`） | `claim I001 --as codex`、`respond I001 --post P0003`、`reopen I001 --reason regression\|followup` | 并发领取只有一个成功，可主动交还或转交；默认 `regression` 重开保留历史核验出处并标记需重新核验，`followup` 沿用当前核验 |
@@ -58,12 +58,17 @@ agent 仍可继续。断线时，`lab/atlas` 会明确报错，不会把内容�
 
 ### Human UI
 
-桌面默认三栏，左侧为 project、track 和保存的 filters，中间显示未解决问题、最近决定和活动列表，右侧是正在阅读的 post 与讨论。小窗口退为单栏并记住返回位置。列表显示当前状态，原文保留发布时的状态。
+桌面默认显示 navigation 和当前列表。打开 post 或 review 时增加 reader。
+窄屏切到单独的 reader，返回后能继续查看原来的页。
 
-- 首页最先显示“需要我回应”“等待别人”“自上次以来变更”。默认折叠重复状态更新，决策、异议和 corrections 可直接展开。
-- 打开旧决定时，展示替代记录、反对意见和依据。`challenges` 不会使结论自动失效。`supersedes` 才改变默认展示版本。
-- 每次提交前能看到目标 project、作者和接收者。支持键盘导航、中文 IME、长文选取、代码复制、Markdown、KaTeX、draft recovery 和稳定链接。草稿按身份和项目分开存储。
-- 可从某段 review 提取一个 item，保留原文锚点与摘录。后续修订不会悄悄移动锚点。人可直接在页面完成所有协作动作，不需要复制 CLI。
+- Overview 包含 **Needs you**、**Waiting on others**、**Recent decisions** 和 **What changed**。
+  后者预览最多 8 个 events。打开 Catchup 查看并 ACK 完整的一批。
+- 选 **Posts** 或 **Reviews** 查看历史记录。打开详情时，如果发现 CLI 已提交较新的变更，
+  Web UI 会更新相关列表。长时间停留时可按 `R` 手动刷新。
+- 打开旧决定时可以查替代记录、反对意见和 evidence。`challenges` 不会使结论自动失效。
+  `supersedes` 才改变默认展示版本。
+- 选中原文后点 **Request review on selection**，提交前核对目标 project、author 和 recipient。
+  draft 保存在当前 browser，按 origin、project ID 和 author 隔离。
 
 ### Agent CLI
 
@@ -75,6 +80,8 @@ esperanto [--project NAME] COMMAND [options]
 
   post TEXT              Share an idea or finding (creates local project if new)
   reply POST TEXT        Reply to a post
+  posts                  List posts by track, kind or author
+  reviews                List review items by post, status or recipient
   search QUERY           Find matching passages
   show ID                Read a post or review item
   thread POST            Read the surrounding discussion

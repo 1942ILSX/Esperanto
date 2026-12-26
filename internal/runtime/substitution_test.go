@@ -15,10 +15,11 @@ import (
 	"testing/fstest"
 	"time"
 
-	"github.com/1942ILSX/Esperanto/internal/backend"
+	"github.com/1942ILSX/Esperanto"
+	"github.com/1942ILSX/Esperanto/backend"
+	"github.com/1942ILSX/Esperanto/config"
+	"github.com/1942ILSX/Esperanto/core"
 	"github.com/1942ILSX/Esperanto/internal/cli"
-	"github.com/1942ILSX/Esperanto/internal/config"
-	"github.com/1942ILSX/Esperanto/internal/core"
 	"github.com/1942ILSX/Esperanto/internal/runtime"
 )
 
@@ -105,9 +106,15 @@ func TestReplaceableModules(t *testing.T) {
 	run := func(want int, input string, args ...string) string {
 		t.Helper()
 		var out, errOut bytes.Buffer
-		opts := modules.AppOptions(nil)
-		opts.Stdin, opts.Stdout, opts.Stderr = strings.NewReader(input), &out, &errOut
-		code := cli.NewApp(opts).Run(t.Context(), append(args, "--json"))
+		app := esperanto.App{
+			Config:  modules.Config,
+			Backend: modules.Backend,
+			UI:      modules.UI,
+			Stdin:   strings.NewReader(input),
+			Stdout:  &out,
+			Stderr:  &errOut,
+		}
+		code := app.Run(t.Context(), append(args, "--json"))
 		if code != want {
 			t.Fatalf("%v: exit %d, want %d. %s", args, code, want, errOut.String())
 		}
@@ -164,6 +171,12 @@ func TestReplaceableModules(t *testing.T) {
 	}
 	checkRoot(host, http.StatusNotFound)
 	assertBrief("local-reader")
+	// Remove the local backend while its host is still running. The external
+	// client must never attach to that host through local discovery.
+	modules.Backend = nil
+	run(6, "", "brief")
+	run(6, "", "ui", "--no-open")
+	run(6, "", "serve", "--addr", "127.0.0.1:0")
 	run(0, host.Token+"\n", "connect", "peer", host.Origin, "--token-stdin")
 	assertBrief("remote-reader", "--project", "peer/Example")
 	run(6, "", "--project", "peer/Example", "ui", "--no-open")
@@ -171,8 +184,15 @@ func TestReplaceableModules(t *testing.T) {
 	if err := json.Unmarshal([]byte(run(0, "", "projects")), &list); err != nil {
 		t.Fatal(err)
 	}
-	if len(list.Projects) != 1 || list.Projects[0] != "Example" || len(list.Servers) != 1 || list.Servers[0].Name != "peer" || list.Servers[0].URL != host.Origin {
+	if list.Projects == nil || len(list.Projects) != 0 || len(list.Servers) != 1 || list.Servers[0].Name != "peer" || list.Servers[0].URL != host.Origin {
 		t.Fatalf("wrong catalog: %+v", list)
+	}
+	modules.Backend = board
+	if err := json.Unmarshal([]byte(run(0, "", "projects")), &list); err != nil {
+		t.Fatal(err)
+	}
+	if len(list.Projects) != 1 || list.Projects[0] != "Example" {
+		t.Fatalf("restored backend missing: %+v", list)
 	}
 	if err := host.Stop(t.Context()); err != nil {
 		t.Fatal(err)

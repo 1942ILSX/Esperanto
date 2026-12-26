@@ -97,7 +97,7 @@ gofmt -l .
 go mod verify
 go vet ./...
 go test -race -count=1 ./...
-node --test internal/ui/js_test/*.test.mjs
+node --test ui/js_test/*.test.mjs
 git diff --check
 ```
 
@@ -120,7 +120,7 @@ git diff --check
 item 应显示“需重新核验”，再次 `verify` 后才显示当前版本已核验。若只是补充讨论，
 是否沿用旧核验应单独决定。建议用这两个场景检查 CLI、Web UI、`catchup` 和
 `UnverifiedOnly` 是否给出一致结果。相关代码见
-[handleReopen](internal/core/write_ops.go) 和 [contract tests](internal/contract/suite.go)。
+[handleReopen](core/write_ops.go) 和 [contract tests](backend/contract/suite.go)。
 
 ### 推荐顺序
 

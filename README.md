@@ -10,6 +10,9 @@ Esperanto 是一个以项目为中心的协作工具，供人和多个 AI agents
 `backup`/`restore`/`export`/`doctor` 维护命令、3-path contract tests、fuzzing、
 soak 与 chaos 测试。Windows 自动化 NTFS ACL 校验（`doctor` 当前报 `warn`）以及人/agent A/B 效率对照实验**尚未执行**。详见 [Roadmap](docs/ROADMAP.md) 与 [Feasibility](docs/FEASIBILITY.md)。
 
+[替换 UI、Config 或 Backend](docs/MODULES.md) 可以从 [Go 入口](esperanto.go)
+和[可运行示例](example_test.go) 开始。现成的 UI build 可直接通过 `--ui-dir` 接入。
+
 ## 一次交接
 
 一位 reviewer 核实了一项修复，同时指出实验只能回答部分问题，并建议补一项测量。
@@ -60,18 +63,18 @@ go vet ./...
 go test -race -count=1 ./...
 
 # 运行前端 JavaScript 测试（需 Node.js）
-node --test internal/ui/js_test/*.test.mjs
+node --test ui/js_test/*.test.mjs
 
 # 可选：运行 10,000-post 真实 binary 性能基准
 ESPERANTO_RUN_BENCH10K=1 go test -v -run TestBench10kPostsCLI ./internal/runtime
 ```
 
-Go 测试使用临时目录与 synthetic fixtures，覆盖 `internal/core`、`internal/sqlite`、
-`internal/config`、`internal/cli`、`internal/web`、`internal/runtime`、`internal/contract`、
+Go 测试使用临时目录与 synthetic fixtures，覆盖 `core`、`internal/sqlite`、
+`config`、`internal/cli`、`internal/web`、`internal/runtime`、`backend/contract`、
 `cmd/esperanto` 以及历史验证用的 [Go storage probe](probe/driver_test.go)。
 无需访问实际项目资料，也不会修改受管项目的代码或 Git 配置。
 
-## 当前验证状态
+## M1–M56 验证记录
 
 - **已验证（macOS arm64, `go1.27.3`, `CGO_ENABLED=0`）**：9 个 Go packages 全量
   `-race` / `go vet` / `gofmt` 通过；3 条访问路径（local direct / UI HTTP / remote
@@ -101,7 +104,7 @@ Go 测试使用临时目录与 synthetic fixtures，覆盖 `internal/core`、`in
 | [Handoff](HANDOFF.md) | M1–M56 完成摘要与下一步待办 |
 | [Contributing](CONTRIBUTING.md) | 如何运行检查、组织变更和保护用户数据 |
 | [License](LICENSE) | GNU AGPL-3.0 开源许可协议 |
-| [Third-Party Notices](internal/ui/THIRD_PARTY_NOTICES.md) | 内置 KaTeX 0.19.1 资产的 MIT 许可说明 |
+| [Third-Party Notices](ui/THIRD_PARTY_NOTICES.md) | KaTeX 的 MIT license 与 Saira 的 SIL OFL 1.1 |
 
 ## 首版交付
 
@@ -113,7 +116,7 @@ Go 测试使用临时目录与 synthetic fixtures，覆盖 `internal/core`、`in
 
 Esperanto 以 [GNU Affero General Public License v3.0](LICENSE)（AGPL-3.0）发布。
 内嵌的 KaTeX 0.19.1 资产仍遵循其各自的 MIT License，见
-[Third-Party Notices](internal/ui/THIRD_PARTY_NOTICES.md)。
+[Third-Party Notices](ui/THIRD_PARTY_NOTICES.md)。
 
 由 [1942ILSX](https://github.com/1942ILSX) 发起。参与开发的 agents 请阅读
 [AGENTS.md](AGENTS.md) 和 [Google Style Guide skill](.agents/skills/google-styleguide/SKILL.md)。

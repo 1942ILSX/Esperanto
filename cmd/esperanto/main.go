@@ -6,20 +6,20 @@ import (
 	"os"
 	"os/signal"
 
-	"github.com/1942ILSX/Esperanto/internal/cli"
-	"github.com/1942ILSX/Esperanto/internal/config/fileconfig"
+	"github.com/1942ILSX/Esperanto"
+	"github.com/1942ILSX/Esperanto/backend/sqlite"
+	"github.com/1942ILSX/Esperanto/config/fileconfig"
 	"github.com/1942ILSX/Esperanto/internal/runtime"
-	sqlitecli "github.com/1942ILSX/Esperanto/internal/sqlite/cli"
 )
 
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), shutdownSignals()...)
-	modules := runtime.Modules{
-		Config:  fileconfig.Provider{},
-		Backend: sqlitecli.Backend{},
-		UI:      bundledUI(),
+	app := esperanto.App{
+		Config:      fileconfig.Provider{},
+		Backend:     sqlite.New(),
+		UI:          bundledUI(),
+		OpenBrowser: runtime.OpenBrowser,
 	}
-	app := cli.NewApp(modules.AppOptions(runtime.OpenBrowser))
 	code := app.Run(ctx, os.Args[1:])
 	stop()
 	os.Exit(code)

@@ -11,7 +11,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/1942ILSX/Esperanto/internal/core"
+	"github.com/1942ILSX/Esperanto/core"
 )
 
 const (

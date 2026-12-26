@@ -16,7 +16,7 @@ import (
 	"runtime"
 	"strings"
 
-	"github.com/1942ILSX/Esperanto/internal/core"
+	"github.com/1942ILSX/Esperanto/core"
 	moderncsqlite "modernc.org/sqlite"
 	sqliteLib "modernc.org/sqlite/lib"
 )

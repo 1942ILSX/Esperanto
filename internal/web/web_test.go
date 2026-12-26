@@ -20,7 +20,7 @@ import (
 	"testing/fstest"
 	"time"
 
-	"github.com/1942ILSX/Esperanto/internal/core"
+	"github.com/1942ILSX/Esperanto/core"
 )
 
 type stubExecutor struct {

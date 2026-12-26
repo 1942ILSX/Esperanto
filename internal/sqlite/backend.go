@@ -6,8 +6,8 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/1942ILSX/Esperanto/internal/backend"
-	"github.com/1942ILSX/Esperanto/internal/core"
+	"github.com/1942ILSX/Esperanto/backend"
+	"github.com/1942ILSX/Esperanto/core"
 )
 
 // Backend serves board.db projects through the shared core service.

@@ -5,8 +5,8 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/1942ILSX/Esperanto/internal/backend"
-	"github.com/1942ILSX/Esperanto/internal/core"
+	"github.com/1942ILSX/Esperanto/backend"
+	"github.com/1942ILSX/Esperanto/core"
 )
 
 type wrongProject struct {

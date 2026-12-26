@@ -85,7 +85,7 @@ func TestHeadlessBuild(t *testing.T) {
 	if err != nil {
 		t.Fatalf("go list: %v\n%s", err, deps)
 	}
-	if strings.Contains(string(deps), "github.com/1942ILSX/Esperanto/internal/ui") {
+	if strings.Contains(string(deps), "github.com/1942ILSX/Esperanto/ui") {
 		t.Fatal("headless build still imports the default UI")
 	}
 

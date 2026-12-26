@@ -10,7 +10,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/1942ILSX/Esperanto/internal/core"
+	"github.com/1942ILSX/Esperanto/core"
 )
 
 // Factory creates a fresh, isolated project executor for a test case.

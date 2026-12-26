@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/1942ILSX/Esperanto/internal/core"
+	"github.com/1942ILSX/Esperanto/core"
 )
 
 func TestListWithoutSearch(t *testing.T) {

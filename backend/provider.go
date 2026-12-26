@@ -5,7 +5,7 @@ package backend
 import (
 	"context"
 
-	"github.com/1942ILSX/Esperanto/internal/core"
+	"github.com/1942ILSX/Esperanto/core"
 )
 
 // Project is one open project. Its identity must be stable for its lifetime.

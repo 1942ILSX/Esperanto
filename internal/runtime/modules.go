@@ -3,9 +3,9 @@ package runtime
 import (
 	"io/fs"
 
-	"github.com/1942ILSX/Esperanto/internal/backend"
+	"github.com/1942ILSX/Esperanto/backend"
+	"github.com/1942ILSX/Esperanto/config"
 	"github.com/1942ILSX/Esperanto/internal/cli"
-	"github.com/1942ILSX/Esperanto/internal/config"
 )
 
 // Modules holds the implementations selected by the executable. Each host

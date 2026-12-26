@@ -1,10 +1,10 @@
 package runtime
 
 import (
-	"github.com/1942ILSX/Esperanto/internal/config"
-	"github.com/1942ILSX/Esperanto/internal/config/fileconfig"
+	"github.com/1942ILSX/Esperanto/config"
+	"github.com/1942ILSX/Esperanto/config/fileconfig"
 	"github.com/1942ILSX/Esperanto/internal/sqlite"
-	"github.com/1942ILSX/Esperanto/internal/ui"
+	"github.com/1942ILSX/Esperanto/ui"
 )
 
 func testModules() Modules {

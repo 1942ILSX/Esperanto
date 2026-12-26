@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/1942ILSX/Esperanto/internal/config"
+	"github.com/1942ILSX/Esperanto/config"
 )
 
 func TestConfigLoadSave(t *testing.T) {

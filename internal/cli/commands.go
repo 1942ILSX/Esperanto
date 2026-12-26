@@ -6,9 +6,8 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/1942ILSX/Esperanto/internal/backend"
-	"github.com/1942ILSX/Esperanto/internal/config"
-	"github.com/1942ILSX/Esperanto/internal/core"
+	"github.com/1942ILSX/Esperanto/config"
+	"github.com/1942ILSX/Esperanto/core"
 )
 
 // ServerSummary describes a configured remote server alias without exposing
@@ -315,21 +314,25 @@ func (a *App) runProjects(ctx context.Context, combined []string) (bool, error) 
 		return jsonMode, invalidArgf("projects takes no positional arguments")
 	}
 
-	paths, err := a.ResolvePaths()
-	if err != nil {
-		code := core.ErrInternal
-		if errors.Is(err, config.ErrInvalidHome) {
-			code = core.ErrInvalid
+	if a.settings == nil {
+		return jsonMode, &core.Error{Code: core.ErrUnavailable, Message: "configuration provider is not configured"}
+	}
+	// A remote-only client can enumerate its aliases without a local home
+	// or a storage provider.
+	var localProjects []string
+	if a.backend != nil {
+		paths, err := a.ResolvePaths()
+		if err != nil {
+			code := core.ErrInternal
+			if errors.Is(err, config.ErrInvalidHome) {
+				code = core.ErrInvalid
+			}
+			return jsonMode, &core.Error{Code: code, Message: err.Error()}
 		}
-		return jsonMode, &core.Error{Code: code, Message: err.Error()}
-	}
-
-	if a.backend == nil {
-		return jsonMode, backend.Unavailable()
-	}
-	localProjects, err := a.backend.List(ctx, paths.Home)
-	if err != nil {
-		return jsonMode, err
+		localProjects, err = a.backend.List(ctx, paths.Home)
+		if err != nil {
+			return jsonMode, err
+		}
 	}
 	if localProjects == nil {
 		localProjects = []string{}

@@ -13,7 +13,7 @@ agent 从 CLI 找到原话、回应并附上 evidence，人核对后确认结论
 | 0 · 存储探针 | 已完成（macOS） | [Go storage probe](../probe/driver_test.go) 与 [交互设计](WORKFLOWS.md) | SQLite 3.54.1 WAL、FTS5 trigram + 短词 literal、双连接并发与 snapshot 通过 |
 | 1a · 本地讨论与交接 | 已完成（macOS, M1–M4） | `core`/`sqlite`/`cli`/`web`、本地 Web UI（Markdown + KaTeX 0.19.1）、`--help`/`--json`/stdin | Local/UI HTTP contract tests、CLI E2E、M4 浏览器双向交接与 2-step Quit 通过（0 console/CSP/4xx/5xx） |
 | 1b · 多机交接 | macOS + 双向 Mac ↔ Windows 已验证（M3, M54） | 复用本地 UI backend、`serve`/`connect`、Bearer + session 认证、幂等重试 | 3-path contract tests、8 项 Hybrid 验收测试及双向 Mac ↔ Windows（SSH tunnel）实机联调、断线 exit `6` 零本地副本与重连幂等回放均已通过 |
-| 2 · 找回上下文 | 已完成（macOS, M5） | `search`、作用域 `thread`、backlinks、`revise`、异议与逐项处理、`EnsureTrack` | `internal/contract/phase23.go` 在三条路径验证通过 |
+| 2 · 找回上下文 | 已完成（macOS, M5） | `search`、作用域 `thread`、backlinks、`revise`、异议与逐项处理、`EnsureTrack` | `backend/contract/phase23.go` 在三条路径验证通过 |
 | 3 · 跨 session 接手 | 已完成（macOS, M5） | schema v2 `cursor_secret`、HMAC-SHA256 签名 cursor、字节预算 `catchup`、显式 `ack`、可选 `claim`、`UnverifiedOnly` | 3-path contract 与 8-client soak 测试通过；分页/并发冲突提示覆盖单元与集成测试 |
 | 4 · 工程准备与实际试用 | 工程准备已完成（M6–M56）；Windows 实机已验证，效率实验待执行 | `backup`/`restore`/`export`/`doctor`、soak/chaos/fuzz/10k bench、M7–M53 加固、M54 Windows 11 `x64` 实机/双机联调与 M55–M56 `reopen` 核验语义及 AGPL-3.0 开源发布 | macOS 下 8-PID/SIGKILL/SIGTERM chaos（含 M52 10× `-race`）、5×/3× 全仓 `-race`、9 个 fuzz targets（1.008B+ execs，0 crashes）、31/31 文档 CLI 演练、M52 10k bench、M4–M56 live browser 检查均通过；Windows 11 `x64` 实机 **8/8** 测试套件（M55/M56 后复测）通过、崩溃恢复、长路径与双向 Mac ↔ Windows 联调通过；**`doctor` NTFS ACL 自动化校验与人/agent A/B 效率实验待执行** |
 

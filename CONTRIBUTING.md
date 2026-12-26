@@ -5,6 +5,7 @@
 用 GoLand 打开包含 [go.mod](go.mod) 的 repository 根目录。
 当前 Go module 为 `github.com/1942ILSX/Esperanto`，最低版本为 Go 1.27，
 唯一直接外部依赖为 `modernc.org/sqlite v1.64.0`。
+从[公开 Go 入口](esperanto.go)选择 UI、Config 和 Backend。修改 provider 时先看[替换说明](docs/MODULES.md)。
 可执行应用程序入口位于 [`cmd/esperanto`](cmd/esperanto)，历史存储验证保留在
 [probe](probe/driver_test.go)。
 
@@ -23,7 +24,7 @@ gofmt -l .
 go mod verify
 go vet ./...
 go test -race -count=1 ./...
-node --test internal/ui/js_test/*.test.mjs
+node --test ui/js_test/*.test.mjs
 git diff --check
 ```
 
