@@ -800,6 +800,21 @@ func TestEndToEndConnectAndRemoteCLI(t *testing.T) {
 		t.Fatalf("client ask: mode=%q item=%+v", mode, clientAsk.Item)
 	}
 
+	// A remote reader and a local CLI reusing this host see the same pages.
+	for _, tc := range []struct {
+		paths     config.Paths
+		ref, mode string
+	}{{clientPaths, "lab/atlas", "remote"}, {hostPaths, "atlas", "serve-reuse"}} {
+		posts, mode := mustRunCLIJSON(t, tc.paths, "-p", tc.ref, "posts", "--offset", "1", "--limit", "1", "--json")
+		if mode != tc.mode || posts.More || posts.Total != 2 || len(posts.Posts) != 1 || posts.Posts[0].ID != "P0001" {
+			t.Fatalf("posts via %s: mode=%s, total=%d, posts=%+v", tc.ref, mode, posts.Total, posts.Posts)
+		}
+		reviews, mode := mustRunCLIJSON(t, tc.paths, "-p", tc.ref, "reviews", "--to", "host-agent", "--filter", "open", "--json")
+		if mode != tc.mode || reviews.Total != 1 || len(reviews.Items) != 1 || reviews.Items[0].ID != "I001" {
+			t.Fatalf("reviews via %s: mode=%s, items=%+v", tc.ref, mode, reviews.Items)
+		}
+	}
+
 	// Host alternates: thread P0001, add evidence P0003, respond, verify, resolve.
 	hostThread, mode := mustRunCLIJSON(t, hostPaths, "--project", "atlas", "--json", "thread", "P0001")
 	if mode != "serve-reuse" {

@@ -113,6 +113,8 @@ func formatResult(w io.Writer, rctx renderContext, res core.Result, jsonMode boo
 		return formatBrief(w, res)
 	case core.OpSearch:
 		return formatSearch(w, res)
+	case core.OpListPosts, core.OpListItems:
+		return formatPage(w, rctx.req, res)
 	case core.OpCatchup:
 		return formatCatchup(w, rctx, res)
 	case core.OpAsk, core.OpClaim, core.OpRespond, core.OpImplement, core.OpVerify, core.OpResolve, core.OpReopen:
@@ -452,6 +454,32 @@ func formatBrief(w io.Writer, res core.Result) error {
 		}
 	}
 
+	_, err := io.WriteString(w, b.String())
+	return err
+}
+
+func formatPage(w io.Writer, req core.Request, res core.Result) error {
+	var b strings.Builder
+	label := "Posts"
+	if req.Op == core.OpListItems {
+		label = "Reviews"
+	}
+	count := len(res.Posts) + len(res.Items)
+	fmt.Fprintf(&b, "%s · %s · ", res.Project.Name, label)
+	if count == 0 {
+		fmt.Fprintf(&b, "0 of %d\n", res.Total)
+	} else {
+		fmt.Fprintf(&b, "%d–%d of %d\n", req.Offset+1, req.Offset+count, res.Total)
+	}
+	for _, p := range res.Posts {
+		writePostSummaryLine(&b, "", p)
+	}
+	for _, it := range res.Items {
+		writeItemLine(&b, "", it, true)
+	}
+	if res.More && count > 0 {
+		fmt.Fprintf(&b, "\nNext page with the same filters and --offset %d\n", req.Offset+count)
+	}
 	_, err := io.WriteString(w, b.String())
 	return err
 }

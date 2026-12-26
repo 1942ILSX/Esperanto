@@ -65,6 +65,21 @@ func commandFlagSpecs(cmd string) ([]flagSpec, bool) {
 			flagSpec{name: "track", kind: flagString},
 			flagSpec{name: "history", kind: flagBool},
 		), true
+	case "posts", "reviews":
+		specs := []flagSpec{
+			{name: "track", kind: flagString},
+			{name: "author", kind: flagString},
+			{name: "limit", kind: flagInt},
+			{name: "offset", kind: flagInt},
+		}
+		if cmd == "posts" {
+			specs = append(specs, flagSpec{name: "kind", kind: flagString}, flagSpec{name: "history", kind: flagBool})
+		} else {
+			specs = append(specs,
+				flagSpec{name: "post", kind: flagString}, flagSpec{name: "to", kind: flagString},
+				flagSpec{name: "status", kind: flagString}, flagSpec{name: "filter", kind: flagString})
+		}
+		return withGlobalSpecs(specs...), true
 	case "search":
 		return withGlobalSpecs(
 			flagSpec{name: "track", kind: flagString},
@@ -665,6 +680,26 @@ func (a *App) buildCoreRequest(cmd string, p *parsedArgs) (req core.Request, isW
 		req.Op = core.OpBrief
 		req.Track = p.stringVal("track")
 		req.IncludeHistory = p.boolVal("history")
+
+	case "posts", "reviews":
+		if len(pos) != 0 {
+			return req, false, false, ref, invalidArgf("%s takes no positional arguments", cmd)
+		}
+		req.Track = p.stringVal("track")
+		req.Author = p.stringVal("author")
+		req.Limit = p.intVal("limit")
+		req.Offset = p.intVal("offset")
+		if cmd == "posts" {
+			req.Op = core.OpListPosts
+			req.Kind = p.stringVal("kind")
+			req.IncludeHistory = p.boolVal("history")
+		} else {
+			req.Op = core.OpListItems
+			req.PostID = p.stringVal("post")
+			req.Status = p.stringVal("status")
+			req.To = p.stringVal("to")
+			req.Filter = p.stringVal("filter")
+		}
 
 	case "search":
 		if len(pos) == 0 {

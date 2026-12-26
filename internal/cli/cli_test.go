@@ -159,7 +159,7 @@ func extractCursorFromCatchupText(t *testing.T, out string) string {
 
 func TestHelpAndZeroFSSideEffects(t *testing.T) {
 	allCommands := []string{
-		"post", "reply", "revise", "show", "thread", "brief", "search",
+		"post", "reply", "revise", "show", "thread", "brief", "search", "posts", "reviews",
 		"catchup", "ack", "ask", "claim", "respond", "implement", "verify",
 		"resolve", "reopen", "track", "projects", "ui", "serve", "connect",
 		"backup", "restore", "export", "doctor", "help",

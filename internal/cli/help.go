@@ -8,6 +8,8 @@ const topLevelHelp = `esperanto [--project NAME] COMMAND [options]
 
   post TEXT              Share an idea or finding (creates local project if new)
   reply POST TEXT        Reply to a post
+  posts                  List posts by track, kind or author
+  reviews                List review items by post, status or recipient
   search QUERY           Find matching passages
   show ID                Read a post or review item
   thread POST            Read the surrounding discussion
@@ -175,6 +177,42 @@ Output:
 
 Example:
   esperanto --project atlas brief --as codex
+`,
+
+	"posts": `Usage: esperanto [--project NAME] posts [flags]
+
+List posts and replies, newest first. Superseded versions are hidden by default.
+
+Flags:
+  --track NAME           Match a track
+  --kind KIND            Match a post kind, e.g. decision or handoff
+  --author NAME          Match a display author
+  --history              Include superseded posts
+  --limit N              Results per page (default 20, max 200)
+  --offset N             Skip the first N matches (default 0)
+  --json                 Return posts, total and more in a schema_version=1 result
+
+Example:
+  esperanto -p atlas posts --kind decision --limit 10 --json
+`,
+	"reviews": `Usage: esperanto [--project NAME] reviews [flags]
+
+List review items, including questions and actions, oldest first. All specified
+filters apply together. A recipient can differ from the current claimant.
+
+Flags:
+  --post POST_ID         Only items linked to this post
+  --track NAME           Match a track
+  --author NAME          Match the person who created the request
+  --to NAME              Match the recipient
+  --filter MODE          all (default), open (not resolved), or unverified
+  --status STATUS        Match exactly OPEN, CLAIMED, RESPONDED or RESOLVED
+  --limit N              Results per page (default 20, max 200)
+  --offset N             Skip the first N matches (default 0)
+  --json                 Return items, total and more in a schema_version=1 result
+
+Example:
+  esperanto -p atlas reviews --to codex --filter open --json
 `,
 
 	"search": `Usage: esperanto [--project NAME] search QUERY [flags]
