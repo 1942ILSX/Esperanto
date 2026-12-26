@@ -32,6 +32,8 @@ Web UI 可以单独交付。这里没有动态 plugin loader，也没有另一�
    检查 session，`DELETE /api/v1/session` 注销。
 3. `POST /api/v1/execute` 额外带 `X-Project-ID`，发送 JSON，例如 `{"op":"brief","actor":"human"}`。
    写入前生成 `request_id`。只在原请求内容不变时用同一个 ID 重试。
+   收到成功响应时核对 `schema_version`、`project.id`、`project.name` 和 `request_id`。
+   如果响应错配，不要直接以新 ID 重发。先核对目标和原操作的结果。
    HTTP error 的 JSON 包含 `error.code` 和 `error.message`。遇到 conflict 先取回当前记录。
 4. `capabilities.heartbeat_ms` 大于零时，按该间隔 `POST /api/v1/heartbeat`。
    `can_quit` 为真时才显示 `POST /api/v1/quit`。两者都用 session token。

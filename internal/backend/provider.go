@@ -49,7 +49,39 @@ func Open(ctx context.Context, provider Provider, home, name string, create bool
 		_ = project.Close()
 		return nil, &core.Error{Code: core.ErrConflict, Message: "backend returned a different or unidentified project"}
 	}
-	return project, nil
+	return &boundProject{source: project, identity: id}, nil
+}
+
+// A direct CLI call has no HTTP handler to check a successful result. Pin the
+// identity at Open so both paths enforce the same contract on every operation.
+type boundProject struct {
+	source   Project
+	identity core.Project
+}
+
+func (p *boundProject) Project() core.Project { return p.identity }
+func (p *boundProject) Close() error          { return p.source.Close() }
+
+func (p *boundProject) Execute(ctx context.Context, req core.Request) (core.Result, error) {
+	if p.source.Project() != p.identity {
+		return core.Result{}, &core.Error{
+			Code:      core.ErrConflict,
+			Message:   "backend project changed during this session",
+			RequestID: req.RequestID,
+		}
+	}
+	result, err := p.source.Execute(ctx, req)
+	if err != nil {
+		return core.Result{}, err
+	}
+	if !result.Matches(p.identity, req.RequestID) {
+		return core.Result{}, &core.Error{
+			Code:      core.ErrConflict,
+			Message:   "backend result did not match the expected project, schema, or request ID",
+			RequestID: req.RequestID,
+		}
+	}
+	return result, nil
 }
 
 // Unavailable is returned when the executable did not select a local backend.

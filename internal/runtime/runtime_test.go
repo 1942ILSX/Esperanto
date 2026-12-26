@@ -1939,8 +1939,7 @@ func TestUIWatchdogEdgeTransitions(t *testing.T) {
 func TestHybridConnectorErrorAndStaleCleanupPaths(t *testing.T) {
 	t.Run("nil paths resolvePaths failure when home env is unset", func(t *testing.T) {
 		// POSIX forbids NUL bytes in environment variables (os.Setenv returns EINVAL),
-		// and HybridConnector.resolvePaths reads os.Getenv directly; NUL-byte
-		// ErrInvalidHome is covered in internal/config/config_test.go.
+		// so fileconfig tests exercise the invalid-home case via an injected lookup.
 		t.Setenv("ESPERANTO_HOME", "")
 		t.Setenv("HOME", "")
 		t.Setenv("XDG_CONFIG_HOME", "")
@@ -1962,6 +1961,7 @@ func TestHybridConnectorErrorAndStaleCleanupPaths(t *testing.T) {
 		ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			w.Header().Set("Content-Type", "application/json")
 			w.Header().Set(web.VersionHeader, web.APIVersion)
+			w.Header().Set("X-Esperanto-UI", "none")
 			_ = json.NewEncoder(w).Encode(core.Project{ID: "proj_other", Name: "other-project"})
 		}))
 		defer ts.Close()
@@ -1975,8 +1975,10 @@ func TestHybridConnectorErrorAndStaleCleanupPaths(t *testing.T) {
 			t.Fatalf("SaveConfig: %v", err)
 		}
 
-		_, err = resolveRemote(context.Background(), fileconfig.At(paths), config.ProjectRef{Server: "lab", Name: "atlas"}, false)
-		assertCoreCode(t, err, core.ErrConflict)
+		for _, needUI := range []bool{false, true} {
+			_, err = resolveRemote(t.Context(), fileconfig.At(paths), config.ProjectRef{Server: "lab", Name: "atlas"}, needUI)
+			assertCoreCode(t, err, core.ErrConflict)
+		}
 
 		dbPath, err := sqlite.ProjectDB(paths.Home, "atlas")
 		if err != nil {
@@ -3400,5 +3402,22 @@ func TestRequireHostHandlerSecurityHeaders(t *testing.T) {
 				t.Errorf("%s = %q, want %q", web.VersionHeader, got, tc.wantVersion)
 			}
 		})
+	}
+}
+
+type incorrectAlias struct{ config.Provider }
+
+func (incorrectAlias) LookupServer(context.Context, string) (config.ServerConfig, bool, error) {
+	// An invalid origin also detects validation in the wrong order.
+	return config.ServerConfig{Name: "different", URL: "invalid", Token: "synthetic-secret"}, true, nil
+}
+
+func TestRejectUnexpectedProfileAliasBeforeDial(t *testing.T) {
+	for _, needUI := range []bool{false, true} {
+		_, err := resolveRemote(t.Context(), incorrectAlias{}, config.ProjectRef{Server: "lab", Name: "atlas"}, needUI)
+		assertCoreCode(t, err, core.ErrConflict)
+		if strings.Contains(err.Error(), "synthetic-secret") {
+			t.Fatal("alias conflict included a credential")
+		}
 	}
 }

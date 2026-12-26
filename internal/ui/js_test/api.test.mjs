@@ -376,7 +376,10 @@ test('execute requires session, sends exact headers/body, and assigns request_id
   seedSession({token: 'tok_exec', project: {id: 'proj_exec', name: 'Exec'}});
 
   // Read op does not inject request_id.
-  fetchImpl = async () => jsonResponse({items: []});
+  fetchImpl = async (_, options) => jsonResponse({
+    schema_version: 1, project: {id: 'proj_exec', name: 'Exec'}, items: [],
+    request_id: JSON.parse(options.body).request_id,
+  });
   await api.execute({op: 'list', limit: 20});
   assert.equal(fetchCalls.length, 1);
   assert.equal(fetchCalls[0].url, '/api/v1/execute');
@@ -892,7 +895,9 @@ test('execute and heartbeat forward AbortSignal and preserve AbortError', async 
   let hasSignalKey = false;
   fetchImpl = async (_url, options) => {
     hasSignalKey = Object.hasOwn(options, 'signal');
-    return jsonResponse({ok: true}, 200);
+    return jsonResponse({
+      schema_version: 1, project: {id: 'proj_abort', name: 'Abort Test'},
+    });
   };
   await api.execute({op: 'brief'});
   assert.equal(hasSignalKey, false);
@@ -915,5 +920,79 @@ test('session capabilities are explicit, bounded, and safe to keep in a tab', as
     assert.deepEqual(
       api.sessionCapabilities({ephemeral: true, capabilities: {heartbeat_ms: delay, can_quit: 1}}),
       {heartbeat_ms: 0, can_quit: false});
+  }
+});
+
+test('rejects a different project, schema, or receipt even on HTTP 200', async () => {
+  const project = {id: 'p1', name: 'Alpha'};
+  seedSession({project});
+  const result = {project, schema_version: 1, request_id: 'first'};
+  for (const changed of [
+    {project: {id: 'p2', name: 'Alpha'}},
+    {project: {id: 'p1', name: 'Other'}},
+    {project: null},
+    {schema_version: 2},
+    {request_id: undefined},
+    {request_id: 'second'},
+  ]) {
+    fetchImpl = async () => jsonResponse({...result, ...changed});
+    await assert.rejects(
+      api.execute({op: 'post', body: 'Example', request_id: 'first'}),
+      (err) => err.code === 'conflict' && err.requestID === 'first');
+  }
+  assert.deepEqual(api.getSession().project, project);
+  fetchImpl = async () => new Response(JSON.stringify(result), {
+    headers: {'X-Esperanto-Version': '2'},
+  });
+  await assert.rejects(
+    api.execute({op: 'post', request_id: 'first'}),
+    (err) => err.code === 'unavailable' && err.requestID === 'first');
+});
+
+test('a session refresh cannot silently change projects or undo sign out', async () => {
+  seedSession({project: {id: 'p1', name: 'Alpha'}});
+  fetchImpl = async () => jsonResponse({
+    session_token: 'wrong', project: {id: 'p2', name: 'Beta'},
+  });
+  await assert.rejects(api.checkSession(), (err) => err.code === 'conflict');
+  assert.equal(api.getSession().project.id, 'p1');
+
+  let release;
+  fetchImpl = () => new Promise((resolve) => {
+    release = () => resolve(jsonResponse({
+      session_token: 'old', project: {id: 'p1', name: 'Alpha'},
+    }));
+  });
+  const checking = api.checkSession();
+  fetchImpl = async () => jsonResponse({});
+  await api.logout();
+  release();
+  assert.equal(await checking, null);
+  assert.equal(api.getSession(), null);
+});
+
+test('a blocked sessionStorage keeps only a page-local login', async () => {
+  seedSession({token: 'previous'});
+  const project = {id: 'p1', name: 'Alpha'};
+  const denied = () => { throw new Error('Storage disabled'); };
+  sessionStore.getItem = sessionStore.setItem = sessionStore.removeItem = denied;
+  try {
+    fetchImpl = async () => jsonResponse({project, session_token: 'temporary'});
+    await api.login('code');
+    assert.equal(api.getSession().token, 'temporary');
+    fetchImpl = async (url, options) => {
+      assert.equal(options.headers['X-Session-Token'], 'temporary');
+      assert.equal(options.redirect, 'error');
+      assert.equal(options.mode, 'same-origin');
+      return jsonResponse({schema_version: 1, project});
+    };
+    assert.deepEqual((await api.execute({op: 'brief'})).project, project);
+    await api.logout();
+    delete sessionStore.getItem;
+    assert.equal(api.getSession(), null);
+    assertLocalStorageUntouched();
+  } finally {
+    delete sessionStore.removeItem;
+    await api.logout();
   }
 });

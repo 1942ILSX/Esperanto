@@ -5,7 +5,7 @@ import {after, afterEach, before, beforeEach, test} from 'node:test';
 import {fileURLToPath} from 'node:url';
 import vm from 'node:vm';
 
-import {installDomGlobals} from './dom_stub.mjs';
+import {installDomGlobals, mockHost} from './dom_stub.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const MARKDOWN_JS_PATH = path.resolve(__dirname, '../static/lib/markdown.js');
@@ -18,6 +18,7 @@ let env;
 let modals;
 let drafts;
 let originalFetchDesc;
+let fetchImpl;
 let originalRenderMarkdownDesc;
 let originalSetTimeoutDesc;
 let originalClearTimeoutDesc;
@@ -129,10 +130,11 @@ beforeEach(() => {
       child.remove();
     }
   }
+  fetchImpl = async () => {
+    throw new Error('Unexpected fetch call');
+  };
   Object.defineProperty(globalThis, 'fetch', {
-    value: async () => {
-      throw new Error('Unexpected fetch call');
-    },
+    value: mockHost((url, options) => fetchImpl(url, options)),
     configurable: true,
     writable: true,
   });
@@ -398,7 +400,7 @@ test('openComposeModal autosaves/restores/discards drafts, preserves request_id 
   dispatchInput(textarea, 'Body to preserve');
 
   let mode = '500';
-  globalThis.fetch = async (url, opts) => {
+  fetchImpl = async (url, opts) => {
     const payload = JSON.parse(opts.body);
     requests.push(payload);
     if (mode === '500') {
@@ -600,7 +602,7 @@ test('stale queued close after dialog.close() and immediate reopen does not stea
 
 test('openRespondModal switches WAI-ARIA mode tabs with IME guard and validates empty submissions', async () => {
   let fetchCalls = 0;
-  globalThis.fetch = async () => {
+  fetchImpl = async () => {
     fetchCalls += 1;
     throw new Error('fetch must not be called on invalid input');
   };
@@ -702,7 +704,7 @@ test('openRespondModal enforces 2-step partial-failure idempotency across retry,
   // Phase 1: partial failure followed by Retry same request.
   let respondShouldFail = true;
   let respondDraftBeforeFetch = null;
-  globalThis.fetch = async (url, opts) => {
+  fetchImpl = async (url, opts) => {
     const payload = JSON.parse(opts.body);
     requests.push(payload);
     if (payload.op === 'reply') {
@@ -778,7 +780,7 @@ test('openRespondModal enforces 2-step partial-failure idempotency across retry,
   // Phase 2: close and reopen recovery.
   const phase2Reqs = [];
   let phase2Fail = true;
-  globalThis.fetch = async (url, opts) => {
+  fetchImpl = async (url, opts) => {
     const payload = JSON.parse(opts.body);
     phase2Reqs.push(payload);
     if (payload.op === 'reply') {
@@ -861,7 +863,7 @@ test('openRespondModal enforces 2-step partial-failure idempotency across retry,
 
   // Submitting now rejects client-side (proving internal createdReplyID was cleared).
   let postDiscardFetch = 0;
-  globalThis.fetch = async () => {
+  fetchImpl = async () => {
     postDiscardFetch += 1;
     throw new Error('fetch must not be called after discarding draft');
   };
@@ -885,7 +887,7 @@ test('openRespondModal persists replyRequestID before step-1 reply and reuses it
   let persistedBeforeFetch = null;
   let failReply = true;
 
-  globalThis.fetch = async (url, opts) => {
+  fetchImpl = async (url, opts) => {
     const payload = JSON.parse(opts.body);
     requests.push(payload);
     if (payload.op === 'reply' && failReply) {
@@ -952,7 +954,7 @@ test('openRespondModal handles step-2 409 conflict and switching to Link existin
   const inspected = [];
   let failRespond = true;
 
-  globalThis.fetch = async (url, opts) => {
+  fetchImpl = async (url, opts) => {
     const payload = JSON.parse(opts.body);
     requests.push(payload);
     if (payload.op === 'reply') {
@@ -1052,7 +1054,7 @@ test('openRespondModal regenerates respondRequestID when item.version changes af
   const requests = [];
   let fail = true;
 
-  globalThis.fetch = async (url, opts) => {
+  fetchImpl = async (url, opts) => {
     const payload = JSON.parse(opts.body);
     requests.push(payload);
     if (fail) {
@@ -1109,7 +1111,7 @@ test('openRespondModal persists mode/respondMode, clears IDs on edits, reuses li
   let resolveFetch = null;
   let fetchMode = 'missing_reply_id';
 
-  globalThis.fetch = async (url, opts) => {
+  fetchImpl = async (url, opts) => {
     const payload = JSON.parse(opts.body);
     requests.push(payload);
     if (fetchMode === 'missing_reply_id') {
@@ -1233,7 +1235,7 @@ test('openAskModal renders quote preview, updates Recipient scope chip, persists
   const requests = [];
   const successes = [];
 
-  globalThis.fetch = async (url, opts) => {
+  fetchImpl = async (url, opts) => {
     requests.push(JSON.parse(opts.body));
     return makeJsonResponse(200, {item: {id: 'I0007'}});
   };
@@ -1303,7 +1305,7 @@ test('openAskModal renders quote preview, updates Recipient scope chip, persists
 
 test('openClaimModal handles unclaimed and claimed-by-actor states', async () => {
   const requests = [];
-  globalThis.fetch = async (url, opts) => {
+  fetchImpl = async (url, opts) => {
     requests.push(JSON.parse(opts.body));
     return makeJsonResponse(200, {item: {id: 'I0002', status: 'CLAIMED'}});
   };
@@ -1418,7 +1420,7 @@ test('openClaimModal handles unclaimed and claimed-by-actor states', async () =>
 
 test('openImplementModal pre-fills evidence and openVerifyModal rejects blank evidence before submitting', async () => {
   const requests = [];
-  globalThis.fetch = async (url, opts) => {
+  fetchImpl = async (url, opts) => {
     const payload = JSON.parse(opts.body);
     requests.push(payload);
     return makeJsonResponse(200, {item: {id: payload.target}});
@@ -1485,7 +1487,7 @@ test('openImplementModal pre-fills evidence and openVerifyModal rejects blank ev
 
 test('openResolveModal warns when unverified and submits CHALLENGE; openReopenModal submits reopen', async () => {
   const requests = [];
-  globalThis.fetch = async (url, opts) => {
+  fetchImpl = async (url, opts) => {
     const payload = JSON.parse(opts.body);
     requests.push(payload);
     return makeJsonResponse(200, {item: {id: payload.target}});
@@ -1596,7 +1598,7 @@ test('openResolveModal warns when unverified and submits CHALLENGE; openReopenMo
 
   // Changing reopen reason radio resets pendingRequestID and submits followup.
   let failOnce = true;
-  globalThis.fetch = async (url, opts) => {
+  fetchImpl = async (url, opts) => {
     const payload = JSON.parse(opts.body);
     requests.push(payload);
     if (failOnce) {
@@ -1628,7 +1630,7 @@ test('openResolveModal warns when unverified and submits CHALLENGE; openReopenMo
 test('openTrackModal handles create validation and edit pre-population', async () => {
   const requests = [];
   const successes = [];
-  globalThis.fetch = async (url, opts) => {
+  fetchImpl = async (url, opts) => {
     const payload = JSON.parse(opts.body);
     requests.push(payload);
     return makeJsonResponse(200, {track: {name: payload.track}});
@@ -1727,7 +1729,7 @@ test('openComposeModal (post) persists pendingRequestID before fetch, reuses on 
   let discardClickIgnored = false;
   let releaseFetch = null;
 
-  globalThis.fetch = async (url, opts) => {
+  fetchImpl = async (url, opts) => {
     const payload = JSON.parse(opts.body);
     requests.push(payload);
     draftSnapshots.push(drafts.loadDraft(PROJECT.id, 'alice', slot));
@@ -1801,7 +1803,7 @@ test('openComposeModal (revise) binds pendingRequestID to pendingExpectedVersion
   const requests = [];
   const draftSnapshots = [];
 
-  globalThis.fetch = async (url, opts) => {
+  fetchImpl = async (url, opts) => {
     const payload = JSON.parse(opts.body);
     requests.push(payload);
     draftSnapshots.push(drafts.loadDraft(PROJECT.id, 'alice', slot));
@@ -1882,7 +1884,7 @@ test('openAskModal persists pendingRequestID before fetch, reuses on reopen afte
   const requests = [];
   const draftSnapshots = [];
 
-  globalThis.fetch = async (url, opts) => {
+  fetchImpl = async (url, opts) => {
     const payload = JSON.parse(opts.body);
     requests.push(payload);
     draftSnapshots.push(drafts.loadDraft(PROJECT.id, 'alice', slot));
@@ -1938,7 +1940,7 @@ test('openAskModal does not inherit old anchor or reuse request_id on new quote,
   let failNext = true;
   let releaseMidFlight = null;
 
-  globalThis.fetch = async (url, opts) => {
+  fetchImpl = async (url, opts) => {
     const payload = JSON.parse(opts.body);
     requests.push(payload);
     if (failNext) {
@@ -2119,7 +2121,7 @@ test('openComposeModal discard resets all fields to defaults and mid-flight edit
   // Editing mid-flight in openComposeModal prevents the old successful request
   // from wiping the newer draft.
   let releaseFetch = null;
-  globalThis.fetch = async () => {
+  fetchImpl = async () => {
     await new Promise((resolve) => {
       releaseFetch = resolve;
     });
@@ -2149,7 +2151,7 @@ test('openComposeModal discard resets all fields to defaults and mid-flight edit
 test('openComposeModal (revise) requires positive integer targetPost.version to reuse pendingRequestID', async () => {
   const slot = 'revise:P0030';
   const requests = [];
-  globalThis.fetch = async (url, opts) => {
+  fetchImpl = async (url, opts) => {
     requests.push(JSON.parse(opts.body));
     return makeJsonResponse(200, {post: {id: 'P0030', version: 1}});
   };
@@ -2193,7 +2195,7 @@ test('openRespondModal does not wipe newer mid-flight draft when older respond r
   const requests = [];
   let releaseRespond = null;
 
-  globalThis.fetch = async (url, opts) => {
+  fetchImpl = async (url, opts) => {
     const payload = JSON.parse(opts.body);
     requests.push(payload);
     await new Promise((resolve) => {
@@ -2267,7 +2269,7 @@ test('openRespondModal (new) disables inputs inFlight, preserves mid-flight edit
 
   // 2. Non-positive item.version (0) does NOT reuse respondRequestID.
   const versionReqs = [];
-  globalThis.fetch = async (url, opts) => {
+  fetchImpl = async (url, opts) => {
     versionReqs.push(JSON.parse(opts.body));
     return makeJsonResponse(200, {item: {id: item.id, status: 'RESPONDED'}});
   };
@@ -2293,7 +2295,7 @@ test('openRespondModal (new) disables inputs inFlight, preserves mid-flight edit
   //    - Replacing the dialog with openSettingsModal before older respond resolves does NOT close it.
   const requests = [];
   let releaseRespond = null;
-  globalThis.fetch = async (url, opts) => {
+  fetchImpl = async (url, opts) => {
     const payload = JSON.parse(opts.body);
     requests.push(payload);
     if (payload.op === 'reply') {
@@ -2375,7 +2377,7 @@ test('openComposeModal and openAskModal lock inputs while inFlight, re-enable af
   // openComposeModal (reply mode so relationSelect is also exercised).
   let composeFetchCalls = 0;
   let releaseCompose = null;
-  globalThis.fetch = async () => new Promise((resolve) => {
+  fetchImpl = async () => new Promise((resolve) => {
     composeFetchCalls += 1;
     releaseCompose = resolve;
   });
@@ -2434,7 +2436,7 @@ test('openComposeModal and openAskModal lock inputs while inFlight, re-enable af
   // openAskModal.
   let askFetchCalls = 0;
   let releaseAsk = null;
-  globalThis.fetch = async () => new Promise((resolve) => {
+  fetchImpl = async () => new Promise((resolve) => {
     askFetchCalls += 1;
     releaseAsk = resolve;
   });
@@ -2492,7 +2494,7 @@ test('openClaimModal preserves release radio disabled state across 500 responses
   };
   let fetchCalls = 0;
   let releaseClaim = null;
-  globalThis.fetch = async () => new Promise((resolve) => {
+  fetchImpl = async () => new Promise((resolve) => {
     fetchCalls += 1;
     releaseClaim = resolve;
   });
@@ -2701,7 +2703,7 @@ test('openImplementModal, openVerifyModal, openResolveModal, openReopenModal, an
   for (const tc of cases) {
     let fetchCalls = 0;
     let release = null;
-    globalThis.fetch = async () => new Promise((resolve) => {
+    fetchImpl = async () => new Promise((resolve) => {
       fetchCalls += 1;
       release = resolve;
     });
@@ -2874,7 +2876,7 @@ test('openAskModal Discard draft clears quote, draft, and prevents re-save; disa
 
   // Discard button is disabled while submission is in flight.
   let release;
-  globalThis.fetch = async () => new Promise((resolve) => {
+  fetchImpl = async () => new Promise((resolve) => {
     release = resolve;
   });
   dispatchInput(bodyInput, 'Check this');
@@ -2927,7 +2929,7 @@ test('write modal skips onSuccess and announce when isSessionCurrent becomes fal
   let active = true;
   let called = 0;
   let release;
-  globalThis.fetch = async () => new Promise((resolve) => {
+  fetchImpl = async () => new Promise((resolve) => {
     release = resolve;
   });
 
@@ -2966,7 +2968,7 @@ test('openRespondModal preserves newer draft when isSessionCurrent flips false b
   let releaseReply = null;
   let succeeded = 0;
 
-  globalThis.fetch = async (url, opts) => {
+  fetchImpl = async (url, opts) => {
     const payload = JSON.parse(opts.body);
     requests.push(payload);
     if (payload.op === 'reply') {
@@ -3041,7 +3043,7 @@ test('openRespondModal switches replyEditor back to write tab and focuses textar
     verified: false,
   };
   let fetchCalls = 0;
-  globalThis.fetch = async () => {
+  fetchImpl = async () => {
     fetchCalls += 1;
     throw new Error('fetch must not be called on blank body');
   };

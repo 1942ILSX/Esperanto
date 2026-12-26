@@ -147,6 +147,12 @@ func (c *Client) checkProject(ctx context.Context, requireUI bool) (core.Project
 	if c.project.ID != "" && proj.ID != c.project.ID {
 		return core.Project{}, &core.Error{Code: core.ErrConflict, Message: "server project ID does not match client configuration"}
 	}
+	if c.project.Name != "" && proj.Name != c.project.Name {
+		return core.Project{}, &core.Error{
+			Code:    core.ErrConflict,
+			Message: fmt.Sprintf("server project %q does not match requested project %q", proj.Name, c.project.Name),
+		}
+	}
 	if requireUI && single(resp.Header, uiHeader) == "none" {
 		return core.Project{}, &core.Error{Code: core.ErrUnavailable, Message: "this server is API-only and does not host a Web UI"}
 	}
@@ -250,7 +256,7 @@ func (c *Client) Execute(ctx context.Context, req core.Request) (core.Result, er
 			RequestID: req.RequestID,
 		}
 	}
-	if result.SchemaVersion != core.SchemaVersion || result.Project.ID != c.project.ID || result.RequestID != req.RequestID {
+	if !result.Matches(c.project, req.RequestID) {
 		return core.Result{}, &core.Error{
 			Code:      core.ErrConflict,
 			Message:   "server response did not match the expected project, schema, or request ID",

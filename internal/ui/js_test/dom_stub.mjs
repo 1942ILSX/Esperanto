@@ -1292,3 +1292,22 @@ export function installDomGlobals() {
     restore,
   };
 }
+
+// Match the host envelope around per-view test fixtures. Capture the session
+// before awaiting an operation because the user may switch projects mid-flight.
+export function mockHost(handle) {
+  return async (url, options = {}) => {
+    if (url !== '/api/v1/execute') return handle(url, options);
+    const key = 'esperanto:session:' + location.origin;
+    const {project} = JSON.parse(sessionStorage.getItem(key));
+    const {request_id: requestID} = JSON.parse(options.body);
+    const response = await handle(url, options);
+    if (!response.ok) return response;
+    return {
+      ...response,
+      json: async () => ({
+        schema_version: 1, project, request_id: requestID, ...await response.json(),
+      }),
+    };
+  };
+}

@@ -305,6 +305,14 @@ type Result struct {
 	Pending         int        `json:"pending"`
 }
 
+// Matches reports whether a successful result belongs to this operation.
+// A client that pinned only an ID may leave the expected name empty.
+func (r Result) Matches(project Project, requestID string) bool {
+	return r.SchemaVersion == SchemaVersion && r.RequestID == requestID &&
+		r.Project.ID == project.ID && project.ID != "" &&
+		r.Project.Name != "" && (project.Name == "" || r.Project.Name == project.Name)
+}
+
 // Error reports a stable Code, a safe user-facing Message, and optional
 // conflict details so callers can inspect the current state without guessing.
 type Error struct {

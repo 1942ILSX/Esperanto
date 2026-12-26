@@ -390,7 +390,7 @@ client 的 `connect` 和 browser 都用同一个 HTTPS origin。`--origin` 本�
 | `projects/<name>/board.db` | project 的 SQLite 数据。多机协作用 `serve`，避免在共享盘上并发打开同一份 SQLite 文件。 |
 | `config.json` | 当前用户的 server alias、URL 和明文 token。用 `connect` 管理，保留在用户自己的机器上。 |
 | `run/<name>/` | lock、活动 backend 的 `endpoint.json` 等临时信息，可能含 token。 |
-| browser storage | session 在 `sessionStorage`，preferences、saved searches 和 drafts 在 `localStorage`。 |
+| browser storage | session 默认在 `sessionStorage`。如果 browser 禁止访问，session 只保留到本次页面关闭或刷新。preferences、saved searches 和 drafts 在 `localStorage`。 |
 
 ### Backup and restore
 

@@ -950,6 +950,7 @@ func TestClientMismatchedResponsesAndVersion(t *testing.T) {
 	}{
 		{"wrong schema", core.Result{SchemaVersion: 99, Project: testProject, RequestID: "r1"}},
 		{"wrong project", core.Result{SchemaVersion: core.SchemaVersion, Project: core.Project{ID: "other", Name: "X"}, RequestID: "r1"}},
+		{"same ID, wrong name", core.Result{SchemaVersion: core.SchemaVersion, Project: core.Project{ID: testProject.ID, Name: "Elsewhere"}, RequestID: "r1"}},
 		{"wrong request_id", core.Result{SchemaVersion: core.SchemaVersion, Project: testProject, RequestID: "r2"}},
 	}
 	for _, tc := range cases {

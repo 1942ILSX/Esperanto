@@ -309,7 +309,7 @@ func (h *handler) execute(w http.ResponseWriter, r *http.Request, principal stri
 		}
 		return
 	}
-	if result.Project != h.config.Project || result.SchemaVersion != core.SchemaVersion || result.RequestID != req.RequestID {
+	if !result.Matches(h.config.Project, req.RequestID) {
 		reject(w, core.ErrInternal, "Unexpected operation result.")
 		return
 	}

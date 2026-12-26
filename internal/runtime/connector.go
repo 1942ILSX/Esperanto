@@ -78,9 +78,13 @@ func resolveRemote(ctx context.Context, settings config.Provider, ref config.Pro
 		}
 	}
 
+	if srv.Name != "" && srv.Name != ref.Server {
+		return web.ClientConfig{}, &core.Error{Code: core.ErrConflict, Message: "configuration provider returned a different server alias"}
+	}
 	probeClient, err := web.NewClient(web.ClientConfig{
-		Origin: srv.URL,
-		Token:  srv.Token,
+		Project: core.Project{Name: ref.Name},
+		Origin:  srv.URL,
+		Token:   srv.Token,
 	})
 	if err != nil {
 		return web.ClientConfig{}, &core.Error{
@@ -100,13 +104,6 @@ func resolveRemote(ctx context.Context, settings config.Provider, ref config.Pro
 	if err != nil {
 		return web.ClientConfig{}, err
 	}
-	if proj.Name != ref.Name {
-		return web.ClientConfig{}, &core.Error{
-			Code:    core.ErrConflict,
-			Message: fmt.Sprintf("remote server %q hosts project %q, not %q", ref.Server, proj.Name, ref.Name),
-		}
-	}
-
 	return web.ClientConfig{Origin: probeClient.Origin(), Token: srv.Token, Project: proj}, nil
 }
 
@@ -276,9 +273,10 @@ func connectRunningBackend(ctx context.Context, projectName, epPath string, requ
 	}
 	origin = parsedOrigin.String()
 
-	probeClient, err := web.NewClient(web.ClientConfig{
-		Origin: origin,
-		Token:  ep.Token,
+	client, err := web.NewClient(web.ClientConfig{
+		Project: ep.Project,
+		Origin:  origin,
+		Token:   ep.Token,
 	})
 	if err != nil {
 		return EndpointInfo{}, nil, &core.Error{
@@ -290,40 +288,14 @@ func connectRunningBackend(ctx context.Context, projectName, epPath string, requ
 	checkCtx, cancel := withDefaultTimeout(ctx, localCheckTimeout)
 	defer cancel()
 
-	check := probeClient.CheckProject
+	check := client.CheckProject
 	if requireUI {
-		check = probeClient.CheckUI
+		check = client.CheckUI
 	}
-	proj, err := check(checkCtx)
-	if err != nil {
-		var ce *core.Error
-		if errors.As(err, &ce) && ce != nil {
-			return EndpointInfo{}, nil, ce
-		}
-		return EndpointInfo{}, nil, &core.Error{
-			Code:    core.ErrUnavailable,
-			Message: fmt.Sprintf("local backend for project %q is unreachable", projectName),
-		}
+	if _, err := check(checkCtx); err != nil {
+		return EndpointInfo{}, nil, err
 	}
-	if proj.ID != ep.Project.ID || proj.Name != projectName {
-		return EndpointInfo{}, nil, &core.Error{
-			Code:    core.ErrConflict,
-			Message: fmt.Sprintf("local backend project identity mismatch for %q", projectName),
-		}
-	}
-
-	execClient, err := web.NewClient(web.ClientConfig{
-		Origin:  origin,
-		Token:   ep.Token,
-		Project: proj,
-	})
-	if err != nil {
-		return EndpointInfo{}, nil, &core.Error{
-			Code:    core.ErrUnavailable,
-			Message: fmt.Sprintf("failed to initialize client for local backend of project %q", projectName),
-		}
-	}
-	return ep, execClient, nil
+	return ep, client, nil
 }
 
 func withDefaultTimeout(ctx context.Context, d time.Duration) (context.Context, context.CancelFunc) {

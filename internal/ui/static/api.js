@@ -1,8 +1,13 @@
 // HTTP API client for Esperanto's single-project backend.
-// Session tokens live only in sessionStorage scoped to the current origin.
+// Keep credentials in this tab. If sessionStorage is disabled, the login
+// survives only until the page closes or reloads.
 
 const API_VERSION = '1';
+const SCHEMA_VERSION = 1;
 const SESSION_KEY = 'esperanto:session:' + location.origin;
+
+// undefined uses sessionStorage. null masks a token we could not remove.
+let tabSession;
 
 const WRITE_OPS = new Set([
   'post',
@@ -103,10 +108,11 @@ export function sessionCapabilities(session) {
 }
 
 /**
- * Reads the current browser session from sessionStorage.
+ * Reads the current browser session for this tab.
  * @return {{token: string, project: {id: string, name: string}, ephemeral: boolean}|null}
  */
 export function getSession() {
+  if (tabSession !== undefined) return tabSession;
   try {
     const raw = sessionStorage.getItem(SESSION_KEY);
     if (!raw) return null;
@@ -130,7 +136,7 @@ export function getSession() {
   }
 }
 
-function saveSession(data, status = 200) {
+function saveSession(data, status = 200, expectedID = null) {
   const token = nonBlankString(data?.session_token) || nonBlankString(data?.token);
   const projectID = nonBlankString(data?.project?.id);
   if (!token || !projectID) {
@@ -138,6 +144,13 @@ function saveSession(data, status = 200) {
       code: 'internal',
       message: 'Server returned an incomplete session response.',
       status,
+    });
+  }
+  if (expectedID && projectID !== expectedID) {
+    throw new ApiError({
+      code: 'conflict',
+      message: 'The project changed. Sign in again to continue.',
+      status: 409,
     });
   }
   const session = {
@@ -151,20 +164,23 @@ function saveSession(data, status = 200) {
   };
   try {
     sessionStorage.setItem(SESSION_KEY, JSON.stringify(session));
+    tabSession = undefined;
   } catch {
-    // Ignore storage failures; callers still receive the in-memory session.
+    clearSession();
+    tabSession = session;
   }
   return session;
 }
 
 /**
- * Removes the stored session token from sessionStorage.
+ * Forgets this tab’s session, including any in-memory fallback.
  */
 function clearSession() {
   try {
     sessionStorage.removeItem(SESSION_KEY);
+    tabSession = undefined;
   } catch {
-    // Ignore storage failures.
+    tabSession = null;
   }
 }
 
@@ -255,6 +271,8 @@ async function sendRequest(path, options, fallbackRequestID = '') {
   try {
     response = await fetch(path, {
       credentials: 'omit',
+      mode: 'same-origin',
+      redirect: 'error',
       cache: 'no-store',
       ...options,
     });
@@ -282,6 +300,15 @@ async function sendRequest(path, options, fallbackRequestID = '') {
       }
     }
     throw err;
+  }
+  const version = response.headers?.get('X-Esperanto-Version');
+  if (version != null && version !== API_VERSION) {
+    throw new ApiError({
+      code: 'unavailable',
+      message: 'Incompatible server API version. Reload the page.',
+      status: response.status,
+      requestID: fallbackRequestID,
+    });
   }
   return response;
 }
@@ -315,7 +342,9 @@ export async function checkSession() {
       headers: baseHeaders({'X-Session-Token': session.token}),
     });
     const data = await parseJSONResponse(response);
-    return saveSession(data, response.status);
+    const current = getSession();
+    if (current?.token !== session.token) return current;
+    return saveSession(data, response.status, session.project.id);
   } catch (err) {
     if (err instanceof ApiError && err.status === 401) {
       if (getSession()?.token === session.token) {
@@ -340,6 +369,8 @@ export async function logout({signal} = {}) {
     const fetchOptions = {
       method: 'DELETE',
       credentials: 'omit',
+      mode: 'same-origin',
+      redirect: 'error',
       cache: 'no-store',
       headers: baseHeaders({'X-Session-Token': session.token}),
     };
@@ -389,7 +420,7 @@ export async function quitUI() {
     method: 'POST',
     headers: baseHeaders({'X-Session-Token': session.token}),
   });
-  clearSession();
+  if (getSession()?.token === session.token) clearSession();
 }
 
 /**
@@ -428,5 +459,17 @@ export async function execute(req, {signal} = {}) {
     fetchOptions,
     fallbackRequestID,
   );
-  return parseJSONResponse(response, fallbackRequestID);
+  const result = await parseJSONResponse(response, fallbackRequestID);
+  if (result.schema_version !== SCHEMA_VERSION ||
+      result.project?.id !== session.project.id ||
+      result.project?.name !== session.project.name ||
+      (result.request_id ?? '') !== fallbackRequestID) {
+    throw new ApiError({
+      code: 'conflict',
+      message: 'The project, schema, or request ID did not match. Check the project before retrying.',
+      status: 409,
+      requestID: fallbackRequestID,
+    });
+  }
+  return result;
 }

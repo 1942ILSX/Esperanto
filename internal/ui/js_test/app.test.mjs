@@ -4,7 +4,7 @@ import path from 'node:path';
 import {after, afterEach, before, test} from 'node:test';
 import {fileURLToPath} from 'node:url';
 
-import {installDomGlobals} from './dom_stub.mjs';
+import {installDomGlobals, mockHost} from './dom_stub.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const INDEX_HTML_PATH = path.resolve(__dirname, '../static/index.html');
@@ -152,10 +152,9 @@ function jsonResponse(status, body) {
   };
 }
 
-async function flushAsync(turns = 16) {
-  for (let i = 0; i < turns; i++) {
-    await Promise.resolve();
-  }
+// Finish all pending promise chains, including the host's response envelope.
+function flushAsync() {
+  return new Promise((resolve) => setImmediate(resolve));
 }
 
 function makeKeyEvent(target, key, overrides = {}) {
@@ -260,11 +259,11 @@ before(async () => {
   });
 
   Object.defineProperty(globalThis, 'fetch', {
-    value: async (url, options = {}) => {
+    value: mockHost(async (url, options = {}) => {
       const parsedBody = typeof options.body === 'string' ? JSON.parse(options.body) : null;
       fetchCalls.push({url, method: options.method || 'GET', body: parsedBody});
       return fetchImpl(url, options, parsedBody);
-    },
+    }),
     configurable: true,
     writable: true,
   });
@@ -923,7 +922,7 @@ test('the next page can be acknowledged immediately after a successful ACK', asy
     const ack = findButtonByText(rows, 'Mark changes read (ACK)');
     assert.equal(ack.disabled, false);
     ack.click();
-    await flushAsync(32);
+    await flushAsync();
   }
   assert.deepEqual(cursors, ['cursor-0', 'cursor-1']);
   assert.equal(findButtonByText(rows, 'All caught up').disabled, true);
