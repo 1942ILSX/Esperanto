@@ -53,6 +53,19 @@ result, err := app.Execute(ctx, "lab/atlas", core.Request{
 省略时每次调用都会生成新 ID。用 `errors.As(err, &opErr)` 读取 `var opErr *core.Error`
 中的 Code、Message 和 RequestID。检查 `err` 后再读取 result。
 
+### Portable reference
+
+`core.Reference` 在 Web UI、CLI 和 native client 间传递同一条记录的地址。
+
+```json
+{"project":{"name":"atlas","id":"example-project-id"},"target":"P0001"}
+```
+
+Receiver 选择 `atlas` 或自己的 `lab/atlas`。CLI 用 `show - --compact` 从 stdin 接收，
+Go 调用 `app.ReadReference(ctx, "lab/atlas", record)`。两者都在 `show` 前核对打开的
+project，保留完整目标和关联记录的 preview。Reference 本身不选择 server 或授权访问。
+它指向确切的 Post ID 或 Review ID，不冻结后续的 Review 状态变化。
+
 ## UI
 
 默认 build 通过 [ui.go](../cmd/esperanto/ui.go) 打包 UI。

@@ -15,6 +15,7 @@ import (
 
 // Session represents an open connection to a single project's Executor.
 type Session struct {
+	Project  core.Project
 	Executor core.Executor
 	Close    func() error
 	Mode     string // "direct", "ui-reuse", "serve-reuse", "remote"
@@ -38,7 +39,7 @@ func Execute(ctx context.Context, connector Connector, ref config.ProjectRef, re
 	if connector == nil {
 		return core.Result{}, &core.Error{Code: core.ErrUnavailable, Message: "project connector is not configured", RequestID: req.RequestID}
 	}
-	create := !ref.IsRemote() && req.CanCreateProject()
+	create := ref.ExpectedID == "" && !ref.IsRemote() && req.CanCreateProject()
 	if create {
 		if err := core.ValidateLocalCreateRequest(req); err != nil {
 			return core.Result{}, NormalizeError(err, req.RequestID)
@@ -59,6 +60,12 @@ func Execute(ctx context.Context, connector Connector, ref config.ProjectRef, re
 			}
 		}()
 	}
+	// Reject a mismatched handoff before passing its target to the backend.
+	if ref.ExpectedID != "" && (sess.Project.ID != ref.ExpectedID || sess.Project.Name != ref.Name) {
+		return core.Result{}, &core.Error{
+			Code: core.ErrConflict, Message: "reference belongs to a different project, check the project ID and alias", RequestID: req.RequestID,
+		}
+	}
 	if sess.Executor == nil {
 		return core.Result{}, &core.Error{Code: core.ErrUnavailable, Message: "project connector returned nil executor", RequestID: req.RequestID}
 	}
@@ -75,7 +82,7 @@ func OpenDirect(ctx context.Context, b backend.Provider, paths config.Paths, nam
 	if err != nil {
 		return Session{}, err
 	}
-	return Session{Executor: project, Close: project.Close, Mode: "direct"}, nil
+	return Session{Project: project.Project(), Executor: project, Close: project.Close, Mode: "direct"}, nil
 }
 
 // NormalizeError adds a missing request ID without modifying a shared error.

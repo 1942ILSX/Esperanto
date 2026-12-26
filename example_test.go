@@ -70,6 +70,12 @@ func ExampleApp_Execute() {
 	if err != nil {
 		panic(err)
 	}
-	fmt.Println(result.Project.Name, result.Post.ID, result.Post.Body)
+	// A recipient resolves the reference against its own project selector.
+	ref := core.Reference{Project: result.Project, Target: result.Post.ID}
+	detail, err := app.ReadReference(ctx, "atlas", ref)
+	if err != nil {
+		panic(err)
+	}
+	fmt.Println(detail.Project.Name, detail.Post.ID, detail.Post.Body)
 	// Output: atlas P0001 Ready for review
 }

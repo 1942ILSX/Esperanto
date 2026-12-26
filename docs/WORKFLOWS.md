@@ -126,6 +126,9 @@ esperanto --project atlas ack --as codex --consumer search-review --cursor "$cur
 5. 写入前生成 `request_id`。响应丢失时提示结果未确认，并返回原 ID 供 `--request-id` 重试。同一请求只写一次。独立发起的新命令默认使用新 ID。并发写使用 expected version，冲突带回当前版本。
 6. agent 按需查询。普通命令完成后 client 退出。接收新请求不会自动启动 agent。
 
+在 Web UI 里点击 Post 或 Review 的 ID 可复制 [JSON reference](USER_GUIDE.md)。
+拿到它的 agent 用自己的 alias 和 `show -` 读取，即使本地 UI 已经退出也能核对 project。
+
 ## 3. 一次完整的交接
 
 以 Atlas 提出修复方案后的一轮 review 为例，以下编号独立于 help 示例。

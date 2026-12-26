@@ -372,6 +372,13 @@ test('parseHash handles routes, percent-encoding, casing, malformed escapes, and
   assert.deepEqual(app.parseHash('#drafts'), {view: 'drafts', arg: ''});
   assert.deepEqual(app.parseHash('#track/search%20v2'), {view: 'track', arg: 'search v2'});
   assert.deepEqual(app.parseHash('#search/%E4%B8%AD%E6%96%87'), {view: 'search', arg: '中文'});
+  assert.deepEqual(app.parseHash('#project/scope%2FA/post/p0001'),
+      {view: 'post', arg: 'P0001', projectID: 'scope/A'});
+  assert.deepEqual(app.parseHash('#project/scope/item/I001'),
+      {view: 'item', arg: 'I001', projectID: 'scope'});
+  for (const broken of ['#project//post/P0001', '#project/%/item/I001', '#project/a/post/i001']) {
+    assert.equal(app.parseHash(broken).view, 'invalid-link');
+  }
   assert.deepEqual(app.parseHash('#post/p0001'), {view: 'post', arg: 'P0001'});
   assert.deepEqual(app.parseHash('#item/i001'), {view: 'item', arg: 'I001'});
   assert.deepEqual(app.parseHash('#track/%ZZ'), {view: 'track', arg: '%ZZ'});
@@ -1301,7 +1308,14 @@ test('post detail view (#post/P0001) loads show + thread and toggles full histor
     throw new Error(`Unexpected request: ${options.method} ${url} ${JSON.stringify(body)}`);
   };
 
-  env.location.hash = '#post/P0001';
+  env.location.hash = '#project/another/post/P0001';
+  env.window.dispatchEvent({type: 'hashchange'});
+  await flushAsync();
+  assert.match(env.elementsById.get('reading').textContent, /another project/);
+  assert.equal(env.elementsById.get('tools').children.length, 0);
+  assert.equal(fetchCalls.filter(c => c.body?.op === 'show').length, 0);
+
+  env.location.hash = '#project/proj-1/post/P0001';
   env.window.dispatchEvent({type: 'hashchange'});
   await flushAsync();
 

@@ -969,3 +969,31 @@ test('compact reviews link to the whole post queue and require full context befo
   buttons.find(b => b.textContent === 'Open full review').click();
   assert.deepEqual(calls.navigate, ['#reviews/P0001', '#item/I047']);
 });
+
+test('copy reference and link select the record without copying the session or body', async (t) => {
+  t.mock.timers.enable({apis: ['setTimeout']});
+  const saved = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+  const values = [];
+  Object.defineProperty(globalThis, 'navigator', {
+    configurable: true,
+    value: {clipboard: {async writeText(text) { values.push(text); }}},
+  });
+  try {
+    const {container, tools, titleEl} = makeSlots();
+    const {actions} = makeActions();
+    const project = {id: 'ID/123', name: 'Atlas'};
+    const state = {session: {project: {...project, extra: 'private'}, session_token: 'private-token'}};
+    const post = {id: 'P0001', title: 'Private', version: 1, kind: 'note', body: 'Verbatim text'};
+    reader.renderPostDetail({container, tools, titleEl, data: {post}, state, actions});
+    const badge = container.querySelector('button.post-id');
+    assert.equal(badge.getAttribute('aria-label'), 'Copy reference for P0001');
+    badge.click();
+    tools.querySelectorAll('button').find(b => b.textContent === 'Copy link').click();
+    await Promise.resolve();
+    assert.deepEqual(JSON.parse(values[0]), {project, target: 'P0001'});
+    assert.equal(values[1], location.origin + location.pathname + '#project/ID%2F123/post/P0001');
+  } finally {
+    if (saved) Object.defineProperty(globalThis, 'navigator', saved);
+    else delete globalThis.navigator;
+  }
+});

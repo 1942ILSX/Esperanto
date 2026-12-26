@@ -11,7 +11,7 @@ const topLevelHelp = `esperanto [--project NAME] COMMAND [options]
   posts                  List posts by track, kind or author
   reviews                List review items by post, status or recipient
   search QUERY           Find matching passages
-  show ID                Read a post or review item
+  show ID|-              Read a post or review item by ID or JSON reference
   thread POST            Read the surrounding discussion
   brief                  See project direction and recent decisions
   catchup                See changes and requests for you
@@ -117,13 +117,17 @@ Example:
     "Add exact-match mode for English abbreviations alongside CJK substring search."
 `,
 
-	"show": `Usage: esperanto [--project NAME] show ID [flags]
+	"show": `Usage: esperanto [--project NAME] show ID|- [flags]
 
 Read a single post (Pxxxx) or review item (Ixxx) in full. For a post, shows
 its verbatim body, forward superseded banner if revised, refs, directed
 relations (including challenges), and attached review items with verification
 and implementation badges. For an item, shows full workflow state and source
 post summary.
+
+Use - to read a JSON reference from stdin (click a record ID in the UI).
+Select your own local project or ALIAS/PROJECT. A different project name
+or ID is a conflict. The reference never supplies an address or a command.
 
 Flags:
   --compact              Keep the target, omit backlink bodies and preview
@@ -136,6 +140,7 @@ Output:
 
 Example:
   esperanto --project atlas show P0002 --json
+  esperanto --project lab/atlas show - --compact --json < reference.json
 `,
 
 	"thread": `Usage: esperanto [--project NAME] thread POST_ID [flags]

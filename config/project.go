@@ -13,6 +13,9 @@ import (
 type ProjectRef struct {
 	Server string
 	Name   string
+	// ExpectedID optionally pins an existing project when following a
+	// reference. It is never parsed from the project selector.
+	ExpectedID string
 }
 
 // IsRemote reports whether the reference targets a remote server alias.
@@ -26,6 +29,19 @@ func (r ProjectRef) String() string {
 		return r.Server + "/" + r.Name
 	}
 	return r.Name
+}
+
+// Bind pins the receiver's selection to the record's project. It never
+// resolves aliases or chooses a project on behalf of the sender.
+func (r ProjectRef) Bind(record core.Reference) (ProjectRef, error) {
+	if !record.Valid() {
+		return ProjectRef{}, &core.Error{Code: core.ErrInvalid, Message: "invalid project reference or record ID"}
+	}
+	if r.Name != record.Project.Name || (r.ExpectedID != "" && r.ExpectedID != record.Project.ID) {
+		return ProjectRef{}, &core.Error{Code: core.ErrConflict, Message: "reference does not match the selected project"}
+	}
+	r.ExpectedID = record.Project.ID
+	return r, nil
 }
 
 // ParseProjectRef parses "NAME" (local) or "SERVER/NAME" (remote).

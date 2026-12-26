@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"os"
@@ -82,6 +83,11 @@ func (b *memoryBoard) Execute(ctx context.Context, r core.Request) (core.Result,
 	case core.OpPost:
 		b.post = &core.Post{ID: "P0001", Body: r.Body, Author: core.IdentityFromContext(ctx)}
 		out.Post = b.post
+	case core.OpShow:
+		if r.Target != b.post.ID {
+			return core.Result{}, &core.Error{Code: core.ErrNotFound, Message: "unexpected target"}
+		}
+		out.Post = b.post
 	case core.OpBrief:
 		out.Posts = []core.Post{*b.post}
 		out.Generation = core.IdentityFromContext(ctx)
@@ -151,6 +157,16 @@ func TestReplaceableModules(t *testing.T) {
 		native, err := app.Execute(t.Context(), project, core.Request{Op: core.OpBrief})
 		if err != nil || native.Project != got.Project || native.Generation != principal || len(native.Posts) != 1 || native.Posts[0].Body != got.Posts[0].Body {
 			t.Fatalf("native read disagrees with CLI: %+v, %v", native, err)
+		}
+		record := core.Reference{Project: got.Project, Target: got.Posts[0].ID}
+		read, err := app.ReadReference(t.Context(), project, record)
+		if err != nil || read.Post == nil || read.Post.Body != "first" {
+			t.Fatalf("portable reference failed for %s: %+v, %v", project, read, err)
+		}
+		record.Project.ID = "another-board"
+		var opErr *core.Error
+		if _, err := app.ReadReference(t.Context(), project, record); !errors.As(err, &opErr) || opErr.Code != core.ErrConflict {
+			t.Fatalf("different project should fail, got %v", err)
 		}
 	}
 	run(0, "", "post", "first")
@@ -222,7 +238,7 @@ func TestReplaceableModules(t *testing.T) {
 	if err := host.Stop(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	if board.opens.Load() != 5 || board.closes.Load() != 5 {
+	if board.opens.Load() != 7 || board.closes.Load() != 7 {
 		t.Fatalf("direct, UI and serve opened %d, closed %d", board.opens.Load(), board.closes.Load())
 	}
 	for _, path := range []string{filepath.Join(paths.Home, "projects"), filepath.Join(paths.Home, "config.json"), os.Getenv("ESPERANTO_HOME")} {

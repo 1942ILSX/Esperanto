@@ -54,6 +54,7 @@ import {
 } from './modals.js';
 import {eventRow, makeSection, overview, queueLink} from './feed.js';
 import {pageControls, readPage} from './pages.js';
+import {sharedRoute} from './references.js';
 import {cleanupReader, renderItemDetail, renderPostDetail} from './reader.js';
 import {renderReviewFilters, reviewQuery} from './reviews.js';
 
@@ -257,6 +258,7 @@ function handleError(err, targetEl = null) {
 export function parseHash(hash) {
   const raw = String(hash || '').replace(/^#/, '').trim();
   if (!raw || raw === 'overview') return {view: 'overview', arg: ''};
+  if (raw.startsWith('project/')) return sharedRoute(raw);
   if (raw === 'posts') return {view: 'posts', arg: ''};
   if (raw === 'reviews') return {view: 'reviews', arg: ''};
   if (raw === 'catchup') return {view: 'catchup', arg: ''};
@@ -1358,6 +1360,25 @@ async function onRouteChange() {
   if (!state.session) return;
   const route = parseHash(location.hash);
   const workspace = byId('workspace');
+
+  if (route.view === 'invalid-link' || (route.projectID && route.projectID !== state.session.project.id)) {
+    // Invalidate in-flight reads and leave refresh with no target to retry.
+    state.detailToken += 1;
+    state.route = {view: 'invalid-link', arg: ''};
+    workspace.dataset.view = 'detail';
+    clearReader();
+    markSelectedRows();
+    renderNav();
+    const title = byId('detail-title');
+    title.textContent = 'Link unavailable';
+    byId('reading').append(el('div', 'empty-state',
+        el('p', '', route.projectID ?
+          'This link belongs to another project. Check which host you opened.' :
+          'The project link is incomplete. Ask for a new link.'),
+        button('Open current overview', () => navigate('#overview'), 'project', 'subtle')));
+    title.focus({preventScroll: true});
+    return;
+  }
 
   if (route.view === 'post' || route.view === 'item') {
     const targetChanged = state.route.view !== route.view || state.route.arg !== route.arg;

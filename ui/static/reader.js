@@ -5,7 +5,6 @@
 import {
   avatar,
   button,
-  copyText,
   el,
   hasPriorVerification,
   icon,
@@ -15,6 +14,7 @@ import {
   timestamp,
   verificationBadge,
 } from './elements.js';
+import {copyLinkButton, recordBadge} from './references.js';
 import {threadSection} from './thread.js';
 
 const REF_ID_RE = /^[PI]\d+$/i;
@@ -320,18 +320,11 @@ export function renderPostDetail({container, tools, titleEl, data, state, action
 
   titleEl.textContent = `${post.id} · ${post.title}`;
 
-  const copyLinkBtn = button('Copy link', () => {
-    const url = `${location.origin}${location.pathname}#post/${post.id}`;
-    copyText(url, copyLinkBtn);
-  }, 'link', 'plain small');
-
-  copyLinkBtn.title = 'Copy link';
-  copyLinkBtn.setAttribute('aria-label', 'Copy link');
   tools.append(
     button('Reply', () => actions.onReply(post), 'reply', 'subtle small'),
     button('Request review', () => actions.onAsk(post), 'quote', 'subtle small'),
     button('Revise', () => actions.onRevise(post), 'compose', 'subtle small'),
-    copyLinkBtn,
+    copyLinkButton(state.session?.project, 'post', post.id),
   );
 
   const article = el('article', 'post-detail');
@@ -342,7 +335,7 @@ export function renderPostDetail({container, tools, titleEl, data, state, action
   trackBtn.addEventListener('click', () => actions.navigate(`#track/${encodeURIComponent(post.track || 'inbox')}`));
 
   const badges = el('div', 'tag-row',
-    el('span', 'post-id mono', post.id),
+    recordBadge(state.session?.project, post.id),
     el('span', 'tag kind', sentenceCase(post.kind || 'note')),
     trackBtn,
     el('span', 'tag version', `v${post.version}`),
@@ -513,15 +506,10 @@ export function renderItemDetail({container, tools, titleEl, data, state, action
 
   titleEl.textContent = `${item.id} · ${sentenceCase(item.kind || 'review')}`;
 
-  const copyLinkBtn = button('Copy link', () => {
-    const url = `${location.origin}${location.pathname}#item/${item.id}`;
-    copyText(url, copyLinkBtn);
-  }, 'link', 'plain small');
-
   if (item.post_id) {
     tools.append(button(`Open ${item.post_id}`, () => actions.navigate(`#post/${item.post_id}`), 'posts', 'subtle small'));
   }
-  tools.append(copyLinkBtn);
+  tools.append(copyLinkButton(state.session?.project, 'item', item.id));
 
   const view = el('article', 'item-detail');
   const trackBtn = el('button', 'tag track plain', icon('track'), item.track || 'inbox');
@@ -531,7 +519,7 @@ export function renderItemDetail({container, tools, titleEl, data, state, action
   view.append(
     el('header', 'post-head',
       el('div', 'tag-row',
-        el('span', 'post-id mono', item.id),
+        recordBadge(state.session?.project, item.id),
         el('span', 'tag kind', sentenceCase(item.kind || 'review')),
         trackBtn,
         el('span', 'tag version', `v${item.version}`)),

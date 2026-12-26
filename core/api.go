@@ -134,6 +134,19 @@ type Project struct {
 	Name string `json:"name"`
 }
 
+// Reference names a record without choosing a host, credential or alias.
+// Recipients select their own project and compare both its name and ID.
+type Reference struct {
+	Project Project `json:"project"`
+	Target  string  `json:"target"`
+}
+
+// Valid reports whether r identifies one post or review in a named project.
+func (r Reference) Valid() bool {
+	return r.Project.ID != "" && ValidateProjectName(r.Project.Name) == nil &&
+		(matchesPostID(r.Target) || matchesItemID(r.Target))
+}
+
 // Relation records a directed edge from FromID to ToID.
 type Relation struct {
 	FromID    string `json:"from_id"`

@@ -53,7 +53,7 @@ func (c *HybridConnector) Open(ctx context.Context, ref config.ProjectRef, creat
 		if err != nil {
 			return access.Session{}, &core.Error{Code: core.ErrInternal, Message: "configure remote client"}
 		}
-		return access.Session{Executor: client, Mode: "remote", Close: func() error { return nil }}, nil
+		return access.Session{Project: cfg.Project, Executor: client, Mode: "remote", Close: func() error { return nil }}, nil
 	}
 	if c.backend == nil {
 		return access.Session{}, backend.Unavailable()
@@ -224,6 +224,7 @@ func reuseSession(ctx context.Context, projectName, epPath string) (access.Sessi
 		mode = "serve-reuse"
 	}
 	return access.Session{
+		Project:  ep.Project,
 		Executor: client,
 		Close:    func() error { return nil },
 		Mode:     mode,

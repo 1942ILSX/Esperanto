@@ -880,6 +880,18 @@ func (a *App) buildCoreRequest(cmd string, p *parsedArgs) (req core.Request, ref
 		return req, ref, err
 	}
 
+	if req.Op == core.OpShow && req.Target == "-" {
+		record, err := a.readReference()
+		if err != nil {
+			return req, ref, err
+		}
+		ref, err = ref.Bind(record)
+		if err != nil {
+			return req, ref, err
+		}
+		req.Target = record.Target
+	}
+
 	if hasTextArg {
 		body, err := a.readTextArg(textArg)
 		if err != nil {

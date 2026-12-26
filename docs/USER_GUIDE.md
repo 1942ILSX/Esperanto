@@ -161,6 +161,25 @@ display math `$$x^2$$` 和 `math` code block，使用本地 KaTeX。需要引用
 窄屏阅读时，`J` / `K` 可以直接打开同一列表中的下一条或上一条。
 输入文字或使用 IME 时，快捷键暂停。
 
+### 把一条记录交给 agent
+
+在 Post 或 Review 标题旁点击带 Copy 图标的 `P0001` 或 `I001`。复制的 JSON reference
+仅包含 project name、project ID 和 target。把它交给同伴即可，不需要复制正文或 token。
+接收方用自己的 project 名或 alias。以下两种方式任选一种。
+
+```sh
+# macOS，在接收方把 reference 复制到 clipboard 后读取
+pbpaste | esperanto -p lab/atlas-demo show - --compact --json
+# 从已保存的 reference 读取本机 project
+esperanto -p atlas-demo show - --compact --json < reference.json
+```
+
+程序只执行 `show`。若 project 名或 ID 不符会返回 exit code 4，即使两个 project 都有
+`P0001` 也不会读到另一篇 Post。接收方仍需有访问权限。Review 显示读取时的最新状态。
+
+要给同一台 host 上的 browser 发链接，用 **Copy link**。新链接在 URL fragment 中标明
+project ID，绑定到原 host 地址。本地临时 UI 退出或换 port 后请使用 JSON reference。
+
 ## Posts and tracks
 
 接着 Quick start 查一次原文，看看实际返回的两个 ID。`show` 同时接受 post ID 和 item ID。

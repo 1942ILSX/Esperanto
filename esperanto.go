@@ -51,6 +51,25 @@ func (app App) Execute(ctx context.Context, project string, req core.Request) (c
 	if err != nil {
 		return core.Result{}, &core.Error{Code: core.ErrInvalid, Message: err.Error(), RequestID: req.RequestID}
 	}
+	return app.execute(ctx, ref, req)
+}
+
+// ReadReference reads a portable UI or CLI reference using the recipient's
+// own project selector. It requires a matching name and ID before requesting
+// the record. The target stays complete and related records are previews.
+func (app App) ReadReference(ctx context.Context, project string, record core.Reference) (core.Result, error) {
+	ref, err := config.ParseProjectRef(project)
+	if err != nil {
+		return core.Result{}, &core.Error{Code: core.ErrInvalid, Message: err.Error()}
+	}
+	ref, err = ref.Bind(record)
+	if err != nil {
+		return core.Result{}, err
+	}
+	return app.execute(ctx, ref, core.Request{Op: core.OpShow, Target: record.Target, Compact: true})
+}
+
+func (app App) execute(ctx context.Context, ref config.ProjectRef, req core.Request) (core.Result, error) {
 	if app.Config == nil {
 		return core.Result{}, &core.Error{Code: core.ErrUnavailable, Message: "configuration provider is not configured", RequestID: req.RequestID}
 	}
