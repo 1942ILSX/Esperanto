@@ -15,6 +15,9 @@ import (
 	"github.com/1942ILSX/Esperanto/internal/core"
 )
 
+// Older servers do not send this header and always served a browser UI.
+const uiHeader = "X-Esperanto-UI"
+
 // Config describes one authenticated project. Origin is the browser-facing
 // origin. A reverse proxy must preserve Host. LocalOrigin optionally adds the
 // private loopback listener used by the host CLI.
@@ -196,6 +199,11 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet {
 			methodError(w, "GET")
 		} else if _, ok := h.authorize(w, r, origin, true, false, false, false); ok {
+			if h.config.UI == nil {
+				w.Header().Set(uiHeader, "none")
+			} else {
+				w.Header().Set(uiHeader, "available")
+			}
 			respond(w, http.StatusOK, h.config.Project)
 		}
 	case api + "session":

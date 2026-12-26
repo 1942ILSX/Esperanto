@@ -1956,7 +1956,7 @@ func TestHybridConnectorErrorAndStaleCleanupPaths(t *testing.T) {
 	t.Run("openRemoteSession unconfigured and project mismatch never create local DB", func(t *testing.T) {
 		paths := config.Paths{Home: t.TempDir()}
 
-		_, err := resolveRemote(context.Background(), fileconfig.At(paths), config.ProjectRef{Server: "missing", Name: "atlas"})
+		_, err := resolveRemote(context.Background(), fileconfig.At(paths), config.ProjectRef{Server: "missing", Name: "atlas"}, false)
 		assertCoreCode(t, err, core.ErrUnavailable)
 
 		ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -1975,7 +1975,7 @@ func TestHybridConnectorErrorAndStaleCleanupPaths(t *testing.T) {
 			t.Fatalf("SaveConfig: %v", err)
 		}
 
-		_, err = resolveRemote(context.Background(), fileconfig.At(paths), config.ProjectRef{Server: "lab", Name: "atlas"})
+		_, err = resolveRemote(context.Background(), fileconfig.At(paths), config.ProjectRef{Server: "lab", Name: "atlas"}, false)
 		assertCoreCode(t, err, core.ErrConflict)
 
 		dbPath, err := paths.ProjectDB("atlas")
@@ -2126,7 +2126,7 @@ func TestHybridConnectorErrorAndStaleCleanupPaths(t *testing.T) {
 				if err := WriteEndpoint(epPath, tc.ep); err != nil {
 					t.Fatalf("WriteEndpoint: %v", err)
 				}
-				_, _, err := connectRunningBackend(context.Background(), "atlas", epPath)
+				_, _, err := connectRunningBackend(context.Background(), "atlas", epPath, false)
 				assertCoreCode(t, err, tc.wantCode)
 			})
 		}

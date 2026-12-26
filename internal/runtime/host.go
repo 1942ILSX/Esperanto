@@ -680,7 +680,7 @@ func (m Modules) StartServe(ctx context.Context, opts ServeOptions) (*ServerHand
 }
 
 func reuseExistingHandle(ctx context.Context, projectName, epPath string) (*ServerHandle, error) {
-	ep, _, err := connectRunningBackend(ctx, projectName, epPath)
+	ep, _, err := connectRunningBackend(ctx, projectName, epPath, true)
 	if err != nil {
 		return nil, err
 	}

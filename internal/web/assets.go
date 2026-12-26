@@ -1,6 +1,7 @@
 package web
 
 import (
+	"io"
 	"io/fs"
 	"net/http"
 	"path"
@@ -8,12 +9,20 @@ import (
 	"strings"
 )
 
+// MaxAssetBytes limits any one public asset, including third-party UI builds.
+const MaxAssetBytes = 16 << 20
+
 // Explicit MIME types keep script and font loading independent of the host OS.
 var assetTypes = map[string]string{
 	".html":  "text/html; charset=utf-8",
 	".css":   "text/css; charset=utf-8",
 	".js":    "text/javascript; charset=utf-8",
 	".svg":   "image/svg+xml",
+	".webp":  "image/webp",
+	".jpg":   "image/jpeg",
+	".jpeg":  "image/jpeg",
+	".ico":   "image/x-icon",
+	".mjs":   "text/javascript; charset=utf-8",
 	".png":   "image/png",
 	".woff2": "font/woff2",
 	".woff":  "font/woff",
@@ -43,18 +52,25 @@ func serveAsset(w http.ResponseWriter, r *http.Request, assets fs.FS) {
 		name = "index.html"
 	}
 	kind := assetTypes[path.Ext(name)]
-	if assets == nil || kind == "" || !fs.ValidPath(name) || strings.ContainsRune(name, '\\') {
+	if assets == nil || kind == "" || !fs.ValidPath(name) ||
+		strings.ContainsAny(name, `\:`) || strings.HasPrefix(name, ".") || strings.Contains(name, "/.") {
 		http.NotFound(w, r)
 		return
 	}
-	data, err := fs.ReadFile(assets, name)
+	info, err := fs.Stat(assets, name)
+	if err != nil || !info.Mode().IsRegular() || info.Size() > MaxAssetBytes {
+		http.NotFound(w, r)
+		return
+	}
+	f, err := assets.Open(name)
 	if err != nil {
 		http.NotFound(w, r)
 		return
 	}
+	defer f.Close()
 	w.Header().Set("Content-Type", kind)
-	w.Header().Set("Content-Length", strconv.Itoa(len(data)))
+	w.Header().Set("Content-Length", strconv.FormatInt(info.Size(), 10))
 	if r.Method == http.MethodGet {
-		w.Write(data)
+		_, _ = io.CopyN(w, f, info.Size())
 	}
 }

@@ -443,6 +443,8 @@ in separately. Select a project with --project or ESPERANTO_PROJECT.
 Flags:
   --addr HOST:PORT       Listen address for local projects (default: 127.0.0.1:0)
   --no-open              Do not automatically open a browser window
+  --ui-dir DIR           Serve a trusted public build with index.html on a new
+                         local UI host only. Its scripts can act as the user.
   Global: --project/-p, --as, --json, --help/-h
 
 Output:
@@ -462,6 +464,10 @@ ESPERANTO_PROJECT (remote SERVER/NAME references are rejected).
 
 Flags:
   --addr HOST:PORT       Listen address (default: 127.0.0.1:8765)
+  --api-only             Serve the API without browser assets
+  --ui-dir DIR           Serve a trusted public build with index.html instead
+                         of the default UI. Incompatible with --api-only.
+                         Its scripts can act as the user.
   --origin URL           Browser-facing Host/Origin URL (at most one; no CORS;
                          non-loopback IP or hostname --addr requires an https:// --origin)
   --token SECRET         Bearer token required for remote clients (prefer --token-stdin)

@@ -94,6 +94,20 @@ esperanto -p atlas-demo ui
 
 ## Web UI
 
+默认 UI 已内置，离线可用。需要接入另一套 UI 时，选用下面的一条 command。
+本地 project 需要已存在。
+
+```sh
+esperanto -p atlas-demo ui --ui-dir ./dist
+esperanto -p atlas-demo serve --ui-dir ./dist
+esperanto -p atlas-demo serve --api-only
+```
+
+`--ui-dir` 要求目录根部有 `index.html`。只使用可信的 public build，目录里的 Web assets
+在登录前就可以读取，页面里的 JS 可以用当前身份执行操作。不要指向 project 根目录。
+已有 host 运行时，先停止旧 host 再切换。`--api-only` 下 CLI 正常工作，浏览器入口关闭。
+更多细节见 [Replaceable modules](MODULES.md)。
+
 ### Read and write
 
 | 入口 | 用法 |

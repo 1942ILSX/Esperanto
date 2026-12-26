@@ -49,6 +49,7 @@ func (m Modules) runUICommand(ctx context.Context, app *cli.App, ref config.Proj
 	fs := flag.NewFlagSet("ui", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
 	addr := fs.String("addr", "", "")
+	uiDir := uiDirectoryFlag(fs)
 	noOpen := fs.Bool("no-open", false, "")
 	if err := fs.Parse(args); err != nil {
 		return &core.Error{Code: core.ErrInvalid, Message: fmt.Sprintf("invalid ui flags: %v", err)}
@@ -67,7 +68,10 @@ func (m Modules) runUICommand(ctx context.Context, app *cli.App, ref config.Proj
 		if addrSet {
 			return &core.Error{Code: core.ErrInvalid, Message: "--addr cannot be used with a remote project"}
 		}
-		cfg, err := resolveRemote(ctx, app.Settings(), ref)
+		if *uiDir != "" {
+			return &core.Error{Code: core.ErrInvalid, Message: "--ui-dir cannot be used with a remote project"}
+		}
+		cfg, err := resolveRemote(ctx, app.Settings(), ref, true)
 		if err != nil {
 			return err
 		}
@@ -111,6 +115,13 @@ func (m Modules) runUICommand(ctx context.Context, app *cli.App, ref config.Proj
 		return &core.Error{Code: code, Message: err.Error()}
 	}
 
+	if *uiDir != "" {
+		root, err := m.mountUI(*uiDir)
+		if err != nil {
+			return err
+		}
+		defer root.Close()
+	}
 	handle, err := m.StartUI(ctx, UIOptions{
 		Paths:       paths,
 		ProjectName: ref.Name,
@@ -121,6 +132,9 @@ func (m Modules) runUICommand(ctx context.Context, app *cli.App, ref config.Proj
 		return err
 	}
 
+	if *uiDir != "" && handle.ReusedExisting {
+		return &core.Error{Code: core.ErrConflict, Message: "--ui-dir requires a new UI host, this project is already running"}
+	}
 	if opts.JSON {
 		out := struct {
 			SchemaVersion  int          `json:"schema_version"`
@@ -182,6 +196,8 @@ func (m Modules) runServeCommand(ctx context.Context, app *cli.App, ref config.P
 	fs := flag.NewFlagSet("serve", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
 	addr := fs.String("addr", "", "")
+	uiDir := uiDirectoryFlag(fs)
+	apiOnly := fs.Bool("api-only", false, "")
 	var origins stringSliceFlag
 	fs.Var(&origins, "origin", "")
 	tokenFlag := fs.String("token", "", "")
@@ -192,6 +208,12 @@ func (m Modules) runServeCommand(ctx context.Context, app *cli.App, ref config.P
 	}
 	if fs.NArg() != 0 {
 		return &core.Error{Code: core.ErrInvalid, Message: "serve takes no positional arguments"}
+	}
+	if *apiOnly && *uiDir != "" {
+		return &core.Error{Code: core.ErrInvalid, Message: "--api-only and --ui-dir cannot be combined"}
+	}
+	if *apiOnly {
+		m.UI = nil
 	}
 	if len(origins) > 1 {
 		return &core.Error{Code: core.ErrInvalid, Message: "serve supports at most one --origin value"}
@@ -222,6 +244,13 @@ func (m Modules) runServeCommand(ctx context.Context, app *cli.App, ref config.P
 		return &core.Error{Code: code, Message: err.Error()}
 	}
 
+	if *uiDir != "" {
+		root, err := m.mountUI(*uiDir)
+		if err != nil {
+			return err
+		}
+		defer root.Close()
+	}
 	handle, err := m.StartServe(ctx, ServeOptions{
 		Paths:         paths,
 		ProjectName:   ref.Name,

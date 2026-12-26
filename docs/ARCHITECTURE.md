@@ -42,7 +42,7 @@ endpoint 并直接访问原文件。仍在运行但超时或身份不符时返�
 `esperanto --project atlas serve` 在保存该项目的 host 上持续提供 Web UI 和
 API，无需打开 browser。由用户显式运行，可交给 host 的 service manager 托管。
 其他机器使用 browser 或按次运行的 CLI，无需本地代理进程。访问远端项目时，
-`ui` 直接打开其页面，CLI 始终使用已配置的 endpoint。`serve` 为宿主本地 CLI 生成独立的
+`ui` 和 CLI 校验 server 返回的 project 名再继续。`serve --api-only` 只提供 API。`serve` 为宿主本地 CLI 生成独立的
 `localToken` 写入 `endpoint.json` 并绑定宿主 OS 身份，与远端 Bearer token 绑定的
 `opts.Principal`（默认 `"remote"`）相互隔离，保证同机在 direct/`ui`/`serve`-reuse
 之间切换时 `acked_seq` 与幂等回执连续。
@@ -68,19 +68,21 @@ project ID、revision、event sequence 和 request receipt 随数据保存，切
 
 ## 3. Go packages
 
-同一条操作只有一份业务实现。CLI 可以直接调用 Go core，也可以通过 HTTP client
+[Replaceable modules](MODULES.md) 介绍如何在 `main.go` 选择 UI、Config 和 Backend。
+下表列出默认组合。同一条操作只有一份业务实现。CLI 可以直接调用 Go core，也可以通过 HTTP client
 把同一份请求交给 backend。Web UI 使用相同的 API。当前仓库包含以下 packages：
 
 | 目录 | 职责 |
 | --- | --- |
 | `cmd/esperanto` | 入口组装、Unix/Windows 信号处理与二进制/chaos 集成测试（`chaos_test.go`、`main_test.go`） |
-| `internal/config` | 用户私有目录（`ESPERANTO_HOME` / `os.UserConfigDir()`）、project 解析与 server alias 持久化 |
+| `internal/config` 与 `config/fileconfig` | project reference 与 profile contract，默认 provider 管理 environment、identity、config.json 与并发更新 |
+| `internal/backend` | local project 的 List、Check、Open 和 executor 生命周期 |
 | `internal/cli` | 解析 project 与 flags，分发本地调用或 HTTP client，处理 help、JSON、`stdin`（上限 256 KiB）与 exit code |
-| `internal/runtime` | 托管 `ui`/`serve`/`connect` 生命周期、OS file lock（`lock_unix.go`/`lock_windows.go`）、watchdog（`watchdog.go`）、CLI handler（`cli_handlers.go`）、维护命令（`backup`/`restore`/`export`/`doctor`）、soak 与 10k-post benchmark |
+| `internal/runtime` | 托管 `ui`/`serve`/`connect`、Hybrid routing、watchdog 和 CLI handlers。OS file lock 由 `internal/filelock` 提供 |
 | `internal/web` | HTTP client 与 handler（`/api/v1/{project,session,heartbeat,quit,execute}`）、API version、Host/Origin 校验、per-IP 登录限流（`429` + `Retry-After`）、CSP 和可选的 `fs.FS` 静态内容服务 |
 | `internal/ui` | 默认 Web UI，包含本地 KaTeX 0.19.1、`static/lib/markdown.js` 与 JS tests |
 | `internal/core` | project 范围、权限、全字段 UTF-8 校验、讨论关系、review 状态机、HMAC-SHA256 签名 cursor；主逻辑按职责拆分为 `service.go`、`write_ops.go`、`read_ops.go` |
-| `internal/sqlite` | schema v2（含 v1→v2 `cursor_secret` 迁移）、覆盖索引、transactions、event sequence、revision 冲突、FTS5 + 短词混合检索、`backup`/`restore`/`export`/`doctor`（含 `ErrInvalidBackup` 哨兵、`(*Store).RebuildFTS`、旧版空格分隔 `posts_fts.refs` `warn` 与 `Restore` 安全升级、以及 `(*Store).Doctor` 独立只读句柄） |
+| `internal/sqlite` 与 `sqlite/cli` | schema v2（含 v1→v2 `cursor_secret` 迁移）、覆盖索引、transactions、event sequence、revision 冲突、FTS5 + 短词混合检索、`backup`/`restore`/`export`/`doctor`（含 `ErrInvalidBackup` 哨兵、`(*Store).RebuildFTS`、旧版空格分隔 `posts_fts.refs` `warn` 与 `Restore` 安全升级、以及 `(*Store).Doctor` 独立只读句柄） |
 | `internal/contract` | 共享契约测试套件（`suite.go`、`phase23.go`），在 local direct、UI HTTP 与 remote `serve` 三条路径执行相同断言 |
 
 普通写入把正文、关系、明确请求的 item 变更、搜索索引、request receipt 和 event

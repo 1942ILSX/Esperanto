@@ -44,7 +44,7 @@ func (c *HybridConnector) Open(ctx context.Context, ref config.ProjectRef, creat
 		return cli.Session{}, &core.Error{Code: core.ErrUnavailable, Message: "configuration provider is not configured"}
 	}
 	if ref.IsRemote() {
-		cfg, err := resolveRemote(ctx, c.settings, ref)
+		cfg, err := resolveRemote(ctx, c.settings, ref, false)
 		if err != nil {
 			return cli.Session{}, err
 		}
@@ -63,7 +63,7 @@ func (c *HybridConnector) Open(ctx context.Context, ref config.ProjectRef, creat
 
 // resolveRemote verifies identity before either a CLI operation or a browser
 // launch. Neither path may fall back to a local project on failure.
-func resolveRemote(ctx context.Context, settings config.Provider, ref config.ProjectRef) (web.ClientConfig, error) {
+func resolveRemote(ctx context.Context, settings config.Provider, ref config.ProjectRef, requireUI bool) (web.ClientConfig, error) {
 	if settings == nil {
 		return web.ClientConfig{}, &core.Error{Code: core.ErrUnavailable, Message: "configuration provider is not configured"}
 	}
@@ -92,7 +92,11 @@ func resolveRemote(ctx context.Context, settings config.Provider, ref config.Pro
 	checkCtx, cancel := withDefaultTimeout(ctx, remoteCheckTimeout)
 	defer cancel()
 
-	proj, err := probeClient.CheckProject(checkCtx)
+	check := probeClient.CheckProject
+	if requireUI {
+		check = probeClient.CheckUI
+	}
+	proj, err := check(checkCtx)
 	if err != nil {
 		return web.ClientConfig{}, err
 	}
@@ -207,7 +211,7 @@ func checkOrReuseLocalBackend(ctx context.Context, projectName, lockPath, epPath
 }
 
 func reuseSession(ctx context.Context, projectName, epPath string) (cli.Session, error) {
-	ep, client, err := connectRunningBackend(ctx, projectName, epPath)
+	ep, client, err := connectRunningBackend(ctx, projectName, epPath, false)
 	if err != nil {
 		return cli.Session{}, err
 	}
@@ -225,7 +229,7 @@ func reuseSession(ctx context.Context, projectName, epPath string) (cli.Session,
 	}, nil
 }
 
-func connectRunningBackend(ctx context.Context, projectName, epPath string) (EndpointInfo, *web.Client, error) {
+func connectRunningBackend(ctx context.Context, projectName, epPath string, requireUI bool) (EndpointInfo, *web.Client, error) {
 	ep, err := ReadEndpoint(epPath)
 	if err != nil {
 		return EndpointInfo{}, nil, &core.Error{
@@ -286,7 +290,11 @@ func connectRunningBackend(ctx context.Context, projectName, epPath string) (End
 	checkCtx, cancel := withDefaultTimeout(ctx, localCheckTimeout)
 	defer cancel()
 
-	proj, err := probeClient.CheckProject(checkCtx)
+	check := probeClient.CheckProject
+	if requireUI {
+		check = probeClient.CheckUI
+	}
+	proj, err := check(checkCtx)
 	if err != nil {
 		var ce *core.Error
 		if errors.As(err, &ce) && ce != nil {

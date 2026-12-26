@@ -96,6 +96,15 @@ func (c *Client) Origin() string { return c.origin.String() }
 // CheckProject queries GET /api/v1/project to confirm connectivity,
 // authentication, API version compatibility, and project identity.
 func (c *Client) CheckProject(ctx context.Context) (core.Project, error) {
+	return c.checkProject(ctx, false)
+}
+
+// CheckUI additionally requires a host that serves browser assets.
+func (c *Client) CheckUI(ctx context.Context) (core.Project, error) {
+	return c.checkProject(ctx, true)
+}
+
+func (c *Client) checkProject(ctx context.Context, requireUI bool) (core.Project, error) {
 	httpReq, err := http.NewRequestWithContext(ctx, http.MethodGet, c.origin.String()+api+"project", nil)
 	if err != nil {
 		return core.Project{}, &core.Error{Code: core.ErrInvalid, Message: "could not construct project check request"}
@@ -137,6 +146,9 @@ func (c *Client) CheckProject(ctx context.Context) (core.Project, error) {
 	}
 	if c.project.ID != "" && proj.ID != c.project.ID {
 		return core.Project{}, &core.Error{Code: core.ErrConflict, Message: "server project ID does not match client configuration"}
+	}
+	if requireUI && single(resp.Header, uiHeader) == "none" {
+		return core.Project{}, &core.Error{Code: core.ErrUnavailable, Message: "this server is API-only and does not host a Web UI"}
 	}
 	return proj, nil
 }

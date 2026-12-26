@@ -137,10 +137,13 @@ func commandFlagSpecs(cmd string) ([]flagSpec, bool) {
 
 var (
 	uiFlagSpecs = []flagSpec{
+		{name: "ui-dir", kind: flagString},
 		{name: "addr", kind: flagString},
 		{name: "no-open", kind: flagBool},
 	}
 	serveFlagSpecs = []flagSpec{
+		{name: "ui-dir", kind: flagString},
+		{name: "api-only", kind: flagBool},
 		{name: "addr", kind: flagString},
 		{name: "origin", kind: flagStringSlice},
 		{name: "token", kind: flagString},

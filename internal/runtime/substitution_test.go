@@ -166,6 +166,7 @@ func TestReplaceableModules(t *testing.T) {
 	assertBrief("local-reader")
 	run(0, host.Token+"\n", "connect", "peer", host.Origin, "--token-stdin")
 	assertBrief("remote-reader", "--project", "peer/Example")
+	run(6, "", "--project", "peer/Example", "ui", "--no-open")
 	var list cli.ProjectsResult
 	if err := json.Unmarshal([]byte(run(0, "", "projects")), &list); err != nil {
 		t.Fatal(err)

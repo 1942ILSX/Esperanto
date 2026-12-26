@@ -92,6 +92,7 @@ Go 测试使用临时目录与 synthetic fixtures，覆盖 `internal/core`、`in
 | [User Guide](docs/USER_GUIDE.md) | 如何开始使用、跨机器协作、备份和排查问题 |
 | [Roadmap](docs/ROADMAP.md) | 各阶段交付状态、实测结果与待验收项 |
 | [Workflows](docs/WORKFLOWS.md) | 如何用 Web UI 和 CLI 讨论、复核和接手 |
+| [Replaceable modules](docs/MODULES.md) | 更换 UI、Config provider 或 Backend，单独托管 API |
 | [Architecture](docs/ARCHITECTURE.md) | Hybrid 访问路径、package 结构、API 与安全边界 |
 | [Feasibility](docs/FEASIBILITY.md) | 已实测的性能/覆盖率/并发证据，以及 MyGo 后续评估 |
 | [Handoff](HANDOFF.md) | M1–M56 完成摘要与下一步待办 |
