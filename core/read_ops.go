@@ -304,15 +304,10 @@ func (s *Service) handleBrief(tx ReadTx, req Request, identity string) (Result, 
 	if err != nil {
 		return Result{}, err
 	}
-	openItems, _, err := tx.ListItems(ItemQuery{
-		Track:    req.Track,
-		OpenOnly: true,
-		Limit:    maxPageLimit,
-	})
+	needs, waiting, err := readQueues(tx, ItemQuery{Track: req.Track, Limit: maxPageLimit}, actor)
 	if err != nil {
 		return Result{}, err
 	}
-	needsYou, waiting := partitionItems(openItems, actor)
 
 	posts, total, err := tx.ListPosts(PostQuery{
 		Track:          req.Track,
@@ -326,8 +321,10 @@ func (s *Service) handleBrief(tx ReadTx, req Request, identity string) (Result, 
 	return Result{
 		Tracks:          tracks,
 		RecentDecisions: recentDecisions,
-		NeedsYou:        needsYou,
-		Waiting:         waiting,
+		NeedsYou:        needs.items,
+		NeedsYouTotal:   needs.total,
+		Waiting:         waiting.items,
+		WaitingTotal:    waiting.total,
 		Posts:           posts,
 		Total:           total,
 		More:            total > len(posts),
@@ -399,15 +396,10 @@ func (s *Service) handleCatchup(tx ReadTx, req Request, identity string) (Result
 		maxSeq = events[len(events)-1].Seq
 	}
 
-	openItems, _, err := tx.ListItems(ItemQuery{
-		Track:    req.Track,
-		OpenOnly: true,
-		Limit:    maxPageLimit,
-	})
+	needs, waiting, err := readQueues(tx, ItemQuery{Track: req.Track, Limit: maxPageLimit}, actor)
 	if err != nil {
 		return Result{}, err
 	}
-	needsYou, waiting := partitionItems(openItems, actor)
 
 	var filteredEvents []Event
 	seenPosts := make(map[string]bool)
@@ -466,8 +458,10 @@ func (s *Service) handleCatchup(tx ReadTx, req Request, identity string) (Result
 	return Result{
 		Events:          filteredEvents,
 		Posts:           posts,
-		NeedsYou:        needsYou,
-		Waiting:         waiting,
+		NeedsYou:        needs.items,
+		NeedsYouTotal:   needs.total,
+		Waiting:         waiting.items,
+		WaitingTotal:    waiting.total,
 		RecentDecisions: recentDecisions,
 		Cursor:          cursor,
 		Generation:      meta.Generation,
@@ -655,7 +649,7 @@ func (s *Service) handleListPosts(tx ReadTx, req Request) (Result, error) {
 	}, nil
 }
 
-func (s *Service) handleListItems(tx ReadTx, req Request) (Result, error) {
+func (s *Service) handleListItems(tx ReadTx, req Request, identity string) (Result, error) {
 	if req.Status != "" {
 		if err := validateStatus(req.Status); err != nil {
 			return Result{}, err
@@ -665,7 +659,7 @@ func (s *Service) handleListItems(tx ReadTx, req Request) (Result, error) {
 	offset := clampOffset(req.Offset)
 	filter := strings.ToLower(req.Filter)
 	switch filter {
-	case "", "all", "open", "unverified":
+	case "", "all", "open", "unverified", "needs-you", "waiting":
 	default:
 		return Result{}, invalidf("unknown item filter %q", req.Filter)
 	}
@@ -680,15 +674,22 @@ func (s *Service) handleListItems(tx ReadTx, req Request) (Result, error) {
 		Limit:          limit,
 		Offset:         offset,
 	}
+	if filter == "needs-you" || filter == "waiting" {
+		needs, waiting, err := readQueues(tx, q, firstNonEmpty(req.Actor, identity))
+		if err != nil {
+			return Result{}, err
+		}
+		queue := needs
+		if filter == "waiting" {
+			queue = waiting
+		}
+		return itemsPage(queue.items, queue.total, offset), nil
+	}
 	items, total, err := tx.ListItems(q)
 	if err != nil {
 		return Result{}, err
 	}
-	return Result{
-		Items: items,
-		Total: total,
-		More:  offset+len(items) < total,
-	}, nil
+	return itemsPage(items, total, offset), nil
 }
 
 func (s *Service) handleListTracks(tx ReadTx) (Result, error) {
@@ -700,27 +701,4 @@ func (s *Service) handleListTracks(tx ReadTx) (Result, error) {
 		Tracks: tracks,
 		Total:  len(tracks),
 	}, nil
-}
-
-func partitionItems(items []Item, actor string) (needsYou, waiting []Item) {
-	for _, it := range items {
-		if it.Status == StatusResolved {
-			continue
-		}
-		if it.Claimant != "" {
-			if it.Claimant == actor {
-				needsYou = append(needsYou, it)
-			} else if it.Author == actor || it.Recipient == actor {
-				waiting = append(waiting, it)
-			}
-			continue
-		}
-		switch {
-		case it.Recipient == actor || it.Recipient == "":
-			needsYou = append(needsYou, it)
-		case it.Author == actor:
-			waiting = append(waiting, it)
-		}
-	}
-	return needsYou, waiting
 }

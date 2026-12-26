@@ -404,7 +404,7 @@ func TestSessionLifecycleHeartbeatAndQuit(t *testing.T) {
 		t.Fatalf("decode session: %v", err)
 	}
 	if !sess.Capabilities.CanQuit || sess.Capabilities.HeartbeatMS != 15000 ||
-		!sess.Capabilities.CompactReads || !sess.Capabilities.ThreadPages {
+		!sess.Capabilities.CompactReads || !sess.Capabilities.ThreadPages || !sess.Capabilities.ReviewQueues {
 		t.Fatalf("session capabilities = %+v", sess.Capabilities)
 	}
 	if !sess.Ephemeral || sess.Token == "" || sess.Project != testProject {

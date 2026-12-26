@@ -908,17 +908,17 @@ test('session capabilities are explicit, bounded, and safe to keep in a tab', as
     project: {id: 'proj', name: 'Test'},
     session_token: 'session-only',
     ephemeral: true,
-    capabilities: {heartbeat_ms: 5000, can_quit: false, compact_reads: true, thread_pages: true, private: 'not-for-storage'},
+    capabilities: {heartbeat_ms: 5000, can_quit: false, compact_reads: true, thread_pages: true, review_queues: true, private: 'not-for-storage'},
   });
   const session = await api.login('sample');
-  assert.deepEqual(api.sessionCapabilities(session), {heartbeat_ms: 5000, can_quit: false, compact_reads: true, thread_pages: true});
+  assert.deepEqual(api.sessionCapabilities(session), {heartbeat_ms: 5000, can_quit: false, compact_reads: true, thread_pages: true, review_queues: true});
   assert.deepEqual(api.getSession(), session);
   assert.doesNotMatch(sessionStore.getItem(SESSION_KEY), /not-for-storage/);
   assert.deepEqual(api.sessionCapabilities({ephemeral: true}), {heartbeat_ms: 20000, can_quit: true});
   assert.deepEqual(api.sessionCapabilities({ephemeral: false}), {heartbeat_ms: 0, can_quit: false});
   for (const delay of [-1, 0.7, '250', Infinity, 2 ** 31]) {
     assert.deepEqual(
-      api.sessionCapabilities({ephemeral: true, capabilities: {heartbeat_ms: delay, can_quit: 1, compact_reads: 'true', thread_pages: 1}}),
+      api.sessionCapabilities({ephemeral: true, capabilities: {heartbeat_ms: delay, can_quit: 1, compact_reads: 'true', thread_pages: 1, review_queues: 'true'}}),
       {heartbeat_ms: 0, can_quit: false});
   }
 });

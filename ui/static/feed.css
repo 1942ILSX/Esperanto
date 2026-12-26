@@ -45,6 +45,21 @@ button.chip.active:hover:not(:disabled) {
   color: var(--sheet);
 }
 
+select.review-views {
+  cursor: pointer;
+  font: 540 14px/1.4 var(--font-sans);
+  max-width: 100%;
+  min-height: 34px;
+  padding: 5px 8px;
+  width: auto;
+}
+
+select.review-views.active {
+  background-color: var(--ink);
+  border-color: var(--ink);
+  color: var(--sheet);
+}
+
 #rows {
   container-name: feed;
   container-type: inline-size;

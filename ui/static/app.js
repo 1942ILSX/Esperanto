@@ -52,10 +52,10 @@ import {
   openTrackModal,
   openVerifyModal,
 } from './modals.js';
-import {eventRow, makeSection, overview} from './feed.js';
+import {eventRow, makeSection, overview, queueLink} from './feed.js';
 import {pageControls, readPage} from './pages.js';
 import {cleanupReader, renderItemDetail, renderPostDetail} from './reader.js';
-
+import {renderReviewFilters, reviewQuery} from './reviews.js';
 
 const state = {
   session: null,
@@ -100,7 +100,9 @@ function sessionOpts(extra = {}) {
 const COMPACT_READS = new Set(['show', 'thread', 'list_posts', 'brief', 'search']);
 
 function executeInSession(req) {
-  const compact = state.session?.capabilities?.compact_reads && COMPACT_READS.has(req.op);
+  const caps = state.session?.capabilities;
+  const compact = (caps?.compact_reads && COMPACT_READS.has(req.op)) ||
+    (caps?.review_queues && ['catchup', 'list_items'].includes(req.op));
   return execute(compact ? {...req, compact: true} : req, {signal: state.sessionAbort.signal});
 }
 
@@ -617,6 +619,7 @@ async function renderOverview(token) {
       brief: briefRes,
       catchup: catchupRes,
       navigate,
+      openQueue: state.session.capabilities?.review_queues ? openQueue : null,
       postRow: makePostRow,
       compose: openNewPost,
     }));
@@ -644,34 +647,23 @@ async function renderPostsView(token) {
   return renderResults(token, {op: 'list_posts', include_history: state.postsIncludeHistory});
 }
 
-async function renderReviewsView(token) {
+function openQueue(filter) {
+  state.reviewsFilter = filter;
+  navigate('#reviews');
+}
+
+function renderReviewsView(token) {
   byId('view-title').textContent = 'Reviews';
   const filters = byId('filters');
-  const options = [
-    {id: 'open_all', label: 'All open'},
-    {id: 'OPEN', label: 'Open'},
-    {id: 'CLAIMED', label: 'Claimed'},
-    {id: 'RESPONDED', label: 'Responded'},
-    {id: 'unverified', label: 'Unverified'},
-    {id: 'RESOLVED', label: 'Resolved'},
-  ];
-  const current = state.reviewsFilter === 'open' ? 'open_all' : state.reviewsFilter;
-  filters.replaceChildren(...options.map((opt) =>
-    makeChip(opt.label, current === opt.id, () => {
-      state.reviewsFilter = opt.id;
-      renderReviewsView(++state.routeToken);
-    })));
-
-  const req = {op: 'list_items'};
-  if (current === 'open_all') {
-    req.filter = 'open';
-  } else if (current === 'unverified') {
-    req.filter = 'unverified';
-  } else if (current === 'OPEN' || current === 'CLAIMED' || current === 'RESPONDED' || current === 'RESOLVED') {
-    req.status = current;
-  }
-
-  return renderResults(token, req);
+  const queues = state.session.capabilities?.review_queues;
+  renderReviewFilters(filters, state.reviewsFilter, queues, (filter) => {
+    state.reviewsFilter = filter;
+    renderReviewsView(++state.routeToken);
+    const active = filters.querySelector('button[aria-pressed="true"]') ||
+      filters.querySelector('select');
+    active?.focus({preventScroll: true});
+  });
+  return renderResults(token, reviewQuery(state.reviewsFilter, state.actor));
 }
 
 async function renderCatchupView(token) {
@@ -723,19 +715,16 @@ async function renderCatchupView(token) {
         [el('p', 'muted empty-inline', res.more ? 'No events on this page.' : 'No new events since your last ACK.')],
     ));
 
-    nodes.push(makeSection(
-      'Unresolved: Needs you',
-      needsYou.length,
-      needsYou.length ? needsYou.map(makeItemRow) :
-        [el('p', 'muted empty-inline', 'Nothing assigned to you right now.')],
-    ));
-
-    nodes.push(makeSection(
-      'Unresolved: Waiting',
-      waiting.length,
-      waiting.length ? waiting.map(makeItemRow) :
-        [el('p', 'muted empty-inline', 'Nothing waiting on others.')],
-    ));
+    const queues = [
+      ['needs-you', 'Needs you', needsYou, res.needs_you_total],
+      ['waiting', 'Waiting on others', waiting, res.waiting_total],
+    ];
+    for (const [filter, title, items, total = items.length] of queues) {
+      if (!total) continue;
+      const all = total > items.length && state.session.capabilities?.review_queues ?
+        queueLink(title, filter, openQueue) : null;
+      nodes.push(makeSection(title, total, items.map(makeItemRow), all));
+    }
 
     rowsEl.replaceChildren(...nodes);
   } catch (err) {

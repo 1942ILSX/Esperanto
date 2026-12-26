@@ -95,6 +95,10 @@ go build -tags=headless -o esperanto ./cmd/esperanto
    被省略正文的记录以 `truncated: true` 标注。`thread_pages` 为真时，`depth: 1` 的
    `thread` 支持 `offset`，`total` 指邻居总数，`omitted` 指当前页之后的数量。
    非零 `offset` 必须原样返回。旧 host 可能忽略它，不能把重复的第一页当成后续页。
+6. `review_queues` 为真时，`list_items` 支持 `filter: "needs-you"` 和 `filter: "waiting"`。
+   `actor` 选择个人队列，`author` 只筛选发起人。先按 claim 和 recipient 筛选，再用
+   `offset` 和 `limit` 翻页。`list_items` 和 `catchup` 也可以指定 `compact: true`。
+   列表中 `item.truncated` 表示正文预览或省略了 Quote、Note。用 `show` 读取完整 item。
 
 ## Config
 

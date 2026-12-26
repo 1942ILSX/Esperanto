@@ -112,11 +112,22 @@ function reviewSummary(item, navigate) {
   return row;
 }
 
-function itemsSection(title, items, navigate) {
+export function queueLink(title, filter, openQueue) {
+  const link = button('View all', () => openQueue(filter), 'next', 'plain small');
+  link.setAttribute('aria-label', 'View all · ' + title);
+  return link;
+}
+
+function itemsSection(title, items, total, filter, navigate, openQueue) {
   // A large queue must not push every other section off the first screen.
   const rows = items.slice(0, 4).map((item) => reviewSummary(item, navigate));
-  return makeSection(title, items.length, rows,
-    items.length > 4 ? button('All reviews', () => navigate('#reviews'), 'next', 'plain small') : null);
+  const count = total ?? items.length;
+  let more = null;
+  if (count > rows.length) {
+    more = openQueue ? queueLink(title, filter, openQueue) :
+      button('All reviews', () => navigate('#reviews'), 'next', 'plain small');
+  }
+  return makeSection(title, count, rows, more);
 }
 
 function decisionHeading(posts) {
@@ -125,14 +136,18 @@ function decisionHeading(posts) {
   return 'Decisions & proposals';
 }
 
-export function overview({name, brief, catchup, navigate, postRow, compose}) {
+export function overview({name, brief, catchup, navigate, openQueue, postRow, compose}) {
   const events = catchup.events || [];
   const decisions = brief.recent_decisions || [];
   const main = el('div', 'overview-main');
   const needsYou = brief.needs_you || [];
   const waiting = brief.waiting || [];
-  if (needsYou.length) main.append(itemsSection('Needs you', needsYou, navigate));
-  if (waiting.length) main.append(itemsSection('Waiting on others', waiting, navigate));
+  if (needsYou.length) {
+    main.append(itemsSection('Needs you', needsYou, brief.needs_you_total, 'needs-you', navigate, openQueue));
+  }
+  if (waiting.length) {
+    main.append(itemsSection('Waiting on others', waiting, brief.waiting_total, 'waiting', navigate, openQueue));
+  }
 
   // Allow ordinary notes and handoffs to lead when the review queues are
   // empty. Each post gets one keyboard stop even if it appears in both lists.

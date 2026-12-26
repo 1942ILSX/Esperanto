@@ -3,6 +3,7 @@ import {after, before, test} from 'node:test';
 
 import {installDomGlobals} from './dom_stub.mjs';
 import {eventRow, overview} from '../static/feed.js';
+import {renderReviewFilters, reviewQuery} from '../static/reviews.js';
 
 let env;
 before(() => { env = installDomGlobals(); });
@@ -76,4 +77,41 @@ test('ordinary posts lead when there are no reviews and highlights do not repeat
   assert.match(busy, /Needs you.*Recent proposalsP0001.*Recent posts.*P0002/);
   assert.doesNotMatch(busy, /Waiting on others|Recent decisions/);
   assert.equal(busy.match(/P0001/g).length, 1);
+});
+
+test('queue totals are independent of the four-item preview and open the right list', () => {
+  const views = [];
+  const [, columns] = overview({
+    name: 'Atlas',
+    brief: {
+      total: 1,
+      needs_you: [{id: 'I201', status: 'OPEN', body: 'Read'}],
+      needs_you_total: 57,
+      waiting: [{id: 'I204', status: 'CLAIMED', body: 'Check'}],
+      waiting_total: 6,
+    },
+    catchup: {},
+    openQueue: (view) => views.push(view),
+  });
+  const links = columns.querySelectorAll('button').filter((btn) => btn.textContent.includes('View all'));
+  assert.match(columns.textContent, /Needs you57/);
+  assert.match(columns.textContent, /Waiting on others6/);
+  for (const link of links) link.click();
+  assert.deepEqual(views, ['needs-you', 'waiting']);
+});
+
+test('queue filters are capability gated and distinguish assignment from status', () => {
+  const host = document.createElement('div');
+  const changes = [];
+  const pick = (value) => changes.push(value);
+  renderReviewFilters(host, 'open', false, pick);
+  assert.doesNotMatch(host.textContent, /Needs you|Waiting/);
+  renderReviewFilters(host, 'waiting', true, pick);
+  const chips = Array.from(host.querySelectorAll('button'));
+  assert.deepEqual(chips.map((btn) => btn.getAttribute('aria-pressed')), ['false', 'false', 'true']);
+  chips[1].click();
+  assert.deepEqual(changes, ['needs-you']);
+  assert.deepEqual(reviewQuery('needs-you', 'Mira'), {op: 'list_items', actor: 'Mira', filter: 'needs-you'});
+  assert.deepEqual(reviewQuery('OPEN', 'Mira'), {op: 'list_items', status: 'OPEN'});
+  assert.deepEqual(reviewQuery('open', 'Mira'), {op: 'list_items', filter: 'open'});
 });

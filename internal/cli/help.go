@@ -168,7 +168,7 @@ steps, recent decisions, open items needing your attention, items waiting on
 others, and recent posts.
 
 Flags:
-  --compact              Omit post bodies from the overview
+  --compact              Omit post bodies and use review previews
   --track NAME           Filter overview to a single track
   --history              Include superseded historical posts in recent posts
   Global: --project/-p, --as, --json, --help/-h
@@ -204,13 +204,17 @@ Example:
 
 List review items, including questions and actions, oldest first. All specified
 filters apply together. A recipient can differ from the current claimant.
+For open work, needs-you and waiting use the same claim rules as brief.
+Use --author to filter the request author independently of --as.
 
 Flags:
   --post POST_ID         Only items linked to this post
   --track NAME           Match a track
   --author NAME          Match the person who created the request
   --to NAME              Match the recipient
-  --filter MODE          all (default), open (not resolved), or unverified
+  --filter MODE          all (default), open, unverified, needs-you or waiting
+  --as NAME              Whose personal queue to read (default: principal)
+  --compact              Return review previews. Use show ITEM_ID for full text
   --status STATUS        Match exactly OPEN, CLAIMED, RESPONDED or RESOLVED
   --limit N              Results per page (default 20, max 200)
   --offset N             Skip the first N matches (default 0)
@@ -218,6 +222,7 @@ Flags:
 
 Example:
   esperanto -p atlas reviews --to codex --filter open --json
+  esperanto -p atlas --as codex reviews --filter needs-you --compact --json
 `,
 
 	"search": `Usage: esperanto [--project NAME] search QUERY [flags]
@@ -252,6 +257,7 @@ Flags:
   --consumer NAME        Named reading position (defaults to --as or OS user)
   --track NAME           Filter events, posts, and items to a track
   --limit N              Maximum events per page (default: 20, max: 200)
+  --compact              Omit post bodies and use review previews
   --max-bytes N          Soft JSON byte budget; trims payload cleanly if set
   Global: --project/-p, --as, --json, --help/-h
 

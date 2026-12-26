@@ -358,6 +358,21 @@ func testPhase2CompoundReviewAndTracks(t *testing.T, factory Factory) {
 		t.Errorf("brief(gemini).NeedsYou unexpectedly included %s or %s: %+v", i1.ID, i2.ID, gemBrief.NeedsYou)
 	}
 
+	// A handoff moves the request to its claimant's queue. The original
+	// recipient can still follow it under waiting, independent of ACK.
+	for _, tc := range []struct{ actor, filter, id string }{
+		{"gemini", "needs-you", i3.ID},
+		{"codex", "waiting", i3.ID},
+		{"codex", "needs-you", i2.ID},
+	} {
+		page := mustExec(t, exec, ctx, core.Request{
+			Op: core.OpListItems, Actor: tc.actor, Filter: tc.filter, Compact: true,
+		})
+		if page.Total != 1 || len(page.Items) != 1 || page.Items[0].ID != tc.id || page.More {
+			t.Errorf("%s %s = %+v, want only %s", tc.actor, tc.filter, page, tc.id)
+		}
+	}
+
 	// set_track merges partial updates without clearing unset fields.
 	mustExec(t, exec, ctx, core.Request{
 		Op:       core.OpSetTrack,

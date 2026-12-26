@@ -409,6 +409,19 @@ func formatThread(w io.Writer, req core.Request, res core.Result) error {
 	return err
 }
 
+func writeQueue(b *strings.Builder, label, filter string, items []core.Item, total int) {
+	fmt.Fprintf(b, "\n%s:\n", label)
+	if len(items) == 0 && total == 0 {
+		b.WriteString("  (none)\n")
+	}
+	for _, item := range items {
+		writeItemLine(b, "  ", item, true)
+	}
+	if total > len(items) {
+		fmt.Fprintf(b, "  Showing %d of %d. Continue with reviews --filter %s --offset %d using the same actor and track.\n", len(items), total, filter, len(items))
+	}
+}
+
 func formatBrief(w io.Writer, res core.Result) error {
 	var b strings.Builder
 	fmt.Fprintf(&b, "Project: %s (latest: #%d, pending items: %d)\n", res.Project.Name, res.Latest, res.Pending)
@@ -429,23 +442,8 @@ func formatBrief(w io.Writer, res core.Result) error {
 		}
 	}
 
-	b.WriteString("\nNeeds You:\n")
-	if len(res.NeedsYou) == 0 {
-		b.WriteString("  (none)\n")
-	} else {
-		for _, it := range res.NeedsYou {
-			writeItemLine(&b, "  ", it, true)
-		}
-	}
-
-	b.WriteString("\nWaiting:\n")
-	if len(res.Waiting) == 0 {
-		b.WriteString("  (none)\n")
-	} else {
-		for _, it := range res.Waiting {
-			writeItemLine(&b, "  ", it, true)
-		}
-	}
+	writeQueue(&b, "Needs You", "needs-you", res.NeedsYou, res.NeedsYouTotal)
+	writeQueue(&b, "Waiting", "waiting", res.Waiting, res.WaitingTotal)
 
 	b.WriteString("\nRecent Posts:\n")
 	if len(res.Posts) == 0 {
@@ -528,23 +526,8 @@ func formatCatchup(w io.Writer, rctx renderContext, res core.Result) error {
 		}
 	}
 
-	b.WriteString("\nNeeds You:\n")
-	if len(res.NeedsYou) == 0 {
-		b.WriteString("  (none)\n")
-	} else {
-		for _, it := range res.NeedsYou {
-			writeItemLine(&b, "  ", it, true)
-		}
-	}
-
-	b.WriteString("\nWaiting:\n")
-	if len(res.Waiting) == 0 {
-		b.WriteString("  (none)\n")
-	} else {
-		for _, it := range res.Waiting {
-			writeItemLine(&b, "  ", it, true)
-		}
-	}
+	writeQueue(&b, "Needs You", "needs-you", res.NeedsYou, res.NeedsYouTotal)
+	writeQueue(&b, "Waiting", "waiting", res.Waiting, res.WaitingTotal)
 
 	b.WriteString("\nEvents:\n")
 	if len(res.Events) == 0 {

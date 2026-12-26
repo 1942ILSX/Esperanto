@@ -106,6 +106,7 @@ export function sessionCapabilities(session) {
     can_quit: canQuit === true,
     ...(session.capabilities.compact_reads === true && {compact_reads: true}),
     ...(session.capabilities.thread_pages === true && {thread_pages: true}),
+    ...(session.capabilities.review_queues === true && {review_queues: true}),
   };
 }
 

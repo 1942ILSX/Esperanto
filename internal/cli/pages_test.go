@@ -36,6 +36,9 @@ func TestListWithoutSearch(t *testing.T) {
 		{[]string{"reviews", "--status", "claimed", "--to", "codex"}, 1, false, "I001"},
 		{[]string{"reviews", "--filter", "unverified", "--offset", "2"}, 3, false, "I003"},
 		{[]string{"reviews", "--status", "resolved"}, 0, false, ""},
+		{[]string{"--as", "codex", "reviews", "--filter", "needs-you", "--compact", "--limit", "1"}, 2, true, "I002"},
+		{[]string{"--as", "codex", "reviews", "--filter", "waiting"}, 1, false, "I001"},
+		{[]string{"--as", "reviewer", "reviews", "--filter", "needs-you", "--to", "codex"}, 1, false, "I001"},
 	} {
 		t.Run(strings.Join(tc.args, " "), func(t *testing.T) {
 			r := env.mustRunJSON(append(tc.args, "--json")...)

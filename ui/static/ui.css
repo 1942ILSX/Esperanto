@@ -1388,7 +1388,7 @@ textarea {
 }
 
 @media (any-pointer: coarse) {
-  body :is(button, button.small, button.icon-button, button.tag.track, .nav-item,
+  body :is(button, button.small, button.icon-button, button.tag.track, select, .nav-item,
       .editor-tabs .tab, .actions button) {
     min-height: 44px;
     min-width: 44px;

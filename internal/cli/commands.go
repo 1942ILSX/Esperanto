@@ -70,6 +70,7 @@ func commandFlagSpecs(cmd string) ([]flagSpec, bool) {
 		), true
 	case "posts", "reviews":
 		specs := []flagSpec{
+			{name: "compact", kind: flagBool},
 			{name: "track", kind: flagString},
 			{name: "author", kind: flagString},
 			{name: "limit", kind: flagInt},
@@ -77,7 +78,6 @@ func commandFlagSpecs(cmd string) ([]flagSpec, bool) {
 		}
 		if cmd == "posts" {
 			specs = append(specs,
-				flagSpec{name: "compact", kind: flagBool},
 				flagSpec{name: "kind", kind: flagString},
 				flagSpec{name: "history", kind: flagBool})
 		} else {
@@ -96,6 +96,7 @@ func commandFlagSpecs(cmd string) ([]flagSpec, bool) {
 		), true
 	case "catchup":
 		return withGlobalSpecs(
+			flagSpec{name: "compact", kind: flagBool},
 			flagSpec{name: "consumer", kind: flagString},
 			flagSpec{name: "track", kind: flagString},
 			flagSpec{name: "limit", kind: flagInt},

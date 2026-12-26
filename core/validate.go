@@ -273,9 +273,9 @@ func validateRequestID(id string) error {
 func validateBounds(req Request) error {
 	if req.Compact {
 		switch req.Op {
-		case OpShow, OpThread, OpBrief, OpListPosts, OpSearch:
+		case OpShow, OpThread, OpBrief, OpListPosts, OpListItems, OpSearch, OpCatchup:
 		default:
-			return invalidf("compact is only available for post reads")
+			return invalidf("compact requires a post or review read")
 		}
 	}
 	if req.Op == OpThread && (req.Offset < 0 || (req.Offset > 0 && req.Depth > 1)) {

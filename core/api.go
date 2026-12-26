@@ -179,7 +179,7 @@ type Request struct {
 	Filter          string   `json:"filter,omitempty"`
 	Status          string   `json:"status,omitempty"`
 	IncludeHistory  bool     `json:"include_history,omitempty"`
-	// Compact drops bodies from secondary post lists. The target stays intact.
+	// Compact shortens secondary post and review lists. The target stays intact.
 	Compact  bool   `json:"compact,omitempty"`
 	Depth    int    `json:"depth,omitempty"`
 	Limit    int    `json:"limit,omitempty"`
@@ -248,6 +248,7 @@ type Item struct {
 	Note                string   `json:"note,omitempty"`
 	ResolvedBy          string   `json:"resolved_by,omitempty"`
 	ResolvedAt          string   `json:"resolved_at,omitempty"`
+	Truncated           bool     `json:"truncated,omitempty"`
 	Version             int      `json:"version"`
 }
 
@@ -296,6 +297,8 @@ type Result struct {
 	Backlinks       []Post     `json:"backlinks,omitempty"`
 	NeedsYou        []Item     `json:"needs_you,omitempty"`
 	Waiting         []Item     `json:"waiting,omitempty"`
+	NeedsYouTotal   int        `json:"needs_you_total,omitempty"`
+	WaitingTotal    int        `json:"waiting_total,omitempty"`
 	RecentDecisions []Post     `json:"recent_decisions,omitempty"`
 	Total           int        `json:"total"`
 	Offset          int        `json:"offset,omitempty"`

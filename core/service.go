@@ -235,7 +235,7 @@ func (s *Service) executeRead(ctx context.Context, req Request) (Result, error) 
 		case OpListPosts:
 			res, err = s.handleListPosts(tx, req)
 		case OpListItems:
-			res, err = s.handleListItems(tx, req)
+			res, err = s.handleListItems(tx, req, identity)
 		case OpListTracks:
 			res, err = s.handleListTracks(tx)
 		default:
@@ -261,6 +261,11 @@ func (s *Service) executeRead(ctx context.Context, req Request) (Result, error) 
 			res.Posts = compactPosts(res.Posts)
 			res.RecentDecisions = compactPosts(res.RecentDecisions)
 			res.Backlinks = compactPosts(res.Backlinks)
+			res.NeedsYou = compactItems(res.NeedsYou)
+			res.Waiting = compactItems(res.Waiting)
+			if req.Op == OpListItems {
+				res.Items = compactItems(res.Items)
+			}
 		}
 
 		if req.Op == OpCatchup && req.MaxBytes > 0 {

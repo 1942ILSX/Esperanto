@@ -30,6 +30,7 @@ type sessionCapabilities struct {
 	CanQuit      bool  `json:"can_quit"`
 	CompactReads bool  `json:"compact_reads"`
 	ThreadPages  bool  `json:"thread_pages"`
+	ReviewQueues bool  `json:"review_queues"`
 }
 
 type browserSession struct {
@@ -341,6 +342,7 @@ func (h *handler) session(w http.ResponseWriter, r *http.Request, origin string)
 			CanQuit:      h.config.OnQuit != nil,
 			CompactReads: true,
 			ThreadPages:  true,
+			ReviewQueues: true,
 		},
 	})
 }

@@ -798,6 +798,12 @@ test('posts view toggles Active/Include superseded chips and shows page controls
   assert.equal(listCallsAfter[3].body.include_history, false);
 });
 
+function chooseReviewView(filters, id) {
+  const select = filters.querySelector('select');
+  select.value = id;
+  select.dispatchEvent({type: 'change'});
+}
+
 test('reviews view applies filter chips and offers a next page when more is true', async () => {
   fetchCalls.length = 0;
   fetchImpl = async (url, options, body) => {
@@ -833,16 +839,16 @@ test('reviews view applies filter chips and offers a next page when more is true
   assert.equal(env.elementsById.get('view-title').textContent, 'Reviews');
   assert.equal(filtersEl.querySelector('.page-range').textContent, '1–1 of 250');
 
-  findButtonByText(filtersEl, 'Unverified').click();
+  chooseReviewView(filtersEl, 'unverified');
   await flushAsync();
   const reverifyTag = rowsEl.querySelector('.tag.reverify');
   assert.ok(reverifyTag, 'expected tag.reverify for previously verified item under Unverified filter');
   assert.equal(reverifyTag.textContent, 'Needs re-verify');
 
-  findButtonByText(filtersEl, 'Claimed').click();
+  chooseReviewView(filtersEl, 'CLAIMED');
   await flushAsync();
 
-  findButtonByText(filtersEl, 'Resolved').click();
+  chooseReviewView(filtersEl, 'RESOLVED');
   await flushAsync();
 
   findButtonByText(filtersEl, 'All open').click();
@@ -1884,7 +1890,7 @@ test('sign out resets cross-session listView, listArg, and all filter toggles be
   env.location.hash = '#reviews';
   env.window.dispatchEvent({type: 'hashchange'});
   await flushAsync();
-  findButtonByText(filters, 'Resolved').click();
+  chooseReviewView(filters, 'RESOLVED');
   await flushAsync();
 
   env.location.hash = '#search/alpha';
