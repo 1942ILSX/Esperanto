@@ -1296,48 +1296,6 @@ textarea {
   justify-content: space-between;
 }
 
-.info-grid {
-  background: var(--paper);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-md);
-  display: grid;
-  font-size: 13px;
-  gap: 8px 14px;
-  grid-template-columns: max-content minmax(0, 1fr);
-  margin: 0;
-  padding: 12px 14px;
-}
-
-.info-grid dt {
-  color: var(--muted);
-  font-weight: 600;
-}
-
-.info-grid dd {
-  margin: 0;
-  overflow-wrap: anywhere;
-}
-
-.info-grid code {
-  background: var(--code);
-  border-radius: 4px;
-  font-size: 12px;
-  padding: 1px 5px;
-}
-
-.settings-actions {
-  align-items: center;
-  border-top: 1px solid var(--line);
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  padding-top: 12px;
-}
-
-.quit-area:empty {
-  display: none;
-}
-
 .shortcut-grid {
   display: grid;
   font-size: 13.5px;

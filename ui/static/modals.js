@@ -2,7 +2,7 @@
 // and settings. Every write dialog shows a pre-submit scope banner and preserves
 // request_id values across retries and user drafts across 409 conflicts.
 
-import {execute, newRequestID, sessionCapabilities} from './api.js';
+import {execute, newRequestID} from './api.js';
 import {clearDraft, loadDraft, saveDraft} from './drafts.js';
 import {
   announce,
@@ -14,6 +14,7 @@ import {
   status,
   verificationBadge,
 } from './elements.js';
+import {settingsPanel} from './settings.js';
 
 const POST_KINDS = [
   'note',
@@ -2098,145 +2099,8 @@ export function openTrackModal({track = null, project, actor, signal = null, isS
   scheduleFocus(isNew ? nameInput : headlineInput);
 }
 
-const THEME_OPTIONS = [
-  {value: 'system', label: 'System'},
-  {value: 'light', label: 'Light'},
-  {value: 'dark', label: 'Dark'},
-];
-
-/**
- * Opens the Workspace & Identity Settings modal.
- * @param {{
- *   session: {project: {id: string, name: string}, ephemeral: boolean},
- *   actor: string,
- *   theme?: 'system'|'light'|'dark',
- *   onActorChange?: Function,
- *   onThemeChange?: Function,
- *   onSignOut?: Function,
- *   onQuitUI?: Function,
- * }} options
- */
-export function openSettingsModal({
-  session,
-  actor,
-  theme = 'system',
-  onActorChange,
-  onThemeChange,
-  onSignOut,
-  onQuitUI,
-}) {
-  const form = document.createElement('form');
-  form.className = 'modal-form';
-  form.noValidate = true;
-
-  const actorInput = makeInput({value: actor || 'human', placeholder: 'human', required: true});
-
-  const info = el('dl', 'info-grid',
-    el('dt', '', 'Project'),
-    el('dd', '', session.project.name),
-    el('dt', '', 'Project ID'),
-    el('dd', '', el('code', '', session.project.id)),
-    el('dt', '', 'Origin'),
-    el('dd', '', el('code', '', location.origin)),
-    el('dt', '', 'Server mode'),
-    el('dd', '', session.ephemeral ? 'Local ephemeral UI' : 'Persistent server'));
-
-  const saveActorBtn = el('button', 'primary', 'Save author name');
-  saveActorBtn.type = 'submit';
-
-  const actorInputId = 'f_actor_' + Math.random().toString(36).slice(2, 9);
-  const actorHintId = actorInputId + '_hint';
-  actorInput.id = actorInputId;
-  actorInput.setAttribute('aria-describedby', actorHintId);
-  const actorLabel = el('label', '', 'Display author name (--as)');
-  actorLabel.htmlFor = actorInputId;
-  const actorHint = el('p', 'field-hint muted',
-    'Used for authorship display and draft separation. Does not change security permissions.');
-  actorHint.id = actorHintId;
-  const actorField = el('div', 'field',
-    actorLabel,
-    el('div', 'inline-field', actorInput, saveActorBtn),
-    actorHint);
-
-  const themeLabelId = 'f_theme_' + Math.random().toString(36).slice(2, 9);
-  const themeLabel = el('span', 'field-label', 'Appearance');
-  themeLabel.id = themeLabelId;
-  const themeRow = el('div', 'tag-row');
-  themeRow.setAttribute('role', 'group');
-  themeRow.setAttribute('aria-labelledby', themeLabelId);
-
-  let currentTheme = THEME_OPTIONS.some((opt) => opt.value === theme) ? theme : 'system';
-  const themeButtons = [];
-  const updateThemeButtons = () => {
-    for (const {value, btn} of themeButtons) {
-      const active = value === currentTheme;
-      btn.classList.toggle('active', active);
-      btn.setAttribute('aria-pressed', String(active));
-    }
-  };
-  for (const opt of THEME_OPTIONS) {
-    const btn = el('button', 'chip', opt.label);
-    btn.type = 'button';
-    btn.addEventListener('click', () => {
-      currentTheme = opt.value;
-      updateThemeButtons();
-      const persisted = onThemeChange?.(opt.value);
-      announce(persisted === false ? 'Theme changed for this page only.' : `Theme set to ${opt.label}.`);
-    });
-    themeButtons.push({value: opt.value, btn});
-    themeRow.append(btn);
-  }
-  updateThemeButtons();
-  const themeField = el('div', 'field', themeLabel, themeRow);
-
-  const sessionActions = el('div', 'settings-actions');
-  const signOutBtn = el('button', 'subtle', icon('signout'), 'Sign out');
-  signOutBtn.type = 'button';
-  signOutBtn.addEventListener('click', () => {
-    closeModal();
-    if (typeof onSignOut === 'function') onSignOut();
-  });
-  sessionActions.append(signOutBtn);
-
-  const quitArea = el('div', 'quit-area');
-  if (sessionCapabilities(session).can_quit && typeof onQuitUI === 'function') {
-    const quitBtn = el('button', 'subtle danger', 'Quit local UI server');
-    quitBtn.type = 'button';
-    let armed = false;
-    quitBtn.addEventListener('click', () => {
-      if (!armed) {
-        armed = true;
-        quitBtn.textContent = 'Confirm quit local UI server';
-        quitArea.append(el('p', 'field-hint muted', 'Click again to shut down the local esperanto ui process.'));
-        return;
-      }
-      closeModal();
-      onQuitUI();
-    });
-    sessionActions.append(quitBtn);
-  }
-
-  form.append(info, actorField, themeField, sessionActions, quitArea);
-
-  const saveActor = (e) => {
-    e.preventDefault();
-    const next = actorInput.value.trim() || 'human';
-    const persisted = onActorChange?.(next);
-    announce(persisted === false ? 'Author changed for this page only.' : `Author name set to ${next}.`);
-    closeModal();
-  };
-  form.addEventListener('submit', saveActor);
-  saveActorBtn.addEventListener('click', saveActor);
-
-  const doneBtn = el('button', 'subtle', 'Done');
-  doneBtn.type = 'button';
-  doneBtn.addEventListener('click', closeModal);
-
-  showModalContent({
-    title: 'Project & author settings',
-    body: form,
-    foot: el('div', 'foot-actions', doneBtn),
-  });
+export function openSettingsModal(options) {
+  showModalContent(settingsPanel(options, closeModal));
 }
 
 /**

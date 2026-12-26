@@ -7,7 +7,7 @@ import {fileURLToPath} from 'node:url';
 const testDir = path.dirname(fileURLToPath(import.meta.url));
 const staticDir = path.resolve(testDir, '../static');
 
-const APP_CSS_FILES = ['ui.css', 'workspace.css', 'feed.css', 'reading.css'];
+const APP_CSS_FILES = fs.readdirSync(staticDir).filter((name) => name.endsWith('.css')).sort();
 const ALL_CSS_FILES = [...APP_CSS_FILES, 'lib/katex.min.css'];
 const JS_FILES = [
   ...fs

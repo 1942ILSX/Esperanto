@@ -1,0 +1,202 @@
+/* Settings describe the connected project and browser preferences separately. */
+.settings {
+  container: settings / inline-size;
+  gap: 18px;
+}
+
+.connection {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+}
+
+.connection-heading {
+  align-items: center;
+  background: linear-gradient(95deg, #212223 15%, #21222399 60%, #212223 96%),
+      #212223 url('/terrain.svg') right 55px center / 390px auto no-repeat;
+  color: white;
+  display: flex;
+  flex-wrap: wrap;
+  font-family: var(--display);
+  gap: 4px 10px;
+  padding: 13px 15px;
+}
+
+.connection-heading .icon {
+  color: var(--signal);
+  height: 22px;
+  width: 22px;
+}
+
+.connection-heading strong {
+  flex: 1 1 auto;
+  font-size: 20px;
+  line-height: 1.2;
+  max-width: calc(100% - 32px);
+  overflow-wrap: anywhere;
+}
+
+.connection-heading span {
+  color: #f5f5f5;
+  font-size: 13px;
+  margin-inline-start: 32px;
+}
+
+.connection dl {
+  margin: 0 13px;
+}
+
+.connection-row {
+  align-items: center;
+  display: grid;
+  font-size: 13px;
+  gap: 0 12px;
+  grid-template-columns: 82px minmax(0, 1fr);
+  padding: 5px 0;
+}
+
+.connection-row + .connection-row {
+  border-top: 1px solid var(--line);
+}
+
+.connection-row dt {
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.connection-row dd {
+  align-items: center;
+  display: flex;
+  gap: 6px;
+  justify-content: space-between;
+  margin: 0;
+}
+
+.connection-row code {
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.connection-row button {
+  flex: none;
+}
+
+.theme-options {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.theme-choice {
+  align-items: stretch;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px;
+}
+
+.theme-swatch {
+  background: #ebebea;
+  border-radius: 2px;
+  display: block;
+  height: 44px;
+  overflow: hidden;
+  position: relative;
+}
+
+.theme-swatch::before,
+.theme-swatch::after {
+  background:
+      linear-gradient(var(--signal) 0 0) 4% 30% / 14% 5px no-repeat,
+      linear-gradient(#212223 0 0) 0 0 / 21% 100% no-repeat,
+      linear-gradient(#aaa 0 0) 43% 27% / 35% 3px no-repeat,
+      linear-gradient(currentColor 0 0) 68% 76% / 66% 30% no-repeat;
+  color: #fff;
+  content: '';
+  inset: 0;
+  position: absolute;
+}
+
+.theme-swatch[data-sample='light']::after {
+  display: none;
+}
+
+.theme-swatch::after {
+  background-color: #393a3b;
+  color: #808184;
+}
+
+.theme-swatch[data-sample='system']::after {
+  clip-path: polygon(59% 0, 100% 0, 100% 100%, 48% 100%);
+}
+
+.theme-name {
+  align-items: center;
+  display: flex;
+  gap: 2px;
+  justify-content: space-between;
+  padding: 0 4px;
+}
+
+.theme-choice[aria-pressed=true] {
+  border-color: var(--ink);
+  box-shadow: inset 0 0 0 1px var(--ink);
+}
+
+.theme-choice[aria-pressed=false] .icon {
+  visibility: hidden;
+}
+
+.settings .inline-field {
+  align-items: stretch;
+}
+
+.settings-quit {
+  align-items: center;
+  border-top: 1px solid var(--line);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-top: 14px;
+}
+
+.settings-quit .field-hint {
+  flex: 1 1 165px;
+}
+
+.settings .field-hint:empty {
+  display: none;
+}
+
+.settings-actions {
+  justify-content: space-between;
+}
+
+@container settings (width < 460px) {
+  .connection-row {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 8px 0;
+  }
+
+  .settings .inline-field {
+    align-items: stretch;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .theme-options {
+    gap: 6px;
+  }
+
+  .theme-name {
+    font-size: 13px;
+    padding: 0;
+  }
+
+  .theme-swatch {
+    height: 34px;
+  }
+
+  .theme-name .icon {
+    height: 14px;
+    width: 14px;
+  }
+}

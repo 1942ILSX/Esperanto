@@ -137,8 +137,12 @@ display math `$$x^2$$` 和 `math` code block，使用本地 KaTeX。需要引用
 ### Preferences and drafts
 
 - 点侧栏中的 project 名或底部头像，打开 **Project & author settings**。核对 **Project ID**、
-  **Origin**、**Server mode**。修改 **Display author name** 后点 **Save author name**。
-  **Done** 只关闭窗口。Web UI 初始署名为 `human`。**Appearance** 可选 System、Light、Dark。
+  **Origin** 和 Server mode。前两项各有一个 **Copy**，可用来和 CLI 对照连接信息。
+  修改 **Browser author name** 后点 **Save author name**。默认值为 `human`。它会切换 Web UI
+  使用的 drafts 和 Catchup cursor，CLI profile 和权限保持不变。
+  **Appearance** 可选 System、Light、Dark。**Done** 只关闭窗口。
+  **Sign out** 结束当前 Browser session。**Quit local UI server** 会再确认一次，停止整个本地 UI
+  process，连接它的其他 tab 也会断开。常驻的 `serve` 没有这个按钮。
 - **Drafts** 中用 **Resume** 续写或 **Discard** 删除。**Cancel** 保留已有 draft。
   同一署名下，同一个新 post 或同一目标的同类操作共用一个 draft 位置。避免在两张 tab 同时改它。
   恢复后检查 track、quote 和收件人。只有看到 **Draft saved locally** 才表示写入成功。

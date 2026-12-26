@@ -515,6 +515,41 @@ test('openSettingsModal updates theme aria-pressed and gates 2-step ephemeral qu
   assert.equal(findButton(env.modal, 'Quit local UI server'), null);
 });
 
+test('settings only copies public project metadata and respects server capabilities', async () => {
+  const original = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+  const copied = [];
+  Object.defineProperty(globalThis, 'navigator', {
+    value: {clipboard: {writeText: async (value) => copied.push(value)}},
+    configurable: true,
+  });
+  try {
+    modals.openSettingsModal({
+      session: {
+        project: PROJECT,
+        ephemeral: true,
+        capabilities: {can_quit: false},
+        token: 'not-for-display',
+      },
+      actor: 'alice',
+      onThemeChange: () => false,
+      onQuitUI: () => assert.fail('quit capability disabled'),
+    });
+    assert.equal(findButton(env.modal, 'Quit local UI server'), null);
+    assert.ok(!env.modal.textContent.includes('not-for-display'));
+    for (const btn of env.modal.querySelectorAll('button')) {
+      if (btn.getAttribute('aria-label')?.startsWith('Copy ')) btn.click();
+    }
+    await flushMicrotasks();
+    assert.deepEqual(copied, [PROJECT.id, location.origin]);
+    findButton(env.modal, 'Dark').click();
+    assert.match(env.modal.textContent, /Theme applies to this page only/);
+    assert.equal(modals.isModalOpen(), true);
+  } finally {
+    if (original) Object.defineProperty(globalThis, 'navigator', original);
+    else delete globalThis.navigator;
+  }
+});
+
 test('showModalContent replaces open dialog in place and ignores stale close events', () => {
   const opener = env.document.createElement('button');
   env.document.body.append(opener);
