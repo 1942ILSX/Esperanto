@@ -23,7 +23,7 @@ gofmt -l .
 go mod verify
 go vet ./...
 go test -race -count=1 ./...
-node --test internal/web/js_test/*.test.mjs
+node --test internal/ui/js_test/*.test.mjs
 git diff --check
 ```
 

@@ -429,7 +429,7 @@ func TestSoak8ClientsRemoteServe(t *testing.T) {
 		principals[fmt.Sprintf("client-%d", i)] = tok
 	}
 
-	handle, err := StartServe(context.Background(), ServeOptions{
+	handle, err := testModules().StartServe(context.Background(), ServeOptions{
 		Paths:       paths,
 		ProjectName: projectName,
 		Addr:        "127.0.0.1:0",
@@ -493,7 +493,7 @@ func newMaintTestApp(paths config.Paths, stdin io.Reader) (*cli.App, *bytes.Buff
 		Stdout:      &stdout,
 		Stderr:      &stderr,
 		Connector:   NewHybridConnector(&paths),
-		Lifecycle:   CLIHandlers(nil),
+		Lifecycle:   testModules().CLIHandlers(nil),
 		Maintenance: MaintenanceHandlers(),
 	})
 	return app, &stdout, &stderr

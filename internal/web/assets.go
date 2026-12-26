@@ -1,16 +1,12 @@
 package web
 
 import (
-	"embed"
 	"io/fs"
 	"net/http"
 	"path"
 	"strconv"
 	"strings"
 )
-
-//go:embed static
-var assets embed.FS
 
 // Explicit MIME types keep script and font loading independent of the host OS.
 var assetTypes = map[string]string{
@@ -37,7 +33,7 @@ func securityHeaders(h http.Header) {
 	h.Set("Cross-Origin-Opener-Policy", "same-origin")
 }
 
-func serveAsset(w http.ResponseWriter, r *http.Request) {
+func serveAsset(w http.ResponseWriter, r *http.Request, assets fs.FS) {
 	if r.Method != http.MethodGet && r.Method != http.MethodHead {
 		methodError(w, "GET, HEAD")
 		return
@@ -47,11 +43,11 @@ func serveAsset(w http.ResponseWriter, r *http.Request) {
 		name = "index.html"
 	}
 	kind := assetTypes[path.Ext(name)]
-	if kind == "" || !fs.ValidPath(name) {
+	if assets == nil || kind == "" || !fs.ValidPath(name) || strings.ContainsRune(name, '\\') {
 		http.NotFound(w, r)
 		return
 	}
-	data, err := assets.ReadFile("static/" + name)
+	data, err := fs.ReadFile(assets, name)
 	if err != nil {
 		http.NotFound(w, r)
 		return

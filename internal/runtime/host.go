@@ -146,7 +146,10 @@ func formatRedactedPrincipals(principals map[string]string) string {
 // StartUI starts an ephemeral loopback Web UI server for a local project, or
 // attaches to an already-running ui/serve backend for that project without
 // taking ownership of its lifecycle.
-func StartUI(ctx context.Context, opts UIOptions) (*ServerHandle, error) {
+func (m Modules) StartUI(ctx context.Context, opts UIOptions) (*ServerHandle, error) {
+	if m.UI == nil {
+		return nil, &core.Error{Code: core.ErrUnavailable, Message: "no local UI is installed"}
+	}
 	if ctx == nil {
 		ctx = context.Background()
 	}
@@ -279,15 +282,18 @@ func StartUI(ctx context.Context, opts UIOptions) (*ServerHandle, error) {
 	}
 
 	handler, err := web.NewHandler(web.Config{
-		Project:         store.Project(),
-		Executor:        core.NewService(store),
-		Token:           token,
-		Principal:       principal,
-		Origin:          origin,
-		LoginCode:       loginCode,
-		OnHeartbeat:     watchdog.onHeartbeat,
-		OnSessionChange: watchdog.onSessionChange,
-		OnQuit:          triggerStop,
+		UI:                m.UI,
+		Project:           store.Project(),
+		Executor:          core.NewService(store),
+		Token:             token,
+		Principal:         principal,
+		Origin:            origin,
+		LoginCode:         loginCode,
+		Ephemeral:         true,
+		HeartbeatInterval: min(20*time.Second, heartbeatTimeout/2),
+		OnHeartbeat:       watchdog.onHeartbeat,
+		OnSessionChange:   watchdog.onSessionChange,
+		OnQuit:            triggerStop,
 	})
 	if err != nil {
 		return nil, &core.Error{Code: core.ErrInternal, Message: fmt.Sprintf("create web handler: %v", err)}
@@ -385,7 +391,7 @@ func StartUI(ctx context.Context, opts UIOptions) (*ServerHandle, error) {
 
 // StartServe starts a long-running authenticated HTTP server for a local
 // project. Browser disconnects never stop serve, and /api/v1/quit is disabled.
-func StartServe(ctx context.Context, opts ServeOptions) (*ServerHandle, error) {
+func (m Modules) StartServe(ctx context.Context, opts ServeOptions) (*ServerHandle, error) {
 	if ctx == nil {
 		ctx = context.Background()
 	}
@@ -545,6 +551,7 @@ func StartServe(ctx context.Context, opts ServeOptions) (*ServerHandle, error) {
 
 	svc := core.NewService(store)
 	publicHandler, err := web.NewHandler(web.Config{
+		UI:         m.UI,
 		Project:    store.Project(),
 		Executor:   svc,
 		Token:      remoteToken,
@@ -560,6 +567,7 @@ func StartServe(ctx context.Context, opts ServeOptions) (*ServerHandle, error) {
 		localHandlerOrigin = localOrigin
 	}
 	localHandler, err := web.NewHandler(web.Config{
+		UI:        m.UI,
 		Project:   store.Project(),
 		Executor:  svc,
 		Token:     localToken,

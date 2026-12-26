@@ -5,10 +5,12 @@ import (
 	"crypto/subtle"
 	"errors"
 	"fmt"
+	"io/fs"
 	"net/http"
 	"sort"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/1942ILSX/Esperanto/internal/core"
 )
@@ -17,6 +19,8 @@ import (
 // origin. A reverse proxy must preserve Host. LocalOrigin optionally adds the
 // private loopback listener used by the host CLI.
 type Config struct {
+	// UI contains public, trusted assets only. A nil UI disables static routes.
+	UI          fs.FS
 	Project     core.Project
 	Executor    core.Executor
 	Token       string            // primary admin/default Bearer token
@@ -25,6 +29,9 @@ type Config struct {
 	Origin      string
 	LocalOrigin string
 	LoginCode   string
+	// Only these public lifecycle hints cross the session boundary.
+	Ephemeral         bool
+	HeartbeatInterval time.Duration
 	// OnHeartbeat and OnSessionChange are invoked serialized in state-update
 	// order and must not re-enter the handler synchronously.
 	OnHeartbeat     func(activeCount int)
@@ -86,7 +93,7 @@ func SetSecurityHeaders(h http.Header) {
 	securityHeaders(h)
 }
 
-// NewHandler creates a project API and embedded UI. The caller owns the HTTP
+// NewHandler creates a project API and serves the optional UI. The caller owns the HTTP
 // listener, its timeouts and shutdown. No goroutines are started here.
 func NewHandler(cfg Config) (http.Handler, error) {
 	if cfg.Executor == nil || !ValidToken(cfg.Token) || !ValidToken(cfg.Project.ID) || cfg.Project.Name == "" {
@@ -129,6 +136,9 @@ func NewHandler(cfg Config) (http.Handler, error) {
 		}
 		origins[local.Host] = local.String()
 	}
+	if cfg.HeartbeatInterval < 0 || (cfg.HeartbeatInterval > 0 && cfg.OnHeartbeat == nil) {
+		return nil, errors.New("heartbeat interval requires a heartbeat handler")
+	}
 	if cfg.LoginCode != "" {
 		if !ValidToken(cfg.LoginCode) || cfg.OnHeartbeat == nil || origin.Scheme != "http" {
 			return nil, errors.New("a separate login code is available only for a local UI")
@@ -165,7 +175,7 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !strings.HasPrefix(r.URL.Path, "/api/") {
-		serveAsset(w, r)
+		serveAsset(w, r, h.config.UI)
 		return
 	}
 	w.Header().Set(VersionHeader, APIVersion)

@@ -175,7 +175,7 @@ func TestStartUIWatchdogAndReuse(t *testing.T) {
 		paths := config.Paths{Home: t.TempDir()}
 		proj := seedLocalProject(t, paths, "atlas")
 
-		h, err := StartUI(context.Background(), UIOptions{
+		h, err := testModules().StartUI(context.Background(), UIOptions{
 			Paths:            paths,
 			ProjectName:      "atlas",
 			Addr:             "127.0.0.1:0",
@@ -203,7 +203,7 @@ func TestStartUIWatchdogAndReuse(t *testing.T) {
 		_ = sess.Close()
 
 		// Second StartUI attaches without owning lifecycle.
-		h2, err := StartUI(context.Background(), UIOptions{Paths: paths, ProjectName: "atlas"})
+		h2, err := testModules().StartUI(context.Background(), UIOptions{Paths: paths, ProjectName: "atlas"})
 		if err != nil {
 			t.Fatalf("second StartUI: %v", err)
 		}
@@ -233,7 +233,7 @@ func TestStartUIWatchdogAndReuse(t *testing.T) {
 		paths := config.Paths{Home: t.TempDir()}
 		seedLocalProject(t, paths, "atlas")
 
-		h, err := StartUI(context.Background(), UIOptions{
+		h, err := testModules().StartUI(context.Background(), UIOptions{
 			Paths:        paths,
 			ProjectName:  "atlas",
 			StartupGrace: 10 * time.Second,
@@ -284,7 +284,7 @@ func TestStartUIWatchdogAndReuse(t *testing.T) {
 		paths := config.Paths{Home: t.TempDir()}
 		seedLocalProject(t, paths, "atlas")
 
-		_, err := StartUI(context.Background(), UIOptions{
+		_, err := testModules().StartUI(context.Background(), UIOptions{
 			Paths:       paths,
 			ProjectName: "atlas",
 			Addr:        "0.0.0.0:0",
@@ -298,7 +298,7 @@ func TestStartServeAndConnect(t *testing.T) {
 	proj := seedLocalProject(t, paths, "atlas")
 
 	// Non-loopback without HTTPS origin is rejected.
-	_, err := StartServe(context.Background(), ServeOptions{
+	_, err := testModules().StartServe(context.Background(), ServeOptions{
 		Paths:       paths,
 		ProjectName: "atlas",
 		Addr:        "0.0.0.0:0",
@@ -308,7 +308,7 @@ func TestStartServeAndConnect(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
-	h, err := StartServe(ctx, ServeOptions{
+	h, err := testModules().StartServe(ctx, ServeOptions{
 		Paths:       paths,
 		ProjectName: "atlas",
 		Addr:        "127.0.0.1:0",
@@ -319,7 +319,7 @@ func TestStartServeAndConnect(t *testing.T) {
 	defer func() { _ = h.Stop(context.Background()) }()
 
 	// Second serve conflicts.
-	_, err = StartServe(ctx, ServeOptions{
+	_, err = testModules().StartServe(ctx, ServeOptions{
 		Paths:       paths,
 		ProjectName: "atlas",
 		Addr:        "127.0.0.1:0",
@@ -414,7 +414,7 @@ func TestCLIHandlersRemoteUIAndTokenStdin(t *testing.T) {
 		Stdin:  strings.NewReader("valid-secret-tok\n"),
 		Stdout: &stdout,
 		Stderr: &stderr,
-		Lifecycle: CLIHandlers(func(u string) error {
+		Lifecycle: testModules().CLIHandlers(func(u string) error {
 			openedURL = u
 			return nil
 		}),
@@ -447,7 +447,7 @@ func TestCLIHandlersRemoteUIAndTokenStdin(t *testing.T) {
 		Stdin:     strings.NewReader(strings.Repeat("a", 1025)),
 		Stdout:    &stdout,
 		Stderr:    &stderr,
-		Lifecycle: CLIHandlers(nil),
+		Lifecycle: testModules().CLIHandlers(nil),
 	})
 	if code := bigApp.Run(context.Background(), []string{"connect", "lab2", ts.URL, "--token-stdin"}); code != 2 {
 		t.Fatalf("oversized token-stdin exited %d, want 2; stderr=%s", code, stderr.String())
@@ -596,7 +596,7 @@ func TestStartServeDualListenerHostRestriction(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
-	h, err := StartServe(ctx, ServeOptions{
+	h, err := testModules().StartServe(ctx, ServeOptions{
 		Paths:        paths,
 		ProjectName:  "atlas",
 		Addr:         "127.0.0.1:0",
@@ -766,13 +766,13 @@ func TestLockAcquireContextMappedToUnavailable(t *testing.T) {
 	canceledCtx, cancel := context.WithCancel(context.Background())
 	cancel()
 
-	if _, err := StartUI(canceledCtx, UIOptions{Paths: paths, ProjectName: "atlas"}); err != nil {
+	if _, err := testModules().StartUI(canceledCtx, UIOptions{Paths: paths, ProjectName: "atlas"}); err != nil {
 		assertCoreCode(t, err, core.ErrUnavailable)
 	} else {
 		t.Fatal("StartUI with canceled ctx succeeded, want ErrUnavailable")
 	}
 
-	if _, err := StartServe(canceledCtx, ServeOptions{Paths: paths, ProjectName: "atlas", Addr: "127.0.0.1:0"}); err != nil {
+	if _, err := testModules().StartServe(canceledCtx, ServeOptions{Paths: paths, ProjectName: "atlas", Addr: "127.0.0.1:0"}); err != nil {
 		assertCoreCode(t, err, core.ErrUnavailable)
 	} else {
 		t.Fatal("StartServe with canceled ctx succeeded, want ErrUnavailable")
@@ -829,27 +829,27 @@ func TestStartServeAndUIErrorCases(t *testing.T) {
 	paths := config.Paths{Home: t.TempDir()}
 
 	// StartUI error paths.
-	_, err := StartUI(context.Background(), UIOptions{Paths: paths, ProjectName: "../bad"})
+	_, err := testModules().StartUI(context.Background(), UIOptions{Paths: paths, ProjectName: "../bad"})
 	assertCoreCode(t, err, core.ErrInvalid)
-	_, err = StartUI(context.Background(), UIOptions{Paths: config.Paths{}, ProjectName: "atlas"})
+	_, err = testModules().StartUI(context.Background(), UIOptions{Paths: config.Paths{}, ProjectName: "atlas"})
 	assertCoreCode(t, err, core.ErrInvalid)
-	_, err = StartUI(context.Background(), UIOptions{Paths: paths, ProjectName: "missing"})
+	_, err = testModules().StartUI(context.Background(), UIOptions{Paths: paths, ProjectName: "missing"})
 	assertCoreCode(t, err, core.ErrNotFound)
 
 	// StartServe error paths.
-	_, err = StartServe(context.Background(), ServeOptions{Paths: paths, ProjectName: "../bad"})
+	_, err = testModules().StartServe(context.Background(), ServeOptions{Paths: paths, ProjectName: "../bad"})
 	assertCoreCode(t, err, core.ErrInvalid)
-	_, err = StartServe(context.Background(), ServeOptions{Paths: paths, ProjectName: "atlas", Addr: "invalid-addr"})
+	_, err = testModules().StartServe(context.Background(), ServeOptions{Paths: paths, ProjectName: "atlas", Addr: "invalid-addr"})
 	assertCoreCode(t, err, core.ErrInvalid)
-	_, err = StartServe(context.Background(), ServeOptions{Paths: paths, ProjectName: "atlas", Addr: "127.0.0.1:0", PublicOrigin: "not-a-url"})
+	_, err = testModules().StartServe(context.Background(), ServeOptions{Paths: paths, ProjectName: "atlas", Addr: "127.0.0.1:0", PublicOrigin: "not-a-url"})
 	assertCoreCode(t, err, core.ErrInvalid)
-	_, err = StartServe(context.Background(), ServeOptions{Paths: paths, ProjectName: "atlas", Addr: "127.0.0.1:0", PublicOrigin: "http://example.com"})
+	_, err = testModules().StartServe(context.Background(), ServeOptions{Paths: paths, ProjectName: "atlas", Addr: "127.0.0.1:0", PublicOrigin: "http://example.com"})
 	assertCoreCode(t, err, core.ErrInvalid)
-	_, err = StartServe(context.Background(), ServeOptions{Paths: paths, ProjectName: "atlas", Addr: "127.0.0.1:0", Token: "bad token with spaces"})
+	_, err = testModules().StartServe(context.Background(), ServeOptions{Paths: paths, ProjectName: "atlas", Addr: "127.0.0.1:0", Token: "bad token with spaces"})
 	assertCoreCode(t, err, core.ErrInvalid)
-	_, err = StartServe(context.Background(), ServeOptions{Paths: config.Paths{}, ProjectName: "atlas", Addr: "127.0.0.1:0"})
+	_, err = testModules().StartServe(context.Background(), ServeOptions{Paths: config.Paths{}, ProjectName: "atlas", Addr: "127.0.0.1:0"})
 	assertCoreCode(t, err, core.ErrInvalid)
-	_, err = StartServe(context.Background(), ServeOptions{Paths: paths, ProjectName: "missing", Addr: "127.0.0.1:0"})
+	_, err = testModules().StartServe(context.Background(), ServeOptions{Paths: paths, ProjectName: "missing", Addr: "127.0.0.1:0"})
 	assertCoreCode(t, err, core.ErrNotFound)
 
 	// Connect error paths.
@@ -946,7 +946,7 @@ func TestCLIHandlersTextJSONAndErrors(t *testing.T) {
 			Stdin:  strings.NewReader(stdin),
 			Stdout: &stdout,
 			Stderr: &stderr,
-			Lifecycle: CLIHandlers(func(string) error {
+			Lifecycle: testModules().CLIHandlers(func(string) error {
 				return errors.New("headless env")
 			}),
 		})
@@ -1009,7 +1009,7 @@ func TestCLIHandlersTextJSONAndErrors(t *testing.T) {
 			Stdin:  strings.NewReader(""),
 			Stdout: stdout,
 			Stderr: &stderr,
-			Lifecycle: CLIHandlers(func(string) error {
+			Lifecycle: testModules().CLIHandlers(func(string) error {
 				return errors.New("no browser")
 			}),
 		})
@@ -1065,7 +1065,7 @@ func TestCLIHandlersTextJSONAndErrors(t *testing.T) {
 				Stdin:     strings.NewReader(""),
 				Stdout:    stdout,
 				Stderr:    &stderr,
-				Lifecycle: CLIHandlers(nil),
+				Lifecycle: testModules().CLIHandlers(nil),
 			})
 			if code := app.Run(ctx, tc.args); code != 0 {
 				t.Fatalf("serve %s exited %d: out=%q err=%q", tc.name, code, stdout.String(), stderr.String())
@@ -1086,7 +1086,7 @@ func TestCLIHandlersTextJSONAndErrors(t *testing.T) {
 
 	// Local UI reusing an already-running serve backend in text mode.
 	sCtx, sCancel := context.WithCancel(context.Background())
-	h, err := StartServe(sCtx, ServeOptions{Paths: paths, ProjectName: "atlas", Addr: "127.0.0.1:0"})
+	h, err := testModules().StartServe(sCtx, ServeOptions{Paths: paths, ProjectName: "atlas", Addr: "127.0.0.1:0"})
 	if err != nil {
 		t.Fatalf("StartServe for reuse: %v", err)
 	}
@@ -1310,7 +1310,7 @@ func TestRemoteUICommandValidationAndOriginCheck(t *testing.T) {
 						Stdin:  strings.NewReader(""),
 						Stdout: &stdout,
 						Stderr: &stderr,
-						Lifecycle: CLIHandlers(func(u string) error {
+						Lifecycle: testModules().CLIHandlers(func(u string) error {
 							opened = append(opened, u)
 							return nil
 						}),
@@ -1389,7 +1389,7 @@ func TestRemoteUICommandValidationAndOriginCheck(t *testing.T) {
 					Stdin:  strings.NewReader(""),
 					Stdout: &stdout,
 					Stderr: &stderr,
-					Lifecycle: CLIHandlers(func(string) error {
+					Lifecycle: testModules().CLIHandlers(func(string) error {
 						opened = true
 						return nil
 					}),
@@ -1430,7 +1430,7 @@ func TestRemoteUICommandValidationAndOriginCheck(t *testing.T) {
 				Stdin:  strings.NewReader(""),
 				Stdout: &stdout,
 				Stderr: &stderr,
-				Lifecycle: CLIHandlers(func(string) error {
+				Lifecycle: testModules().CLIHandlers(func(string) error {
 					opened = true
 					return nil
 				}),
@@ -1472,7 +1472,7 @@ func TestRemoteUICommandValidationAndOriginCheck(t *testing.T) {
 			Stdin:  strings.NewReader(""),
 			Stdout: &stdout,
 			Stderr: &stderr,
-			Lifecycle: CLIHandlers(func(string) error {
+			Lifecycle: testModules().CLIHandlers(func(string) error {
 				opened = true
 				return errors.New("headless env")
 			}),
@@ -1510,7 +1510,7 @@ func TestRemoteUICommandValidationAndOriginCheck(t *testing.T) {
 			Stdin:  strings.NewReader(""),
 			Stdout: &stdout,
 			Stderr: &stderr,
-			Lifecycle: CLIHandlers(func(string) error {
+			Lifecycle: testModules().CLIHandlers(func(string) error {
 				opened = true
 				return nil
 			}),
@@ -1558,7 +1558,7 @@ func TestRemoteUICommandValidationAndOriginCheck(t *testing.T) {
 						Stdin:  strings.NewReader(""),
 						Stdout: &stdout,
 						Stderr: &stderr,
-						Lifecycle: CLIHandlers(func(string) error {
+						Lifecycle: testModules().CLIHandlers(func(string) error {
 							opened = true
 							return nil
 						}),
@@ -2147,7 +2147,7 @@ func TestCLIHandlersServeRejectsRemote(t *testing.T) {
 		Stdout: &bytes.Buffer{},
 		Stderr: &bytes.Buffer{},
 	})
-	err := CLIHandlers(nil).Serve(context.Background(), app, config.ProjectRef{Server: "lab", Name: "atlas"}, cli.LifecycleOptions{}, nil)
+	err := testModules().CLIHandlers(nil).Serve(context.Background(), app, config.ProjectRef{Server: "lab", Name: "atlas"}, cli.LifecycleOptions{}, nil)
 	assertCoreCode(t, err, core.ErrInvalid)
 	if !strings.Contains(err.Error(), "lab/atlas") {
 		t.Fatalf("error = %q, want remote project name lab/atlas", err.Error())
@@ -2159,7 +2159,7 @@ func TestCLIHandlersServeRejectsRemote(t *testing.T) {
 
 func TestCLIHandlersStdoutWriteErrors(t *testing.T) {
 	writeErr := errors.New("broken pipe")
-	handlers := CLIHandlers(nil)
+	handlers := testModules().CLIHandlers(nil)
 
 	t.Run("local ui stops cleanly on stdout failure", func(t *testing.T) {
 		paths := config.Paths{Home: t.TempDir()}
@@ -2260,7 +2260,7 @@ func TestCLIHandlersStdoutWriteErrors(t *testing.T) {
 		}
 		for _, jsonMode := range []bool{true, false} {
 			opened := false
-			h := CLIHandlers(func(string) error {
+			h := testModules().CLIHandlers(func(string) error {
 				opened = true
 				return nil
 			})
@@ -2338,7 +2338,7 @@ func TestWithDefaultTimeoutAndReusedStopNilCtx(t *testing.T) {
 		paths := config.Paths{Home: t.TempDir()}
 		seedLocalProject(t, paths, "atlas")
 
-		h, err := StartUI(context.Background(), UIOptions{
+		h, err := testModules().StartUI(context.Background(), UIOptions{
 			Paths:        paths,
 			ProjectName:  "atlas",
 			Addr:         "127.0.0.1:0",
@@ -2354,7 +2354,7 @@ func TestWithDefaultTimeoutAndReusedStopNilCtx(t *testing.T) {
 			}
 		}()
 
-		reused, err := StartUI(context.Background(), UIOptions{Paths: paths, ProjectName: "atlas"})
+		reused, err := testModules().StartUI(context.Background(), UIOptions{Paths: paths, ProjectName: "atlas"})
 		if err != nil {
 			t.Fatalf("second StartUI: %v", err)
 		}
@@ -2457,7 +2457,7 @@ func TestStartServeLocalIdentityAndDistinctToken(t *testing.T) {
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
 
-			h, err := StartServe(ctx, ServeOptions{
+			h, err := testModules().StartServe(ctx, ServeOptions{
 				Paths:         paths,
 				ProjectName:   "atlas",
 				Addr:          "127.0.0.1:0",
@@ -2608,7 +2608,7 @@ func TestTokenFlagEmitsWarningWithoutLeakingSecret(t *testing.T) {
 			Stdin:     strings.NewReader(""),
 			Stdout:    &stdout,
 			Stderr:    &stderr,
-			Lifecycle: CLIHandlers(nil),
+			Lifecycle: testModules().CLIHandlers(nil),
 		})
 		if code := app.Run(context.Background(), []string{"connect", "lab", ts.URL, "--token", secret}); code != 0 {
 			t.Fatalf("connect exited %d, stderr=%q", code, stderr.String())
@@ -2632,7 +2632,7 @@ func TestTokenFlagEmitsWarningWithoutLeakingSecret(t *testing.T) {
 			Stdin:     strings.NewReader(""),
 			Stdout:    &stdout,
 			Stderr:    &stderr,
-			Lifecycle: CLIHandlers(nil),
+			Lifecycle: testModules().CLIHandlers(nil),
 		})
 		done := make(chan int, 1)
 		go func() {
@@ -2696,7 +2696,7 @@ func TestStartUIAndStartServeRejectCaseMismatchBeforeLock(t *testing.T) {
 	}
 
 	t.Run("no running backend", func(t *testing.T) {
-		_, err := StartUI(context.Background(), UIOptions{
+		_, err := testModules().StartUI(context.Background(), UIOptions{
 			Paths:       paths,
 			ProjectName: "Atlas",
 			Addr:        "127.0.0.1:0",
@@ -2707,7 +2707,7 @@ func TestStartUIAndStartServeRejectCaseMismatchBeforeLock(t *testing.T) {
 		assertCoreCode(t, err, core.ErrConflict)
 		assertRunDirEntries(t, nil)
 
-		_, err = StartServe(context.Background(), ServeOptions{
+		_, err = testModules().StartServe(context.Background(), ServeOptions{
 			Paths:       paths,
 			ProjectName: "Atlas",
 			Addr:        "127.0.0.1:0",
@@ -2723,7 +2723,7 @@ func TestStartUIAndStartServeRejectCaseMismatchBeforeLock(t *testing.T) {
 		ctx, cancel := context.WithCancel(context.Background())
 		defer cancel()
 
-		h, err := StartServe(ctx, ServeOptions{
+		h, err := testModules().StartServe(ctx, ServeOptions{
 			Paths:       paths,
 			ProjectName: "atlas",
 			Addr:        "127.0.0.1:0",
@@ -2733,7 +2733,7 @@ func TestStartUIAndStartServeRejectCaseMismatchBeforeLock(t *testing.T) {
 		}
 		defer func() { _ = h.Stop(context.Background()) }()
 
-		_, err = StartUI(ctx, UIOptions{
+		_, err = testModules().StartUI(ctx, UIOptions{
 			Paths:       paths,
 			ProjectName: "Atlas",
 			Addr:        "127.0.0.1:0",
@@ -2744,7 +2744,7 @@ func TestStartUIAndStartServeRejectCaseMismatchBeforeLock(t *testing.T) {
 		assertCoreCode(t, err, core.ErrConflict)
 		assertRunDirEntries(t, []string{"atlas"})
 
-		_, err = StartServe(ctx, ServeOptions{
+		_, err = testModules().StartServe(ctx, ServeOptions{
 			Paths:       paths,
 			ProjectName: "Atlas",
 			Addr:        "127.0.0.1:0",
@@ -3081,11 +3081,11 @@ func TestCLIHandlerErrorPaths(t *testing.T) {
 
 	t.Run("runUICommand invalid flag, invalid home, corrupt remote config", func(t *testing.T) {
 		app := newApp(t, &config.Paths{Home: t.TempDir()}, nil)
-		err := runUICommand(context.Background(), app, config.ProjectRef{Name: "atlas"}, cli.LifecycleOptions{}, []string{"--bogus"}, nil)
+		err := testModules().runUICommand(context.Background(), app, config.ProjectRef{Name: "atlas"}, cli.LifecycleOptions{}, []string{"--bogus"}, nil)
 		assertCoreCode(t, err, core.ErrInvalid)
 
 		badHomeApp := newApp(t, nil, badHomeEnv)
-		err = runUICommand(context.Background(), badHomeApp, config.ProjectRef{Name: "atlas"}, cli.LifecycleOptions{}, nil, nil)
+		err = testModules().runUICommand(context.Background(), badHomeApp, config.ProjectRef{Name: "atlas"}, cli.LifecycleOptions{}, nil, nil)
 		assertCoreCode(t, err, core.ErrInvalid)
 
 		home := t.TempDir()
@@ -3094,20 +3094,20 @@ func TestCLIHandlerErrorPaths(t *testing.T) {
 			t.Fatalf("write corrupt config: %v", err)
 		}
 		corruptApp := newApp(t, &paths, nil)
-		err = runUICommand(context.Background(), corruptApp, config.ProjectRef{Server: "lab", Name: "atlas"}, cli.LifecycleOptions{}, nil, nil)
+		err = testModules().runUICommand(context.Background(), corruptApp, config.ProjectRef{Server: "lab", Name: "atlas"}, cli.LifecycleOptions{}, nil, nil)
 		assertCoreCode(t, err, core.ErrInternal)
 	})
 
 	t.Run("runServeCommand invalid flag, invalid home, invalid addr", func(t *testing.T) {
 		app := newApp(t, &config.Paths{Home: t.TempDir()}, nil)
-		err := runServeCommand(context.Background(), app, config.ProjectRef{Name: "atlas"}, cli.LifecycleOptions{}, []string{"--bogus"})
+		err := testModules().runServeCommand(context.Background(), app, config.ProjectRef{Name: "atlas"}, cli.LifecycleOptions{}, []string{"--bogus"})
 		assertCoreCode(t, err, core.ErrInvalid)
 
 		badHomeApp := newApp(t, nil, badHomeEnv)
-		err = runServeCommand(context.Background(), badHomeApp, config.ProjectRef{Name: "atlas"}, cli.LifecycleOptions{}, nil)
+		err = testModules().runServeCommand(context.Background(), badHomeApp, config.ProjectRef{Name: "atlas"}, cli.LifecycleOptions{}, nil)
 		assertCoreCode(t, err, core.ErrInvalid)
 
-		err = runServeCommand(context.Background(), app, config.ProjectRef{Name: "atlas"}, cli.LifecycleOptions{}, []string{"--addr", "0.0.0.0:9999"})
+		err = testModules().runServeCommand(context.Background(), app, config.ProjectRef{Name: "atlas"}, cli.LifecycleOptions{}, []string{"--addr", "0.0.0.0:9999"})
 		assertCoreCode(t, err, core.ErrInvalid)
 	})
 
@@ -3242,7 +3242,7 @@ func TestExplicitEmptyTokenRejected(t *testing.T) {
 				Stdin:     strings.NewReader(tc.stdin),
 				Stdout:    &stdout,
 				Stderr:    &stderr,
-				Lifecycle: CLIHandlers(nil),
+				Lifecycle: testModules().CLIHandlers(nil),
 			})
 			code := app.Run(context.Background(), tc.args)
 			if code != 2 {

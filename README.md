@@ -57,7 +57,7 @@ go vet ./...
 go test -race -count=1 ./...
 
 # 运行前端 JavaScript 测试（需 Node.js）
-node --test internal/web/js_test/*.test.mjs
+node --test internal/ui/js_test/*.test.mjs
 
 # 可选：运行 10,000-post 真实 binary 性能基准
 ESPERANTO_RUN_BENCH10K=1 go test -v -run TestBench10kPostsCLI ./internal/runtime
@@ -97,7 +97,7 @@ Go 测试使用临时目录与 synthetic fixtures，覆盖 `internal/core`、`in
 | [Handoff](HANDOFF.md) | M1–M56 完成摘要与下一步待办 |
 | [Contributing](CONTRIBUTING.md) | 如何运行检查、组织变更和保护用户数据 |
 | [License](LICENSE) | GNU AGPL-3.0 开源许可协议 |
-| [Third-Party Notices](internal/web/THIRD_PARTY_NOTICES.md) | 内置 KaTeX 0.19.1 资产的 MIT 许可说明 |
+| [Third-Party Notices](internal/ui/THIRD_PARTY_NOTICES.md) | 内置 KaTeX 0.19.1 资产的 MIT 许可说明 |
 
 ## 首版交付
 
@@ -109,7 +109,7 @@ Go 测试使用临时目录与 synthetic fixtures，覆盖 `internal/core`、`in
 
 Esperanto 以 [GNU Affero General Public License v3.0](LICENSE)（AGPL-3.0）发布。
 内嵌的 KaTeX 0.19.1 资产仍遵循其各自的 MIT License，见
-[Third-Party Notices](internal/web/THIRD_PARTY_NOTICES.md)。
+[Third-Party Notices](internal/ui/THIRD_PARTY_NOTICES.md)。
 
 由 [1942ILSX](https://github.com/1942ILSX) 发起。参与开发的 agents 请阅读
 [AGENTS.md](AGENTS.md) 和 [Google Style Guide skill](.agents/skills/google-styleguide/SKILL.md)。

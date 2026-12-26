@@ -340,7 +340,7 @@ func TestBackupAndExportWhileBackendActive(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
-	h, err := StartServe(ctx, ServeOptions{
+	h, err := testModules().StartServe(ctx, ServeOptions{
 		Paths:       paths,
 		ProjectName: "live",
 		Addr:        "127.0.0.1:0",

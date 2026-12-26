@@ -89,6 +89,19 @@ function nonBlankString(value) {
   return typeof value === 'string' && value.trim() ? value : '';
 }
 
+// M56 sent only ephemeral. New hosts advertise their lifecycle explicitly.
+// Pick individual fields so a server cannot persist unrelated configuration.
+export function sessionCapabilities(session) {
+  if (!session?.capabilities) {
+    return {heartbeat_ms: session?.ephemeral ? 20000 : 0, can_quit: Boolean(session?.ephemeral)};
+  }
+  const {heartbeat_ms: delay, can_quit: canQuit} = session.capabilities;
+  return {
+    heartbeat_ms: Number.isSafeInteger(delay) && delay > 0 && delay <= 2147483647 ? delay : 0,
+    can_quit: canQuit === true,
+  };
+}
+
 /**
  * Reads the current browser session from sessionStorage.
  * @return {{token: string, project: {id: string, name: string}, ephemeral: boolean}|null}
@@ -110,6 +123,7 @@ export function getSession() {
         name: nonBlankString(parsed.project.name).trim() || projectID,
       },
       ephemeral: Boolean(parsed.ephemeral),
+      ...(parsed.capabilities && {capabilities: sessionCapabilities(parsed)}),
     };
   } catch {
     return null;
@@ -133,6 +147,7 @@ function saveSession(data, status = 200) {
       name: nonBlankString(data.project?.name).trim() || projectID,
     },
     ephemeral: Boolean(data.ephemeral),
+    ...(data.capabilities && {capabilities: sessionCapabilities(data)}),
   };
   try {
     sessionStorage.setItem(SESSION_KEY, JSON.stringify(session));

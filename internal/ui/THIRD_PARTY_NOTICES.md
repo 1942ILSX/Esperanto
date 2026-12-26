@@ -2,7 +2,7 @@
 
 ## KaTeX 0.19.1
 
-Bundled locally under `internal/web/static/lib/` (`katex.min.js`, `katex.min.css`, `fonts/*.woff2`); `katex.min.css` is trimmed to `.woff2`-only `@font-face` rules matching the 20 bundled `.woff2` font files.
+Bundled locally under `internal/ui/static/lib/` (`katex.min.js`, `katex.min.css`, `fonts/*.woff2`); `katex.min.css` is trimmed to `.woff2`-only `@font-face` rules matching the 20 bundled `.woff2` font files.
 
 ```text
 The MIT License (MIT)

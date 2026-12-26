@@ -79,7 +79,7 @@
   `internal/core` 93.0%、`internal/runtime` 87.9%、`internal/sqlite` 84.7%、
   `internal/contract` 75.2%（`cmd/esperanto` 为子进程 binary 测试故 0.0%；
   `probe` 为纯测试包）。
-- **JS 测试**：`node --test internal/web/js_test/*.test.mjs` → 156/156 通过（`api` 16、`app` 28、`css_audit` 9、`drafts` 8、`elements` 16、`markdown` 24、`markdown_fuzz` 2、`modals` 37、`reader` 12、`theme` 4；双向 CSS 类/变量审计，0 外部加载）。
+- **JS 测试**：`node --test internal/ui/js_test/*.test.mjs` → 156/156 通过（`api` 16、`app` 28、`css_audit` 9、`drafts` 8、`elements` 16、`markdown` 24、`markdown_fuzz` 2、`modals` 37、`reader` 12、`theme` 4；双向 CSS 类/变量审计，0 外部加载）。
 - **10k-post 基准**：M6 基线及 M7 优化结果见 [Feasibility](docs/FEASIBILITY.md)。
 - **多平台实测与交叉编译（`CGO_ENABLED=0`）**：`darwin/arm64`（17.93 / 12.23 MiB）、`darwin/amd64`（18.89 / 12.96 MiB）、`linux/amd64`（18.85 / 12.92 MiB）、`linux/arm64`（17.81 / 12.19 MiB）、`windows/amd64`（18.99 / 13.05 MiB）（括号内为默认 / `-ldflags="-s -w"` 体积）。M54 已在真实 **Windows 11 `x64`（`NT 10.0.26300.0`）** 实机通过全部 **8/8** 自包含 Go `.test.exe` 测试、`esperanto.exe` 崩溃恢复/长路径/10k NTFS 基准及**双向 Mac ↔ Windows（SSH tunnel）**联调（`doctor` 自动化 NTFS ACL 校验仍待后续实现；`linux/amd64`、`linux/arm64`、`darwin/amd64` 仍仅交叉编译）。
 
@@ -97,7 +97,7 @@ gofmt -l .
 go mod verify
 go vet ./...
 go test -race -count=1 ./...
-node --test internal/web/js_test/*.test.mjs
+node --test internal/ui/js_test/*.test.mjs
 git diff --check
 ```
 

@@ -407,7 +407,7 @@ func TestBench10kPostsCLI(t *testing.T) {
 	rows = append(rows, measurePath(t, "local-direct", binPath, hostHome, "atlas", specs)...)
 
 	// Path 2: Local CLI reusing live StartUI backend.
-	uiHandle, err := StartUI(context.Background(), UIOptions{
+	uiHandle, err := testModules().StartUI(context.Background(), UIOptions{
 		Paths:        hostPaths,
 		ProjectName:  "atlas",
 		Addr:         "127.0.0.1:0",
@@ -425,7 +425,7 @@ func TestBench10kPostsCLI(t *testing.T) {
 	cancelUI()
 
 	// Path 3: Remote CLI (lab/atlas) talking to live StartServe.
-	serveHandle, err := StartServe(context.Background(), ServeOptions{
+	serveHandle, err := testModules().StartServe(context.Background(), ServeOptions{
 		Paths:       hostPaths,
 		ProjectName: "atlas",
 		Addr:        "127.0.0.1:0",

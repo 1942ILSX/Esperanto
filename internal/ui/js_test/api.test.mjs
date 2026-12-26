@@ -897,3 +897,23 @@ test('execute and heartbeat forward AbortSignal and preserve AbortError', async 
   await api.execute({op: 'brief'});
   assert.equal(hasSignalKey, false);
 });
+
+test('session capabilities are explicit, bounded, and safe to keep in a tab', async () => {
+  fetchImpl = async () => jsonResponse({
+    project: {id: 'proj', name: 'Test'},
+    session_token: 'session-only',
+    ephemeral: true,
+    capabilities: {heartbeat_ms: 5000, can_quit: false, private: 'not-for-storage'},
+  });
+  const session = await api.login('sample');
+  assert.deepEqual(api.sessionCapabilities(session), {heartbeat_ms: 5000, can_quit: false});
+  assert.deepEqual(api.getSession(), session);
+  assert.doesNotMatch(sessionStore.getItem(SESSION_KEY), /not-for-storage/);
+  assert.deepEqual(api.sessionCapabilities({ephemeral: true}), {heartbeat_ms: 20000, can_quit: true});
+  assert.deepEqual(api.sessionCapabilities({ephemeral: false}), {heartbeat_ms: 0, can_quit: false});
+  for (const delay of [-1, 0.7, '250', Infinity, 2 ** 31]) {
+    assert.deepEqual(
+      api.sessionCapabilities({ephemeral: true, capabilities: {heartbeat_ms: delay, can_quit: 1}}),
+      {heartbeat_ms: 0, can_quit: false});
+  }
+});

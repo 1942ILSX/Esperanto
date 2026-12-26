@@ -20,13 +20,13 @@ const maxTokenStdinBytes = 1024
 
 // CLIHandlers returns cli.LifecycleHandlers wired to StartUI, StartServe, and
 // Connect. openBrowser may be nil when automatic browser launching is disabled.
-func CLIHandlers(openBrowser func(string) error) cli.LifecycleHandlers {
+func (m Modules) CLIHandlers(openBrowser func(string) error) cli.LifecycleHandlers {
 	return cli.LifecycleHandlers{
 		UI: func(ctx context.Context, app *cli.App, ref config.ProjectRef, opts cli.LifecycleOptions, args []string) error {
-			return runUICommand(ctx, app, ref, opts, args, openBrowser)
+			return m.runUICommand(ctx, app, ref, opts, args, openBrowser)
 		},
 		Serve: func(ctx context.Context, app *cli.App, ref config.ProjectRef, opts cli.LifecycleOptions, args []string) error {
-			return runServeCommand(ctx, app, ref, opts, args)
+			return m.runServeCommand(ctx, app, ref, opts, args)
 		},
 		Connect: func(ctx context.Context, app *cli.App, opts cli.LifecycleOptions, args []string) error {
 			return runConnectCommand(ctx, app, opts, args)
@@ -45,7 +45,7 @@ func (s *stringSliceFlag) Set(val string) error {
 	return nil
 }
 
-func runUICommand(ctx context.Context, app *cli.App, ref config.ProjectRef, opts cli.LifecycleOptions, args []string, openBrowser func(string) error) error {
+func (m Modules) runUICommand(ctx context.Context, app *cli.App, ref config.ProjectRef, opts cli.LifecycleOptions, args []string, openBrowser func(string) error) error {
 	fs := flag.NewFlagSet("ui", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
 	addr := fs.String("addr", "", "")
@@ -125,7 +125,7 @@ func runUICommand(ctx context.Context, app *cli.App, ref config.ProjectRef, opts
 		return nil
 	}
 
-	handle, err := StartUI(ctx, UIOptions{
+	handle, err := m.StartUI(ctx, UIOptions{
 		Paths:       paths,
 		ProjectName: ref.Name,
 		Addr:        *addr,
@@ -186,7 +186,7 @@ func runUICommand(ctx context.Context, app *cli.App, ref config.ProjectRef, opts
 	return nil
 }
 
-func runServeCommand(ctx context.Context, app *cli.App, ref config.ProjectRef, opts cli.LifecycleOptions, args []string) error {
+func (m Modules) runServeCommand(ctx context.Context, app *cli.App, ref config.ProjectRef, opts cli.LifecycleOptions, args []string) error {
 	if ref.IsRemote() {
 		return &core.Error{
 			Code:    core.ErrInvalid,
@@ -236,7 +236,7 @@ func runServeCommand(ctx context.Context, app *cli.App, ref config.ProjectRef, o
 		return &core.Error{Code: code, Message: err.Error()}
 	}
 
-	handle, err := StartServe(ctx, ServeOptions{
+	handle, err := m.StartServe(ctx, ServeOptions{
 		Paths:         paths,
 		ProjectName:   ref.Name,
 		Addr:          *addr,

@@ -17,6 +17,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/fstest"
 	"time"
 
 	"github.com/1942ILSX/Esperanto/internal/core"
@@ -173,7 +174,10 @@ func TestNewHandlerValidation(t *testing.T) {
 }
 
 func TestSecurityChecksAndCSP(t *testing.T) {
-	h := newTestHandler(t, Config{})
+	h := newTestHandler(t, Config{UI: fstest.MapFS{
+		"index.html": {Data: []byte("<title>custom</title>")},
+		"mark.svg":   {Data: []byte("<svg/>")},
+	}})
 
 	// Static asset headers and MIME types.
 	req := httptest.NewRequest(http.MethodGet, testOrigin+"/", nil)
@@ -363,7 +367,9 @@ func TestSessionLifecycleHeartbeatAndQuit(t *testing.T) {
 	quitCh := make(chan struct{}, 1)
 
 	h := newTestHandler(t, Config{
-		LoginCode: testLoginCode,
+		LoginCode:         testLoginCode,
+		Ephemeral:         true,
+		HeartbeatInterval: 15 * time.Second,
 		OnHeartbeat: func(activeCount int) {
 			mu.Lock()
 			heartbeats = append(heartbeats, activeCount)
@@ -396,6 +402,9 @@ func TestSessionLifecycleHeartbeatAndQuit(t *testing.T) {
 	var sess browserSession
 	if err := json.Unmarshal(rec.Body.Bytes(), &sess); err != nil {
 		t.Fatalf("decode session: %v", err)
+	}
+	if !sess.Capabilities.CanQuit || sess.Capabilities.HeartbeatMS != 15000 {
+		t.Fatalf("session capabilities = %+v", sess.Capabilities)
 	}
 	if !sess.Ephemeral || sess.Token == "" || sess.Project != testProject {
 		t.Fatalf("unexpected session payload: %+v", sess)
@@ -1468,6 +1477,7 @@ func TestSecretRedaction(t *testing.T) {
 
 func TestMethodNotAllowedErrorCodesAndAssets(t *testing.T) {
 	h := newTestHandler(t, Config{
+		UI:     fstest.MapFS{"index.html": {Data: []byte("<title>custom</title>")}},
 		OnQuit: func() {},
 	})
 
@@ -2063,4 +2073,72 @@ func TestSessionLoginThrottleEvictionProtection(t *testing.T) {
 			t.Fatalf("sources[0] after recovery: status = %d, want 200 (body=%s)", rec.Code, rec.Body.String())
 		}
 	})
+}
+
+func TestReplaceableUIAndAPIOnly(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		files fstest.MapFS
+	}{
+		{"none", nil},
+		{"alternate", fstest.MapFS{
+			"index.html":   {Data: []byte("Replacement workspace")},
+			"api/mock.js":  {Data: []byte("should not be reachable")},
+			"private.json": {Data: []byte("private")},
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg := Config{}
+			if tc.files != nil {
+				cfg.UI = tc.files
+			}
+			h := newTestHandler(t, cfg)
+			get := func(path string) *httptest.ResponseRecorder {
+				r := httptest.NewRequest(http.MethodGet, testOrigin+path, nil)
+				r.Header.Set("Authorization", "Bearer "+testToken)
+				w := httptest.NewRecorder()
+				h.ServeHTTP(w, r)
+				assertSecurityHeaders(t, w.Header())
+				return w
+			}
+			home := get("/")
+			if tc.files == nil {
+				if home.Code != http.StatusNotFound {
+					t.Errorf("API-only / = %d", home.Code)
+				}
+			} else if home.Code != http.StatusOK || home.Body.String() != "Replacement workspace" {
+				t.Errorf("unexpected alternate UI: %d %q", home.Code, home.Body)
+			}
+			for _, path := range []string{"/mark.svg", "/api/mock.js", "/private.json", "/../index.html"} {
+				if actual := get(path); actual.Code != http.StatusNotFound {
+					t.Errorf("GET %s = %d, want 404", path, actual.Code)
+				}
+			}
+			if project := get("/api/v1/project"); project.Code != http.StatusOK || !strings.Contains(project.Body.String(), testProject.ID) {
+				t.Fatalf("project response = %d %s", project.Code, project.Body)
+			}
+		})
+	}
+}
+
+func TestSessionMetadataIsIndependentOfCallbacks(t *testing.T) {
+	h := newTestHandler(t, Config{OnHeartbeat: func(int) {}})
+	r := httptest.NewRequest(http.MethodPost, testOrigin+"/api/v1/session", strings.NewReader(`{"token":"`+testToken+`"}`))
+	r.Header.Set("Origin", testOrigin)
+	r.Header.Set("Content-Type", "application/json")
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, r)
+	if w.Code != http.StatusOK {
+		t.Fatal(w.Code)
+	}
+	var meta browserSession
+	if err := json.Unmarshal(w.Body.Bytes(), &meta); err != nil {
+		t.Fatal(err)
+	}
+	if meta.Ephemeral || meta.Capabilities.CanQuit || meta.Capabilities.HeartbeatMS != 0 {
+		t.Fatalf("unexpected host behavior: %+v", meta.Capabilities)
+	}
+	if strings.Contains(w.Body.String(), testToken) {
+		t.Fatal("session disclosed bearer credential")
+	}
 }

@@ -1,4 +1,4 @@
-package web
+package ui
 
 import (
 	"io/fs"
@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/1942ILSX/Esperanto/internal/core"
+	"github.com/1942ILSX/Esperanto/internal/web"
 )
 
 var (
@@ -20,9 +21,10 @@ var (
 )
 
 func TestEmbeddedAssetsAndNoExternalLoads(t *testing.T) {
-	h, err := NewHandler(Config{
+	h, err := web.NewHandler(web.Config{
+		UI:       Files(),
 		Project:  core.Project{ID: "proj-assets", Name: "atlas"},
-		Executor: &stubExecutor{},
+		Executor: new(core.Service),
 		Token:    "synthetic-asset-token-123456",
 		Origin:   "http://127.0.0.1:8080",
 	})

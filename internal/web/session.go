@@ -23,10 +23,18 @@ const (
 	maxTrackedSources = 256
 )
 
+// sessionCapabilities is an allowlist. In particular the browser never
+// receives the host config, its bearer credentials, or file paths.
+type sessionCapabilities struct {
+	HeartbeatMS int64 `json:"heartbeat_ms"`
+	CanQuit     bool  `json:"can_quit"`
+}
+
 type browserSession struct {
-	Project   core.Project `json:"project"`
-	Token     string       `json:"session_token"`
-	Ephemeral bool         `json:"ephemeral"`
+	Capabilities sessionCapabilities `json:"capabilities"`
+	Project      core.Project        `json:"project"`
+	Token        string              `json:"session_token"`
+	Ephemeral    bool                `json:"ephemeral"`
 }
 
 type grant struct {
@@ -325,6 +333,10 @@ func (h *handler) session(w http.ResponseWriter, r *http.Request, origin string)
 	respond(w, http.StatusOK, browserSession{
 		Project:   h.config.Project,
 		Token:     key,
-		Ephemeral: h.config.OnHeartbeat != nil,
+		Ephemeral: h.config.Ephemeral,
+		Capabilities: sessionCapabilities{
+			HeartbeatMS: h.config.HeartbeatInterval.Milliseconds(),
+			CanQuit:     h.config.OnQuit != nil,
+		},
 	})
 }

@@ -137,7 +137,7 @@ func TestRemoteServeContract(t *testing.T) {
 		}
 
 		defaultToken, principals := syntheticTokens()
-		handle, err := runtime.StartServe(context.Background(), runtime.ServeOptions{
+		handle, err := runtime.Modules{}.StartServe(context.Background(), runtime.ServeOptions{
 			Paths:       paths,
 			ProjectName: name,
 			Addr:        "127.0.0.1:0",

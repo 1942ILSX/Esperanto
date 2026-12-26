@@ -1,5 +1,5 @@
 // Deterministic seeded property/fuzz tests for the local Markdown & KaTeX
-// renderer (internal/web/static/lib/markdown.js). Verifies strict tag/attribute
+// renderer (internal/ui/static/lib/markdown.js). Verifies strict tag/attribute
 // allowlisting, safe href handling, no exceptions, and no ReDoS across 2,000
 // adversarial inputs.
 

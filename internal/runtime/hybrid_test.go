@@ -60,7 +60,7 @@ func newHybridTestApp(paths config.Paths, stdin io.Reader) (*cli.App, *modeSpyCo
 		Stdout:    &stdout,
 		Stderr:    &stderr,
 		Connector: spy,
-		Lifecycle: CLIHandlers(nil),
+		Lifecycle: testModules().CLIHandlers(nil),
 	})
 	return app, spy, &stdout, &stderr
 }
@@ -175,7 +175,7 @@ func TestHybridLocalUIReuseAndExit(t *testing.T) {
 		t.Fatalf("initial post = %+v, want P0001", postRes.Post)
 	}
 
-	handle, err := StartUI(context.Background(), UIOptions{
+	handle, err := testModules().StartUI(context.Background(), UIOptions{
 		Paths:        paths,
 		ProjectName:  "atlas",
 		Addr:         "127.0.0.1:0",
@@ -230,7 +230,7 @@ func TestUIReconnectGraceAndCLINonExtension(t *testing.T) {
 	paths := config.Paths{Home: t.TempDir()}
 	seedLocalProject(t, paths, "atlas")
 
-	handle, err := StartUI(context.Background(), UIOptions{
+	handle, err := testModules().StartUI(context.Background(), UIOptions{
 		Paths:            paths,
 		ProjectName:      "atlas",
 		Addr:             "127.0.0.1:0",
@@ -304,7 +304,7 @@ func TestUIQuitAndServeSurvivesBrowserDisconnect(t *testing.T) {
 		paths := config.Paths{Home: t.TempDir()}
 		seedLocalProject(t, paths, "atlas")
 
-		handle, err := StartUI(context.Background(), UIOptions{
+		handle, err := testModules().StartUI(context.Background(), UIOptions{
 			Paths:        paths,
 			ProjectName:  "atlas",
 			Addr:         "127.0.0.1:0",
@@ -333,7 +333,7 @@ func TestUIQuitAndServeSurvivesBrowserDisconnect(t *testing.T) {
 		paths := config.Paths{Home: t.TempDir()}
 		seedLocalProject(t, paths, "atlas")
 
-		handle, err := StartServe(context.Background(), ServeOptions{
+		handle, err := testModules().StartServe(context.Background(), ServeOptions{
 			Paths:       paths,
 			ProjectName: "atlas",
 			Addr:        "127.0.0.1:0",
@@ -373,7 +373,7 @@ func TestUIReusesRunningServe(t *testing.T) {
 	paths := config.Paths{Home: t.TempDir()}
 	proj := seedLocalProject(t, paths, "atlas")
 
-	serveHandle, err := StartServe(context.Background(), ServeOptions{
+	serveHandle, err := testModules().StartServe(context.Background(), ServeOptions{
 		Paths:       paths,
 		ProjectName: "atlas",
 		Addr:        "127.0.0.1:0",
@@ -383,7 +383,7 @@ func TestUIReusesRunningServe(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = serveHandle.Stop(context.Background()) })
 
-	uiHandle, err := StartUI(context.Background(), UIOptions{
+	uiHandle, err := testModules().StartUI(context.Background(), UIOptions{
 		Paths:       paths,
 		ProjectName: "atlas",
 		Addr:        "127.0.0.1:0",
@@ -687,7 +687,7 @@ func TestRemoteFailureNeverCreatesLocalCopy(t *testing.T) {
 	hostPaths := config.Paths{Home: t.TempDir()}
 	seedLocalProject(t, hostPaths, "atlas")
 
-	handle, err := StartServe(context.Background(), ServeOptions{
+	handle, err := testModules().StartServe(context.Background(), ServeOptions{
 		Paths:       hostPaths,
 		ProjectName: "atlas",
 		Addr:        "127.0.0.1:0",
@@ -763,7 +763,7 @@ func TestEndToEndConnectAndRemoteCLI(t *testing.T) {
 		t.Fatalf("host initial post = %+v, want P0001", hostPost.Post)
 	}
 
-	handle, err := StartServe(context.Background(), ServeOptions{
+	handle, err := testModules().StartServe(context.Background(), ServeOptions{
 		Paths:       hostPaths,
 		ProjectName: "atlas",
 		Addr:        "127.0.0.1:0",

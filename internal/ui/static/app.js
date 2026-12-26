@@ -11,6 +11,7 @@ import {
   logout,
   newRequestID,
   quitUI,
+  sessionCapabilities,
 } from './api.js';
 import {
   addSavedSearch,
@@ -55,7 +56,6 @@ import {
 } from './modals.js';
 import {cleanupReader, renderItemDetail, renderPostDetail} from './reader.js';
 
-const HEARTBEAT_MS = 20000;
 
 const state = {
   session: null,
@@ -130,7 +130,8 @@ function clearSyncError() {
 
 function startHeartbeat() {
   stopHeartbeat();
-  if (!state.session || !state.session.ephemeral) return;
+  const {heartbeat_ms: interval} = sessionCapabilities(state.session);
+  if (!interval) return;
   const epoch = state.sessionEpoch;
   const signal = state.sessionAbort.signal;
   state.heartbeatTimer = setInterval(async () => {
@@ -147,7 +148,7 @@ function startHeartbeat() {
       }
       showSyncError(err?.message || 'Connection interrupted.');
     }
-  }, HEARTBEAT_MS);
+  }, interval);
 }
 
 function returnToSignIn(message = '') {

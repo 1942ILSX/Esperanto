@@ -48,7 +48,7 @@ function createEl(tag, id = '', attrs = {}) {
 
 /**
  * Hydrates the fake document tree with every element ID and key selector
- * declared in internal/web/static/index.html that app.js reads.
+ * declared in internal/ui/static/index.html that app.js reads.
  */
 function hydrateIndexDom() {
   // Entrance & sign-in

@@ -77,7 +77,8 @@ project ID、revision、event sequence 和 request receipt 随数据保存，切
 | `internal/config` | 用户私有目录（`ESPERANTO_HOME` / `os.UserConfigDir()`）、project 解析与 server alias 持久化 |
 | `internal/cli` | 解析 project 与 flags，分发本地调用或 HTTP client，处理 help、JSON、`stdin`（上限 256 KiB）与 exit code |
 | `internal/runtime` | 托管 `ui`/`serve`/`connect` 生命周期、OS file lock（`lock_unix.go`/`lock_windows.go`）、watchdog（`watchdog.go`）、CLI handler（`cli_handlers.go`）、维护命令（`backup`/`restore`/`export`/`doctor`）、soak 与 10k-post benchmark |
-| `internal/web` | HTTP client 与 handler（`/api/v1/{project,session,heartbeat,quit,execute}`）、API version、Host/Origin 校验、per-IP 登录限流（`429` + `Retry-After`）、CSP 与内嵌静态资源（含本地 KaTeX 0.19.1 与 `static/lib/markdown.js`） |
+| `internal/web` | HTTP client 与 handler（`/api/v1/{project,session,heartbeat,quit,execute}`）、API version、Host/Origin 校验、per-IP 登录限流（`429` + `Retry-After`）、CSP 和可选的 `fs.FS` 静态内容服务 |
+| `internal/ui` | 默认 Web UI，包含本地 KaTeX 0.19.1、`static/lib/markdown.js` 与 JS tests |
 | `internal/core` | project 范围、权限、全字段 UTF-8 校验、讨论关系、review 状态机、HMAC-SHA256 签名 cursor；主逻辑按职责拆分为 `service.go`、`write_ops.go`、`read_ops.go` |
 | `internal/sqlite` | schema v2（含 v1→v2 `cursor_secret` 迁移）、覆盖索引、transactions、event sequence、revision 冲突、FTS5 + 短词混合检索、`backup`/`restore`/`export`/`doctor`（含 `ErrInvalidBackup` 哨兵、`(*Store).RebuildFTS`、旧版空格分隔 `posts_fts.refs` `warn` 与 `Restore` 安全升级、以及 `(*Store).Doctor` 独立只读句柄） |
 | `internal/contract` | 共享契约测试套件（`suite.go`、`phase23.go`），在 local direct、UI HTTP 与 remote `serve` 三条路径执行相同断言 |
@@ -125,8 +126,8 @@ Windows 下的 `LockFileEx`、大小写碰撞、崩溃恢复与长路径已于 M
   CLI 传入 `--token` 时会向 stderr 输出暴露风险告警（建议使用 `--token-stdin`）。
 - 禁用 raw HTML 和自动远程资源加载，校验 URL scheme（`sanitizeHref` 拒绝危险
   scheme 与带 userinfo 的 `http`/`https` 链接）。KaTeX 0.19.1 资产全部本地内嵌于
-  `internal/web/static/lib/`（20 个 woff2 字体，0 外部请求；许可说明见
-  [THIRD_PARTY_NOTICES.md](../internal/web/THIRD_PARTY_NOTICES.md)），限制宏展开与
+  `internal/ui/static/lib/`（20 个 woff2 字体，0 外部请求；许可说明见
+  [THIRD_PARTY_NOTICES.md](../internal/ui/THIRD_PARTY_NOTICES.md)），限制宏展开与
   尺寸、禁用 trust，参考 [KaTeX Security](https://katex.org/docs/security.html)。
   引用内容始终是数据，不可提升为 agent instruction。代码、附件及路径不自动执行、
   打开或上传。

@@ -2,7 +2,7 @@
 // and settings. Every write dialog shows a pre-submit scope banner and preserves
 // request_id values across retries and user drafts across 409 conflicts.
 
-import {execute, newRequestID} from './api.js';
+import {execute, newRequestID, sessionCapabilities} from './api.js';
 import {clearDraft, loadDraft, saveDraft} from './drafts.js';
 import {
   announce,
@@ -2204,7 +2204,7 @@ export function openSettingsModal({
   sessionActions.append(signOutBtn);
 
   const quitArea = el('div', 'quit-area');
-  if (session.ephemeral && typeof onQuitUI === 'function') {
+  if (sessionCapabilities(session).can_quit && typeof onQuitUI === 'function') {
     const quitBtn = el('button', 'subtle danger', 'Quit local UI server');
     quitBtn.type = 'button';
     let armed = false;
