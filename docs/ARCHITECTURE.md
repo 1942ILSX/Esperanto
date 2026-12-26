@@ -79,11 +79,11 @@ project ID、revision、event sequence 和 request receipt 随数据保存，切
 | `config` 与 `config/fileconfig` | project reference 与 profile contract，默认 provider 管理 environment、identity、config.json 与并发更新 |
 | `backend` 与 `backend/sqlite` | local project 的 List、Check、Open 和 executor 生命周期 |
 | `internal/cli` | 解析 project 与 flags，分发本地调用或 HTTP client，处理 help、JSON、`stdin`（上限 256 KiB）与 exit code |
-| `internal/runtime` | 托管 `ui`/`serve`/`connect`、Hybrid routing、watchdog 和 CLI handlers。OS file lock 由 `internal/filelock` 提供 |
+| `internal/runtime` | 托管 `ui`/`serve`/`connect`、Hybrid routing、watchdog、CLI handlers 和 maintenance 的 host checks。OS file lock 由 `internal/filelock` 提供 |
 | `internal/web` | HTTP client 与 handler（`/api/v1/{project,session,heartbeat,quit,execute}`）、API version、Host/Origin 校验、per-IP 登录限流（`429` + `Retry-After`）、CSP 和可选的 `fs.FS` 静态内容服务 |
 | `ui` | 默认 Web UI，包含本地 KaTeX 0.19.1、`static/lib/markdown.js` 与 JS tests |
 | `core` | project 范围、权限、全字段 UTF-8 校验、讨论关系、review 状态机、HMAC-SHA256 签名 cursor；主逻辑按职责拆分为 `service.go`、`write_ops.go`、`read_ops.go` |
-| `internal/sqlite` 与 `internal/sqlite/cli` | schema v2（含 v1→v2 `cursor_secret` 迁移）、覆盖索引、transactions、event sequence、revision 冲突、FTS5 + 短词混合检索、`backup`/`restore`/`export`/`doctor`（含 `ErrInvalidBackup` 哨兵、`(*Store).RebuildFTS`、旧版空格分隔 `posts_fts.refs` `warn` 与 `Restore` 安全升级、以及 `(*Store).Doctor` 独立只读句柄） |
+| `backend/sqlite` 与 `internal/sqlite` | schema v2（含 v1→v2 `cursor_secret` 迁移）、覆盖索引、transactions、event sequence、revision 冲突、FTS5 + 短词混合检索、`backup`/`restore`/`export`/`doctor`（含 `ErrInvalidBackup` 哨兵、`(*Store).RebuildFTS`、旧版空格分隔 `posts_fts.refs` `warn` 与 `Restore` 安全升级、以及 `(*Store).Doctor` 独立只读句柄） |
 | `backend/contract` | 共享契约测试套件（`suite.go`、`phase23.go`），在 local direct、UI HTTP 与 remote `serve` 三条路径执行相同断言 |
 
 普通写入把正文、关系、明确请求的 item 变更、搜索索引、request receipt 和 event

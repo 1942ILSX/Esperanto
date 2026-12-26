@@ -97,8 +97,19 @@ Backend 可以把 `home` 当作 storage namespace，也可以忽略它。只有
 [contract tests](../backend/contract/suite.go)。只换 storage 时可复用 `core.NewService` 和
 [core.Store](../core/store.go)。自行实现 executor 时，使用 `core.IdentityFromContext(ctx)`
 读取 principal，保持 `core.SchemaVersion`、project 和 request ID 一致。用
-`contract.RunSuite` 检查行为。`backup`、`restore`、`export` 和 `doctor` 是仓库内
-SQLite adapter 的可选维护操作。缺少对应 handler 时返回 exit code 6。
+`contract.RunSuite` 检查行为。
+
+### Optional maintenance
+
+[四个 interface](../backend/maintenance.go) 可以独立实现。只提供 `DoctorProvider` 的 Backend
+能执行 `doctor`，其余三个命令返回 exit code 6。默认 SQLite Backend 全部实现。
+[Runtime](../internal/runtime/maintenance.go) 负责 local project 选择、host lock、输出和
+exit code。Backend 只接收 context、home、project 名和操作参数，返回 typed report 或 error。
+
+- `BackupProvider` 和 `ExportProvider` 读取一致的 snapshot，写入新文件。
+- `RestoreProvider.CheckRestore` 在加锁前只读检查。`Restore` 在锁内再次确认目标可用，只能创建新 project。
+- `DoctorProvider` 返回只读检查结果。Runtime 另外检查当前 host 的 lock 和 endpoint。
+  已损坏的存储可以返回 `OK=false` 和诊断详情。Report 不应包含 credential。
 
 ## Verify
 
@@ -108,7 +119,7 @@ SQLite adapter 的可选维护操作。缺少对应 handler 时返回 exit code 
 
 ```sh
 go test . -run ExampleApp
-go test ./internal/runtime -run 'TestReplaceableModules|TestModuleDependencies'
+go test ./internal/runtime -run 'TestReplaceableModules|TestOptionalMaintenance|TestModuleDependencies'
 go test ./cmd/esperanto -run 'TestBrowserAssetSelection|TestHeadlessBuild'
 go test ./...
 ```

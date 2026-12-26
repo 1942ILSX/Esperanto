@@ -12,7 +12,7 @@ import (
 func TestModuleDependencies(t *testing.T) {
 	cmd := exec.CommandContext(t.Context(), "go", "list", "-mod=readonly", "-f", `{{.ImportPath}} {{join .Deps " "}}`,
 		"../..", ".", "../web", "../../core", "../../backend", "../../config", "../../ui",
-		"../../config/fileconfig", "../sqlite", "../cli", "../../backend/contract")
+		"../../config/fileconfig", "../../backend/sqlite", "../sqlite", "../cli", "../../backend/contract")
 	data, err := cmd.CombinedOutput()
 	if err != nil {
 		t.Fatalf("go list: %v\n%s", err, data)
@@ -30,7 +30,11 @@ func TestModuleDependencies(t *testing.T) {
 			}
 			name := strings.TrimPrefix(strings.TrimPrefix(dep, prefix), "internal/")
 			switch {
-			case name == "ui", name == "sqlite", name == "config/fileconfig", name == "sqlite/cli", name == "backend/sqlite":
+			case pkg == "backend/sqlite":
+				if name != "sqlite" && name != "backend" && name != "core" {
+					t.Errorf("%s imports non-storage package %s", pkg, name)
+				}
+			case name == "ui", name == "sqlite", name == "config/fileconfig", name == "backend/sqlite":
 				t.Errorf("%s imports default implementation %s", pkg, name)
 			case pkg == "core", pkg == "ui":
 				t.Errorf("%s depends on Esperanto package %s", pkg, name)

@@ -16,9 +16,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/1942ILSX/Esperanto/backend"
 	"github.com/1942ILSX/Esperanto/internal/filelock"
 	rt "github.com/1942ILSX/Esperanto/internal/runtime"
-	"github.com/1942ILSX/Esperanto/internal/sqlite"
 )
 
 var (
@@ -65,9 +65,9 @@ func buildChaosBinary(t *testing.T) string {
 }
 
 type doctorEnvelope struct {
-	SchemaVersion int                 `json:"schema_version"`
-	Op            string              `json:"op"`
-	Report        sqlite.DoctorReport `json:"report"`
+	SchemaVersion int                  `json:"schema_version"`
+	Op            string               `json:"op"`
+	Report        backend.DoctorReport `json:"report"`
 }
 
 func runDoctorJSON(t *testing.T, bin, home, project string) doctorEnvelope {
@@ -80,13 +80,13 @@ func runDoctorJSON(t *testing.T, bin, home, project string) doctorEnvelope {
 	return env
 }
 
-func findDoctorCheck(report sqlite.DoctorReport, name string) (sqlite.DoctorCheck, bool) {
+func findDoctorCheck(report backend.DoctorReport, name string) (backend.DoctorCheck, bool) {
 	for _, c := range report.Checks {
 		if c.Name == name {
 			return c, true
 		}
 	}
-	return sqlite.DoctorCheck{}, false
+	return backend.DoctorCheck{}, false
 }
 
 func startServeSubprocess(t *testing.T, bin, home, project string) (cmd *exec.Cmd, stdout, stderr *bytes.Buffer, epPath, lockPath string, wait func() error) {

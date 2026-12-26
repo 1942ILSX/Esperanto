@@ -16,6 +16,7 @@ import (
 	"runtime"
 	"strings"
 
+	"github.com/1942ILSX/Esperanto/backend"
 	"github.com/1942ILSX/Esperanto/core"
 	moderncsqlite "modernc.org/sqlite"
 	sqliteLib "modernc.org/sqlite/lib"
@@ -34,67 +35,16 @@ var ErrInvalidBackup = errors.New("invalid backup")
 // requested export format is not "jsonl" or "markdown".
 var ErrUnsupportedExportFormat = errors.New("unsupported export format")
 
-// DoctorCheck reports the result of one health check performed by Doctor.
-type DoctorCheck struct {
-	Name     string `json:"name"`
-	OK       bool   `json:"ok"`
-	Severity string `json:"severity"` // "ok", "warn", "fail"
-	Detail   string `json:"detail"`
-}
-
-// DoctorStats summarizes row counts from a consistent snapshot.
-type DoctorStats struct {
-	Posts           int `json:"posts"`
-	ActivePosts     int `json:"active_posts"`
-	SupersededPosts int `json:"superseded_posts"`
-	Items           int `json:"items"`
-	OpenItems       int `json:"open_items"`
-	UnverifiedItems int `json:"unverified_items"`
-	Relations       int `json:"relations"`
-	Events          int `json:"events"`
-	Tracks          int `json:"tracks"`
-}
-
-// DoctorReport contains the checks, stats, and identity metadata from Doctor.
-type DoctorReport struct {
-	Project       core.Project  `json:"project"`
-	Path          string        `json:"path"`
-	SchemaVersion int           `json:"schema_version"`
-	Generation    string        `json:"generation"`
-	OK            bool          `json:"ok"`
-	Checks        []DoctorCheck `json:"checks"`
-	Stats         DoctorStats   `json:"stats"`
-}
-
 // RestoreOptions configures Restore behavior.
 type RestoreOptions struct {
 	ProjectName string
 }
 
-// RestoreReport describes a completed restore into a new database file.
-type RestoreReport struct {
-	SourcePath    string       `json:"source_path"`
-	TargetPath    string       `json:"target_path"`
-	Project       core.Project `json:"project"`
-	OldGeneration string       `json:"old_generation"`
-	NewGeneration string       `json:"new_generation"`
-	Stats         DoctorStats  `json:"stats"`
-}
-
-// ExportReport summarizes a completed database export.
-type ExportReport struct {
-	Project core.Project `json:"project"`
-	Format  string       `json:"format"`
-	Path    string       `json:"path"`
-	Stats   DoctorStats  `json:"stats"`
-	Bytes   int64        `json:"bytes"`
-}
-
 // Doctor runs read-only integrity, schema, FTS5 sync, journal mode, and file
 // permission checks against the open store without exposing cursor_secret.
-func (s *Store) Doctor(ctx context.Context) (DoctorReport, error) {
+func (s *Store) Doctor(ctx context.Context) (backend.DoctorReport, error) {
 	if s == nil {
-		return DoctorReport{}, errors.New("sqlite store is nil")
+		return backend.DoctorReport{}, errors.New("sqlite store is nil")
 	}
 	if ctx == nil {
 		ctx = context.Background()
@@ -105,7 +55,7 @@ func (s *Store) Doctor(ctx context.Context) (DoctorReport, error) {
 	// structure cache after writes on s.writer.
 	db, err := openReadOnlyDB(s.path, InspectOptions{AllowImmutable: false})
 	if err != nil {
-		return DoctorReport{}, err
+		return backend.DoctorReport{}, err
 	}
 	defer func() {
 		_ = db.Close()
@@ -113,7 +63,7 @@ func (s *Store) Doctor(ctx context.Context) (DoctorReport, error) {
 
 	tx, err := db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
 	if err != nil {
-		return DoctorReport{}, fmt.Errorf("begin doctor snapshot: %w", err)
+		return backend.DoctorReport{}, fmt.Errorf("begin doctor snapshot: %w", err)
 	}
 	defer func() {
 		_ = tx.Rollback()
@@ -134,18 +84,18 @@ type InspectOptions struct {
 // Open, changing journal mode, migrating schemas, or altering file permissions.
 // Callers inspecting a possibly live project database should use
 // InspectWithOptions with AllowImmutable set to false while locked.
-func Inspect(ctx context.Context, dbPath string) (DoctorReport, error) {
+func Inspect(ctx context.Context, dbPath string) (backend.DoctorReport, error) {
 	return InspectWithOptions(ctx, dbPath, InspectOptions{AllowImmutable: true})
 }
 
 // InspectWithOptions runs read-only Doctor checks with explicit options.
-func InspectWithOptions(ctx context.Context, dbPath string, opts InspectOptions) (DoctorReport, error) {
+func InspectWithOptions(ctx context.Context, dbPath string, opts InspectOptions) (backend.DoctorReport, error) {
 	if ctx == nil {
 		ctx = context.Background()
 	}
 	absPath, err := validateExistingDBPath(dbPath)
 	if err != nil {
-		return DoctorReport{}, err
+		return backend.DoctorReport{}, err
 	}
 
 	// Capture permissions BEFORE opening SQLite so checks reflect on-disk state.
@@ -153,7 +103,7 @@ func InspectWithOptions(ctx context.Context, dbPath string, opts InspectOptions)
 
 	db, err := openReadOnlyDB(absPath, opts)
 	if err != nil {
-		return DoctorReport{}, err
+		return backend.DoctorReport{}, err
 	}
 	defer func() {
 		_ = db.Close()
@@ -161,7 +111,7 @@ func InspectWithOptions(ctx context.Context, dbPath string, opts InspectOptions)
 
 	tx, err := db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
 	if err != nil {
-		return DoctorReport{}, fmt.Errorf("begin inspect snapshot: %w", err)
+		return backend.DoctorReport{}, fmt.Errorf("begin inspect snapshot: %w", err)
 	}
 	defer func() {
 		_ = tx.Rollback()
@@ -334,11 +284,11 @@ func backupDB(ctx context.Context, db *sql.DB, absDest string) (core.Project, er
 	return proj, nil
 }
 
-func runDoctorChecks(ctx context.Context, tx *sql.Tx, dbPath string, fallbackProject core.Project, permCheck DoctorCheck) (DoctorReport, error) {
-	report := DoctorReport{
+func runDoctorChecks(ctx context.Context, tx *sql.Tx, dbPath string, fallbackProject core.Project, permCheck backend.DoctorCheck) (backend.DoctorReport, error) {
+	report := backend.DoctorReport{
 		Project: fallbackProject,
 		Path:    dbPath,
-		Checks:  make([]DoctorCheck, 0, 6),
+		Checks:  make([]backend.DoctorCheck, 0, 6),
 	}
 
 	report.Checks = append(report.Checks, checkIntegrity(ctx, tx))
@@ -358,7 +308,7 @@ func runDoctorChecks(ctx context.Context, tx *sql.Tx, dbPath string, fallbackPro
 
 	stats, err := collectDoctorStats(ctx, tx)
 	if err != nil {
-		return DoctorReport{}, fmt.Errorf("collect doctor stats: %w", err)
+		return backend.DoctorReport{}, fmt.Errorf("collect doctor stats: %w", err)
 	}
 	report.Stats = stats
 
@@ -376,64 +326,64 @@ func runDoctorChecks(ctx context.Context, tx *sql.Tx, dbPath string, fallbackPro
 // (refusing to overwrite an existing database), migrates it to the current
 // schema, rotates generation and cursor_secret, optionally renames the project,
 // and verifies the restored store with Doctor and exact row-count matching.
-func Restore(ctx context.Context, backupPath, targetDBPath string, opts RestoreOptions) (RestoreReport, error) {
+func Restore(ctx context.Context, backupPath, targetDBPath string, opts RestoreOptions) (backend.RestoreReport, error) {
 	if ctx == nil {
 		ctx = context.Background()
 	}
 	if err := ctx.Err(); err != nil {
-		return RestoreReport{}, err
+		return backend.RestoreReport{}, err
 	}
 	if strings.TrimSpace(backupPath) == "" {
-		return RestoreReport{}, fmt.Errorf("%w: backup path must not be empty", ErrInvalidBackup)
+		return backend.RestoreReport{}, fmt.Errorf("%w: backup path must not be empty", ErrInvalidBackup)
 	}
 	if strings.TrimSpace(targetDBPath) == "" {
-		return RestoreReport{}, errors.New("target database path must not be empty")
+		return backend.RestoreReport{}, errors.New("target database path must not be empty")
 	}
 
 	absBackup, err := filepath.Abs(backupPath)
 	if err != nil {
-		return RestoreReport{}, fmt.Errorf("resolve backup path %q: %w", backupPath, err)
+		return backend.RestoreReport{}, fmt.Errorf("resolve backup path %q: %w", backupPath, err)
 	}
 	absTarget, err := filepath.Abs(targetDBPath)
 	if err != nil {
-		return RestoreReport{}, fmt.Errorf("resolve target path %q: %w", targetDBPath, err)
+		return backend.RestoreReport{}, fmt.Errorf("resolve target path %q: %w", targetDBPath, err)
 	}
 
 	if _, err := os.Lstat(absTarget); err == nil {
-		return RestoreReport{}, fmt.Errorf("target database already exists; restore into a clean project: %w", os.ErrExist)
+		return backend.RestoreReport{}, fmt.Errorf("target database already exists; restore into a clean project: %w", os.ErrExist)
 	} else if !errors.Is(err, os.ErrNotExist) {
-		return RestoreReport{}, fmt.Errorf("stat target database %q: %w", absTarget, err)
+		return backend.RestoreReport{}, fmt.Errorf("stat target database %q: %w", absTarget, err)
 	}
 	for _, sidecar := range []string{absTarget + "-wal", absTarget + "-shm"} {
 		if _, err := os.Lstat(sidecar); err == nil {
-			return RestoreReport{}, fmt.Errorf("target database sidecar %q already exists; restore into a clean project: %w", sidecar, os.ErrExist)
+			return backend.RestoreReport{}, fmt.Errorf("target database sidecar %q already exists; restore into a clean project: %w", sidecar, os.ErrExist)
 		} else if !errors.Is(err, os.ErrNotExist) {
-			return RestoreReport{}, fmt.Errorf("stat target sidecar %q: %w", sidecar, err)
+			return backend.RestoreReport{}, fmt.Errorf("stat target sidecar %q: %w", sidecar, err)
 		}
 	}
 
 	bInfo, err := os.Stat(absBackup)
 	if err != nil {
-		return RestoreReport{}, fmt.Errorf("stat backup %q: %w", absBackup, err)
+		return backend.RestoreReport{}, fmt.Errorf("stat backup %q: %w", absBackup, err)
 	}
 	if !bInfo.Mode().IsRegular() {
-		return RestoreReport{}, fmt.Errorf("%w: backup %q is not a regular file", ErrInvalidBackup, absBackup)
+		return backend.RestoreReport{}, fmt.Errorf("%w: backup %q is not a regular file", ErrInvalidBackup, absBackup)
 	}
 
 	walInfo, walErr := os.Stat(absBackup + "-wal")
 	hasWAL := walErr == nil
 	if walErr != nil && !errors.Is(walErr, os.ErrNotExist) {
-		return RestoreReport{}, fmt.Errorf("stat backup WAL sidecar %q: %w", absBackup+"-wal", walErr)
+		return backend.RestoreReport{}, fmt.Errorf("stat backup WAL sidecar %q: %w", absBackup+"-wal", walErr)
 	}
 	if hasWAL && !walInfo.Mode().IsRegular() {
-		return RestoreReport{}, fmt.Errorf("%w: backup WAL sidecar %q is not a regular file", ErrInvalidBackup, absBackup+"-wal")
+		return backend.RestoreReport{}, fmt.Errorf("%w: backup WAL sidecar %q is not a regular file", ErrInvalidBackup, absBackup+"-wal")
 	}
 
 	targetDir := filepath.Dir(absTarget)
 	_, dirErr := os.Stat(targetDir)
 	createdTargetDir := errors.Is(dirErr, os.ErrNotExist)
 	if err := os.MkdirAll(targetDir, 0o700); err != nil {
-		return RestoreReport{}, fmt.Errorf("create target directory for %q: %w", absTarget, err)
+		return backend.RestoreReport{}, fmt.Errorf("create target directory for %q: %w", absTarget, err)
 	}
 
 	published := false
@@ -448,37 +398,37 @@ func Restore(ctx context.Context, backupPath, targetDBPath string, opts RestoreO
 	// publication via os.Link stays on the same filesystem/volume.
 	stageDir, err := os.MkdirTemp(targetDir, ".esperanto-restore-*")
 	if err != nil {
-		return RestoreReport{}, fmt.Errorf("create restore staging directory: %w", err)
+		return backend.RestoreReport{}, fmt.Errorf("create restore staging directory: %w", err)
 	}
 	defer func() {
 		_ = os.RemoveAll(stageDir)
 	}()
 	if err := os.Chmod(stageDir, 0o700); err != nil {
-		return RestoreReport{}, fmt.Errorf("chmod restore staging directory: %w", err)
+		return backend.RestoreReport{}, fmt.Errorf("chmod restore staging directory: %w", err)
 	}
 
 	stagedBackup := filepath.Join(stageDir, "backup.db")
 	if err := copyFileToPath(absBackup, stagedBackup); err != nil {
-		return RestoreReport{}, fmt.Errorf("stage backup %q: %w", absBackup, err)
+		return backend.RestoreReport{}, fmt.Errorf("stage backup %q: %w", absBackup, err)
 	}
 	stagedWAL := filepath.Join(stageDir, "backup.db-wal")
 	if hasWAL {
 		if err := copyFileToPath(absBackup+"-wal", stagedWAL); err != nil {
-			return RestoreReport{}, fmt.Errorf("stage backup WAL %q: %w", absBackup+"-wal", err)
+			return backend.RestoreReport{}, fmt.Errorf("stage backup WAL %q: %w", absBackup+"-wal", err)
 		}
 	}
 
 	srcProj, oldGen, srcStats, err := verifyBackupReadOnly(ctx, stagedBackup, absBackup, hasWAL)
 	if err != nil {
-		return RestoreReport{}, err
+		return backend.RestoreReport{}, err
 	}
 
 	restored, err := Open(stagedBackup, OpenOptions{CreateIfMissing: false})
 	if err != nil {
 		if isSQLiteInvalidBackupError(err) {
-			return RestoreReport{}, fmt.Errorf("%w: open restored database %q: %w", ErrInvalidBackup, absTarget, err)
+			return backend.RestoreReport{}, fmt.Errorf("%w: open restored database %q: %w", ErrInvalidBackup, absTarget, err)
 		}
-		return RestoreReport{}, fmt.Errorf("open restored database %q: %w", absTarget, err)
+		return backend.RestoreReport{}, fmt.Errorf("open restored database %q: %w", absTarget, err)
 	}
 	restoredClosed := false
 	defer func() {
@@ -511,61 +461,61 @@ func Restore(ctx context.Context, backupPath, targetDBPath string, opts RestoreO
 		return nil
 	}); err != nil {
 		if isSQLiteInvalidBackupError(err) {
-			return RestoreReport{}, fmt.Errorf("%w: update restored metadata: %w", ErrInvalidBackup, err)
+			return backend.RestoreReport{}, fmt.Errorf("%w: update restored metadata: %w", ErrInvalidBackup, err)
 		}
-		return RestoreReport{}, fmt.Errorf("update restored metadata: %w", err)
+		return backend.RestoreReport{}, fmt.Errorf("update restored metadata: %w", err)
 	}
 
 	if err := upgradeLegacyFTSRefs(ctx, restored); err != nil {
 		if ctxErr := ctx.Err(); ctxErr != nil {
-			return RestoreReport{}, ctxErr
+			return backend.RestoreReport{}, ctxErr
 		}
 		if isSQLiteInvalidBackupError(err) {
-			return RestoreReport{}, fmt.Errorf("%w: upgrade legacy FTS refs: %w", ErrInvalidBackup, err)
+			return backend.RestoreReport{}, fmt.Errorf("%w: upgrade legacy FTS refs: %w", ErrInvalidBackup, err)
 		}
-		return RestoreReport{}, fmt.Errorf("upgrade legacy FTS refs: %w", err)
+		return backend.RestoreReport{}, fmt.Errorf("upgrade legacy FTS refs: %w", err)
 	}
 
 	docReport, err := restored.Doctor(ctx)
 	if err != nil {
 		if ctxErr := ctx.Err(); ctxErr != nil {
-			return RestoreReport{}, ctxErr
+			return backend.RestoreReport{}, ctxErr
 		}
 		if isSQLiteInvalidBackupError(err) {
-			return RestoreReport{}, fmt.Errorf("%w: doctor on restored database: %w", ErrInvalidBackup, err)
+			return backend.RestoreReport{}, fmt.Errorf("%w: doctor on restored database: %w", ErrInvalidBackup, err)
 		}
-		return RestoreReport{}, fmt.Errorf("doctor on restored database: %w", err)
+		return backend.RestoreReport{}, fmt.Errorf("doctor on restored database: %w", err)
 	}
 	if !docReport.OK {
 		if ctxErr := ctx.Err(); ctxErr != nil {
-			return RestoreReport{}, ctxErr
+			return backend.RestoreReport{}, ctxErr
 		}
-		return RestoreReport{}, fmt.Errorf("%w: restored database failed doctor checks: %s", ErrInvalidBackup, formatFailedChecks(docReport.Checks))
+		return backend.RestoreReport{}, fmt.Errorf("%w: restored database failed doctor checks: %s", ErrInvalidBackup, formatFailedChecks(docReport.Checks))
 	}
 	if err := verifyRestoredCounts(srcStats, docReport.Stats); err != nil {
-		return RestoreReport{}, err
+		return backend.RestoreReport{}, err
 	}
 
 	restoredClosed = true
 	if err := restored.Close(); err != nil {
-		return RestoreReport{}, fmt.Errorf("close restored database: %w", err)
+		return backend.RestoreReport{}, fmt.Errorf("close restored database: %w", err)
 	}
 
 	if err := ensureWALCheckpointed(ctx, stagedBackup, absTarget); err != nil {
-		return RestoreReport{}, err
+		return backend.RestoreReport{}, err
 	}
 
 	_ = os.Chmod(stagedBackup, 0o600)
 
 	if err := publishNoClobber(stagedBackup, absTarget); err != nil {
 		if errors.Is(err, os.ErrExist) {
-			return RestoreReport{}, fmt.Errorf("target database already exists; restore into a clean project: %w", os.ErrExist)
+			return backend.RestoreReport{}, fmt.Errorf("target database already exists; restore into a clean project: %w", os.ErrExist)
 		}
-		return RestoreReport{}, fmt.Errorf("publish restored database to %q: %w", absTarget, err)
+		return backend.RestoreReport{}, fmt.Errorf("publish restored database to %q: %w", absTarget, err)
 	}
 	published = true
 
-	return RestoreReport{
+	return backend.RestoreReport{
 		SourcePath:    absBackup,
 		TargetPath:    absTarget,
 		Project:       docReport.Project,
@@ -578,21 +528,21 @@ func Restore(ctx context.Context, backupPath, targetDBPath string, opts RestoreO
 // Export writes a consistent snapshot of the store to destPath in "jsonl" or
 // "markdown" format, never overwriting an existing file and never including
 // cursor_secret.
-func (s *Store) Export(ctx context.Context, format, destPath string) (ExportReport, error) {
+func (s *Store) Export(ctx context.Context, format, destPath string) (backend.ExportReport, error) {
 	if s == nil {
-		return ExportReport{}, errors.New("sqlite store is nil")
+		return backend.ExportReport{}, errors.New("sqlite store is nil")
 	}
 	if ctx == nil {
 		ctx = context.Background()
 	}
 	normFormat, absDest, err := validateExportArgs(format, destPath)
 	if err != nil {
-		return ExportReport{}, err
+		return backend.ExportReport{}, err
 	}
 
 	tx, err := s.reader.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
 	if err != nil {
-		return ExportReport{}, fmt.Errorf("begin export snapshot: %w", err)
+		return backend.ExportReport{}, fmt.Errorf("begin export snapshot: %w", err)
 	}
 	defer func() {
 		_ = tx.Rollback()
@@ -605,22 +555,22 @@ func (s *Store) Export(ctx context.Context, format, destPath string) (ExportRepo
 // mutating journal mode, permissions, or schema, and writes a consistent
 // snapshot to outPath in "jsonl" or "markdown" format. It works on both schema
 // v1 and v2 databases and never selects cursor_secret.
-func ExportFromPath(ctx context.Context, dbPath, format, outPath string, opts InspectOptions) (ExportReport, error) {
+func ExportFromPath(ctx context.Context, dbPath, format, outPath string, opts InspectOptions) (backend.ExportReport, error) {
 	if ctx == nil {
 		ctx = context.Background()
 	}
 	normFormat, absDest, err := validateExportArgs(format, outPath)
 	if err != nil {
-		return ExportReport{}, err
+		return backend.ExportReport{}, err
 	}
 	absDB, err := validateExistingDBPath(dbPath)
 	if err != nil {
-		return ExportReport{}, err
+		return backend.ExportReport{}, err
 	}
 
 	db, err := openReadOnlyDB(absDB, opts)
 	if err != nil {
-		return ExportReport{}, err
+		return backend.ExportReport{}, err
 	}
 	defer func() {
 		_ = db.Close()
@@ -628,7 +578,7 @@ func ExportFromPath(ctx context.Context, dbPath, format, outPath string, opts In
 
 	tx, err := db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
 	if err != nil {
-		return ExportReport{}, fmt.Errorf("begin export snapshot: %w", err)
+		return backend.ExportReport{}, fmt.Errorf("begin export snapshot: %w", err)
 	}
 	defer func() {
 		_ = tx.Rollback()
@@ -663,12 +613,12 @@ func validateExportArgs(format, destPath string) (string, string, error) {
 	return format, absDest, nil
 }
 
-func exportTxToFile(ctx context.Context, tx *sql.Tx, closeDB func() error, format, absDest string) (ExportReport, error) {
+func exportTxToFile(ctx context.Context, tx *sql.Tx, closeDB func() error, format, absDest string) (backend.ExportReport, error) {
 	destDir := filepath.Dir(absDest)
 	_, statErr := os.Stat(destDir)
 	createdDestDir := errors.Is(statErr, os.ErrNotExist)
 	if err := os.MkdirAll(destDir, 0o700); err != nil {
-		return ExportReport{}, fmt.Errorf("create export directory for %q: %w", absDest, err)
+		return backend.ExportReport{}, fmt.Errorf("create export directory for %q: %w", absDest, err)
 	}
 	published := false
 	defer func() {
@@ -678,19 +628,19 @@ func exportTxToFile(ctx context.Context, tx *sql.Tx, closeDB func() error, forma
 	}()
 	tmpDir, err := os.MkdirTemp(destDir, ".esperanto-export-*")
 	if err != nil {
-		return ExportReport{}, fmt.Errorf("create temporary export directory for %q: %w", absDest, err)
+		return backend.ExportReport{}, fmt.Errorf("create temporary export directory for %q: %w", absDest, err)
 	}
 	defer func() {
 		_ = os.RemoveAll(tmpDir)
 	}()
 	if err := os.Chmod(tmpDir, 0o700); err != nil {
-		return ExportReport{}, fmt.Errorf("chmod temporary export directory for %q: %w", absDest, err)
+		return backend.ExportReport{}, fmt.Errorf("chmod temporary export directory for %q: %w", absDest, err)
 	}
 
 	tmpPath := filepath.Join(tmpDir, "export.tmp")
 	tmp, err := os.OpenFile(tmpPath, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 	if err != nil {
-		return ExportReport{}, fmt.Errorf("create temp export file: %w", err)
+		return backend.ExportReport{}, fmt.Errorf("create temp export file: %w", err)
 	}
 	tmpClosed := false
 	defer func() {
@@ -700,12 +650,12 @@ func exportTxToFile(ctx context.Context, tx *sql.Tx, closeDB func() error, forma
 	}()
 
 	if err := tmp.Chmod(0o600); err != nil {
-		return ExportReport{}, fmt.Errorf("chmod temp export file: %w", err)
+		return backend.ExportReport{}, fmt.Errorf("chmod temp export file: %w", err)
 	}
 
 	hdr, err := readExportHeader(ctx, tx)
 	if err != nil {
-		return ExportReport{}, err
+		return backend.ExportReport{}, err
 	}
 
 	cw := &countingWriter{w: tmp}
@@ -717,35 +667,35 @@ func exportTxToFile(ctx context.Context, tx *sql.Tx, closeDB func() error, forma
 		err = streamMarkdownExport(ctx, tx, bw, hdr)
 	}
 	if err != nil {
-		return ExportReport{}, fmt.Errorf("write %s export: %w", format, err)
+		return backend.ExportReport{}, fmt.Errorf("write %s export: %w", format, err)
 	}
 	if err := bw.Flush(); err != nil {
-		return ExportReport{}, fmt.Errorf("flush %s export: %w", format, err)
+		return backend.ExportReport{}, fmt.Errorf("flush %s export: %w", format, err)
 	}
 	if err := tmp.Sync(); err != nil {
-		return ExportReport{}, fmt.Errorf("sync temp export file: %w", err)
+		return backend.ExportReport{}, fmt.Errorf("sync temp export file: %w", err)
 	}
 	tmpClosed = true
 	if err := tmp.Close(); err != nil {
-		return ExportReport{}, fmt.Errorf("close temp export file: %w", err)
+		return backend.ExportReport{}, fmt.Errorf("close temp export file: %w", err)
 	}
 	if err := tx.Rollback(); err != nil && !errors.Is(err, sql.ErrTxDone) {
-		return ExportReport{}, fmt.Errorf("close export snapshot: %w", err)
+		return backend.ExportReport{}, fmt.Errorf("close export snapshot: %w", err)
 	}
 	if closeDB != nil {
 		if err := closeDB(); err != nil {
-			return ExportReport{}, err
+			return backend.ExportReport{}, err
 		}
 	}
 	if err := publishNoClobber(tmpPath, absDest); err != nil {
 		if errors.Is(err, os.ErrExist) {
-			return ExportReport{}, fmt.Errorf("export destination %q already exists: %w", absDest, os.ErrExist)
+			return backend.ExportReport{}, fmt.Errorf("export destination %q already exists: %w", absDest, os.ErrExist)
 		}
-		return ExportReport{}, fmt.Errorf("publish export file to %q: %w", absDest, err)
+		return backend.ExportReport{}, fmt.Errorf("publish export file to %q: %w", absDest, err)
 	}
 	published = true
 
-	return ExportReport{
+	return backend.ExportReport{
 		Project: hdr.meta.Project,
 		Format:  format,
 		Path:    absDest,
@@ -754,15 +704,15 @@ func exportTxToFile(ctx context.Context, tx *sql.Tx, closeDB func() error, forma
 	}, nil
 }
 
-func checkIntegrity(ctx context.Context, tx *sql.Tx) DoctorCheck {
+func checkIntegrity(ctx context.Context, tx *sql.Tx) backend.DoctorCheck {
 	check, _ := checkIntegrityResult(ctx, tx)
 	return check
 }
 
-func checkIntegrityResult(ctx context.Context, tx *sql.Tx) (DoctorCheck, error) {
+func checkIntegrityResult(ctx context.Context, tx *sql.Tx) (backend.DoctorCheck, error) {
 	rows, err := tx.QueryContext(ctx, "PRAGMA integrity_check")
 	if err != nil {
-		return DoctorCheck{Name: "integrity_check", OK: false, Severity: "fail", Detail: err.Error()}, err
+		return backend.DoctorCheck{Name: "integrity_check", OK: false, Severity: "fail", Detail: err.Error()}, err
 	}
 	defer rows.Close()
 
@@ -770,17 +720,17 @@ func checkIntegrityResult(ctx context.Context, tx *sql.Tx) (DoctorCheck, error) 
 	for rows.Next() {
 		var msg string
 		if err := rows.Scan(&msg); err != nil {
-			return DoctorCheck{Name: "integrity_check", OK: false, Severity: "fail", Detail: err.Error()}, err
+			return backend.DoctorCheck{Name: "integrity_check", OK: false, Severity: "fail", Detail: err.Error()}, err
 		}
 		msgs = append(msgs, msg)
 	}
 	if err := rows.Err(); err != nil {
-		return DoctorCheck{Name: "integrity_check", OK: false, Severity: "fail", Detail: err.Error()}, err
+		return backend.DoctorCheck{Name: "integrity_check", OK: false, Severity: "fail", Detail: err.Error()}, err
 	}
 	if len(msgs) == 1 && msgs[0] == "ok" {
-		return DoctorCheck{Name: "integrity_check", OK: true, Severity: "ok", Detail: "ok"}, nil
+		return backend.DoctorCheck{Name: "integrity_check", OK: true, Severity: "ok", Detail: "ok"}, nil
 	}
-	return DoctorCheck{
+	return backend.DoctorCheck{
 		Name:     "integrity_check",
 		OK:       false,
 		Severity: "fail",
@@ -788,15 +738,15 @@ func checkIntegrityResult(ctx context.Context, tx *sql.Tx) (DoctorCheck, error) 
 	}, nil
 }
 
-func checkForeignKeys(ctx context.Context, tx *sql.Tx) DoctorCheck {
+func checkForeignKeys(ctx context.Context, tx *sql.Tx) backend.DoctorCheck {
 	check, _ := checkForeignKeysResult(ctx, tx)
 	return check
 }
 
-func checkForeignKeysResult(ctx context.Context, tx *sql.Tx) (DoctorCheck, error) {
+func checkForeignKeysResult(ctx context.Context, tx *sql.Tx) (backend.DoctorCheck, error) {
 	rows, err := tx.QueryContext(ctx, "PRAGMA foreign_key_check")
 	if err != nil {
-		return DoctorCheck{Name: "foreign_key_check", OK: false, Severity: "fail", Detail: err.Error()}, err
+		return backend.DoctorCheck{Name: "foreign_key_check", OK: false, Severity: "fail", Detail: err.Error()}, err
 	}
 	defer rows.Close()
 
@@ -807,7 +757,7 @@ func checkForeignKeysResult(ctx context.Context, tx *sql.Tx) (DoctorCheck, error
 		var rowid sql.NullInt64
 		var fkid int64
 		if err := rows.Scan(&tbl, &rowid, &parent, &fkid); err != nil {
-			return DoctorCheck{Name: "foreign_key_check", OK: false, Severity: "fail", Detail: err.Error()}, err
+			return backend.DoctorCheck{Name: "foreign_key_check", OK: false, Severity: "fail", Detail: err.Error()}, err
 		}
 		if count == 0 {
 			first = fmt.Sprintf("%s rowid=%d -> %s (fk=%d)", tbl, rowid.Int64, parent, fkid)
@@ -815,12 +765,12 @@ func checkForeignKeysResult(ctx context.Context, tx *sql.Tx) (DoctorCheck, error
 		count++
 	}
 	if err := rows.Err(); err != nil {
-		return DoctorCheck{Name: "foreign_key_check", OK: false, Severity: "fail", Detail: err.Error()}, err
+		return backend.DoctorCheck{Name: "foreign_key_check", OK: false, Severity: "fail", Detail: err.Error()}, err
 	}
 	if count == 0 {
-		return DoctorCheck{Name: "foreign_key_check", OK: true, Severity: "ok", Detail: "0 violations"}, nil
+		return backend.DoctorCheck{Name: "foreign_key_check", OK: true, Severity: "ok", Detail: "0 violations"}, nil
 	}
-	return DoctorCheck{
+	return backend.DoctorCheck{
 		Name:     "foreign_key_check",
 		OK:       false,
 		Severity: "fail",
@@ -828,15 +778,15 @@ func checkForeignKeysResult(ctx context.Context, tx *sql.Tx) (DoctorCheck, error
 	}, nil
 }
 
-func checkJournalMode(ctx context.Context, tx *sql.Tx) DoctorCheck {
+func checkJournalMode(ctx context.Context, tx *sql.Tx) backend.DoctorCheck {
 	var mode string
 	if err := tx.QueryRowContext(ctx, "PRAGMA journal_mode").Scan(&mode); err != nil {
-		return DoctorCheck{Name: "journal_mode", OK: false, Severity: "warn", Detail: err.Error()}
+		return backend.DoctorCheck{Name: "journal_mode", OK: false, Severity: "warn", Detail: err.Error()}
 	}
 	if strings.EqualFold(mode, "wal") {
-		return DoctorCheck{Name: "journal_mode", OK: true, Severity: "ok", Detail: "wal"}
+		return backend.DoctorCheck{Name: "journal_mode", OK: true, Severity: "ok", Detail: "wal"}
 	}
-	return DoctorCheck{
+	return backend.DoctorCheck{
 		Name:     "journal_mode",
 		OK:       false,
 		Severity: "warn",
@@ -844,10 +794,10 @@ func checkJournalMode(ctx context.Context, tx *sql.Tx) DoctorCheck {
 	}
 }
 
-func checkSchemaVersion(ctx context.Context, tx *sql.Tx) (DoctorCheck, core.Project, string, int) {
+func checkSchemaVersion(ctx context.Context, tx *sql.Tx) (backend.DoctorCheck, core.Project, string, int) {
 	var version int
 	if err := tx.QueryRowContext(ctx, "PRAGMA user_version").Scan(&version); err != nil {
-		return DoctorCheck{Name: "schema_version", OK: false, Severity: "fail", Detail: err.Error()}, core.Project{}, "", 0
+		return backend.DoctorCheck{Name: "schema_version", OK: false, Severity: "fail", Detail: err.Error()}, core.Project{}, "", 0
 	}
 
 	var proj core.Project
@@ -859,14 +809,14 @@ func checkSchemaVersion(ctx context.Context, tx *sql.Tx) (DoctorCheck, core.Proj
 			ctx,
 			`SELECT project_id, project_name, generation FROM project_meta WHERE id = 1`,
 		).Scan(&proj.ID, &proj.Name, &gen); err != nil {
-			return DoctorCheck{
+			return backend.DoctorCheck{
 				Name:     "schema_version",
 				OK:       false,
 				Severity: "fail",
 				Detail:   fmt.Sprintf("schema version %d (expected %d); read project_meta: %v", version, currentSchemaVersion, err),
 			}, proj, gen, version
 		}
-		return DoctorCheck{
+		return backend.DoctorCheck{
 			Name:     "schema_version",
 			OK:       false,
 			Severity: "fail",
@@ -878,7 +828,7 @@ func checkSchemaVersion(ctx context.Context, tx *sql.Tx) (DoctorCheck, core.Proj
 		ctx,
 		`SELECT project_id, project_name, generation, cursor_secret FROM project_meta WHERE id = 1`,
 	).Scan(&proj.ID, &proj.Name, &gen, &secret); err != nil {
-		return DoctorCheck{
+		return backend.DoctorCheck{
 			Name:     "schema_version",
 			OK:       false,
 			Severity: "fail",
@@ -900,14 +850,14 @@ func checkSchemaVersion(ctx context.Context, tx *sql.Tx) (DoctorCheck, core.Proj
 		issues = append(issues, "missing cursor_secret")
 	}
 	if len(issues) > 0 {
-		return DoctorCheck{
+		return backend.DoctorCheck{
 			Name:     "schema_version",
 			OK:       false,
 			Severity: "fail",
 			Detail:   strings.Join(issues, "; "),
 		}, proj, gen, version
 	}
-	return DoctorCheck{
+	return backend.DoctorCheck{
 		Name:     "schema_version",
 		OK:       true,
 		Severity: "ok",
@@ -915,22 +865,22 @@ func checkSchemaVersion(ctx context.Context, tx *sql.Tx) (DoctorCheck, core.Proj
 	}, proj, gen, version
 }
 
-func checkFTSSync(ctx context.Context, tx *sql.Tx) DoctorCheck {
+func checkFTSSync(ctx context.Context, tx *sql.Tx) backend.DoctorCheck {
 	var postCount, ftsCount, orphanCount, missingCount int
 	if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM posts`).Scan(&postCount); err != nil {
-		return DoctorCheck{Name: "fts_sync", OK: false, Severity: "fail", Detail: err.Error()}
+		return backend.DoctorCheck{Name: "fts_sync", OK: false, Severity: "fail", Detail: err.Error()}
 	}
 	if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM posts_fts`).Scan(&ftsCount); err != nil {
-		return DoctorCheck{Name: "fts_sync", OK: false, Severity: "fail", Detail: err.Error()}
+		return backend.DoctorCheck{Name: "fts_sync", OK: false, Severity: "fail", Detail: err.Error()}
 	}
 	if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM posts_fts f WHERE NOT EXISTS (SELECT 1 FROM posts p WHERE p.id = f.post_id)`).Scan(&orphanCount); err != nil {
-		return DoctorCheck{Name: "fts_sync", OK: false, Severity: "fail", Detail: err.Error()}
+		return backend.DoctorCheck{Name: "fts_sync", OK: false, Severity: "fail", Detail: err.Error()}
 	}
 	if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM posts p WHERE NOT EXISTS (SELECT 1 FROM posts_fts f WHERE f.post_id = p.id)`).Scan(&missingCount); err != nil {
-		return DoctorCheck{Name: "fts_sync", OK: false, Severity: "fail", Detail: err.Error()}
+		return backend.DoctorCheck{Name: "fts_sync", OK: false, Severity: "fail", Detail: err.Error()}
 	}
 	if postCount != ftsCount || orphanCount != 0 || missingCount != 0 {
-		return DoctorCheck{
+		return backend.DoctorCheck{
 			Name:     "fts_sync",
 			OK:       false,
 			Severity: "fail",
@@ -945,7 +895,7 @@ func checkFTSSync(ctx context.Context, tx *sql.Tx) DoctorCheck {
 		 JOIN posts_fts f ON f.post_id = p.id`,
 	)
 	if err != nil {
-		return DoctorCheck{Name: "fts_sync", OK: false, Severity: "fail", Detail: err.Error()}
+		return backend.DoctorCheck{Name: "fts_sync", OK: false, Severity: "fail", Detail: err.Error()}
 	}
 	defer rows.Close()
 
@@ -954,7 +904,7 @@ func checkFTSSync(ctx context.Context, tx *sql.Tx) DoctorCheck {
 		var refsJSON string
 		var ftsRefs sql.NullString
 		if err := rows.Scan(&refsJSON, &ftsRefs); err != nil {
-			return DoctorCheck{Name: "fts_sync", OK: false, Severity: "fail", Detail: err.Error()}
+			return backend.DoctorCheck{Name: "fts_sync", OK: false, Severity: "fail", Detail: err.Error()}
 		}
 		if !ftsRefs.Valid {
 			driftCount++
@@ -975,10 +925,10 @@ func checkFTSSync(ctx context.Context, tx *sql.Tx) DoctorCheck {
 		}
 	}
 	if err := rows.Err(); err != nil {
-		return DoctorCheck{Name: "fts_sync", OK: false, Severity: "fail", Detail: err.Error()}
+		return backend.DoctorCheck{Name: "fts_sync", OK: false, Severity: "fail", Detail: err.Error()}
 	}
 	if err := rows.Close(); err != nil {
-		return DoctorCheck{Name: "fts_sync", OK: false, Severity: "fail", Detail: err.Error()}
+		return backend.DoctorCheck{Name: "fts_sync", OK: false, Severity: "fail", Detail: err.Error()}
 	}
 
 	if driftCount > 0 {
@@ -986,7 +936,7 @@ func checkFTSSync(ctx context.Context, tx *sql.Tx) DoctorCheck {
 		if legacyCount > 0 {
 			detail = fmt.Sprintf("%s; %d post(s) use legacy space-joined posts_fts.refs", detail, legacyCount)
 		}
-		return DoctorCheck{
+		return backend.DoctorCheck{
 			Name:     "fts_sync",
 			OK:       false,
 			Severity: "fail",
@@ -994,14 +944,14 @@ func checkFTSSync(ctx context.Context, tx *sql.Tx) DoctorCheck {
 		}
 	}
 	if legacyCount > 0 {
-		return DoctorCheck{
+		return backend.DoctorCheck{
 			Name:     "fts_sync",
 			OK:       false,
 			Severity: "warn",
 			Detail:   fmt.Sprintf("%d post(s) use legacy space-joined posts_fts.refs; run backup and restore into a clean project to upgrade", legacyCount),
 		}
 	}
-	return DoctorCheck{
+	return backend.DoctorCheck{
 		Name:     "fts_sync",
 		OK:       true,
 		Severity: "ok",
@@ -1172,13 +1122,13 @@ func upgradeLegacyFTSRefs(ctx context.Context, s *Store) error {
 	})
 }
 
-func checkFilePermissions(dbPath string) DoctorCheck {
+func checkFilePermissions(dbPath string) backend.DoctorCheck {
 	return checkFilePermissionsForOS(dbPath, runtime.GOOS)
 }
 
-func checkFilePermissionsForOS(dbPath, goos string) DoctorCheck {
+func checkFilePermissionsForOS(dbPath, goos string) backend.DoctorCheck {
 	if goos == "windows" {
-		return DoctorCheck{
+		return backend.DoctorCheck{
 			Name:     "file_permissions",
 			OK:       false,
 			Severity: "warn",
@@ -1192,7 +1142,7 @@ func checkFilePermissionsForOS(dbPath, goos string) DoctorCheck {
 			if errors.Is(err, os.ErrNotExist) && p != dbPath {
 				continue
 			}
-			return DoctorCheck{
+			return backend.DoctorCheck{
 				Name:     "file_permissions",
 				OK:       false,
 				Severity: "warn",
@@ -1205,44 +1155,44 @@ func checkFilePermissionsForOS(dbPath, goos string) DoctorCheck {
 		}
 	}
 	if len(loose) > 0 {
-		return DoctorCheck{
+		return backend.DoctorCheck{
 			Name:     "file_permissions",
 			OK:       false,
 			Severity: "warn",
 			Detail:   "overly permissive mode: " + strings.Join(loose, ", "),
 		}
 	}
-	return DoctorCheck{Name: "file_permissions", OK: true, Severity: "ok", Detail: "owner-only (0600 or stricter)"}
+	return backend.DoctorCheck{Name: "file_permissions", OK: true, Severity: "ok", Detail: "owner-only (0600 or stricter)"}
 }
 
-func collectDoctorStats(ctx context.Context, tx *sql.Tx) (DoctorStats, error) {
-	var st DoctorStats
+func collectDoctorStats(ctx context.Context, tx *sql.Tx) (backend.DoctorStats, error) {
+	var st backend.DoctorStats
 	if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM posts`).Scan(&st.Posts); err != nil {
-		return DoctorStats{}, fmt.Errorf("count posts: %w", err)
+		return backend.DoctorStats{}, fmt.Errorf("count posts: %w", err)
 	}
 	if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM posts WHERE superseded_by = ''`).Scan(&st.ActivePosts); err != nil {
-		return DoctorStats{}, fmt.Errorf("count active posts: %w", err)
+		return backend.DoctorStats{}, fmt.Errorf("count active posts: %w", err)
 	}
 	if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM posts WHERE superseded_by != ''`).Scan(&st.SupersededPosts); err != nil {
-		return DoctorStats{}, fmt.Errorf("count superseded posts: %w", err)
+		return backend.DoctorStats{}, fmt.Errorf("count superseded posts: %w", err)
 	}
 	if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM items`).Scan(&st.Items); err != nil {
-		return DoctorStats{}, fmt.Errorf("count items: %w", err)
+		return backend.DoctorStats{}, fmt.Errorf("count items: %w", err)
 	}
 	if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM items WHERE status != ?`, core.StatusResolved).Scan(&st.OpenItems); err != nil {
-		return DoctorStats{}, fmt.Errorf("count open items: %w", err)
+		return backend.DoctorStats{}, fmt.Errorf("count open items: %w", err)
 	}
 	if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM items WHERE verified = 0`).Scan(&st.UnverifiedItems); err != nil {
-		return DoctorStats{}, fmt.Errorf("count unverified items: %w", err)
+		return backend.DoctorStats{}, fmt.Errorf("count unverified items: %w", err)
 	}
 	if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM relations`).Scan(&st.Relations); err != nil {
-		return DoctorStats{}, fmt.Errorf("count relations: %w", err)
+		return backend.DoctorStats{}, fmt.Errorf("count relations: %w", err)
 	}
 	if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM events`).Scan(&st.Events); err != nil {
-		return DoctorStats{}, fmt.Errorf("count events: %w", err)
+		return backend.DoctorStats{}, fmt.Errorf("count events: %w", err)
 	}
 	if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM tracks`).Scan(&st.Tracks); err != nil {
-		return DoctorStats{}, fmt.Errorf("count tracks: %w", err)
+		return backend.DoctorStats{}, fmt.Errorf("count tracks: %w", err)
 	}
 	return st, nil
 }
@@ -1280,9 +1230,9 @@ func wrapBackupQueryErr(ctx context.Context, action string, err error) error {
 	return fmt.Errorf("%s: %w", action, err)
 }
 
-func verifyBackupReadOnly(ctx context.Context, openPath, displayPath string, hasWAL bool) (core.Project, string, DoctorStats, error) {
+func verifyBackupReadOnly(ctx context.Context, openPath, displayPath string, hasWAL bool) (core.Project, string, backend.DoctorStats, error) {
 	if err := ctx.Err(); err != nil {
-		return core.Project{}, "", DoctorStats{}, err
+		return core.Project{}, "", backend.DoctorStats{}, err
 	}
 	params := url.Values{
 		"mode":    {"ro"},
@@ -1296,12 +1246,12 @@ func verifyBackupReadOnly(ctx context.Context, openPath, displayPath string, has
 	srcDB, err := sql.Open("sqlite", buildDSN(openPath, params))
 	if err != nil {
 		if ctxErr := ctx.Err(); ctxErr != nil {
-			return core.Project{}, "", DoctorStats{}, ctxErr
+			return core.Project{}, "", backend.DoctorStats{}, ctxErr
 		}
 		if isSQLiteInvalidBackupError(err) {
-			return core.Project{}, "", DoctorStats{}, fmt.Errorf("%w: open backup %q read-only: %w", ErrInvalidBackup, displayPath, err)
+			return core.Project{}, "", backend.DoctorStats{}, fmt.Errorf("%w: open backup %q read-only: %w", ErrInvalidBackup, displayPath, err)
 		}
-		return core.Project{}, "", DoctorStats{}, fmt.Errorf("open backup %q read-only: %w", displayPath, err)
+		return core.Project{}, "", backend.DoctorStats{}, fmt.Errorf("open backup %q read-only: %w", displayPath, err)
 	}
 	srcDB.SetMaxOpenConns(1)
 	defer func() {
@@ -1311,12 +1261,12 @@ func verifyBackupReadOnly(ctx context.Context, openPath, displayPath string, has
 	tx, err := srcDB.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
 	if err != nil {
 		if ctxErr := ctx.Err(); ctxErr != nil {
-			return core.Project{}, "", DoctorStats{}, ctxErr
+			return core.Project{}, "", backend.DoctorStats{}, ctxErr
 		}
 		if isSQLiteInvalidBackupError(err) {
-			return core.Project{}, "", DoctorStats{}, fmt.Errorf("%w: begin backup verification snapshot: %w", ErrInvalidBackup, err)
+			return core.Project{}, "", backend.DoctorStats{}, fmt.Errorf("%w: begin backup verification snapshot: %w", ErrInvalidBackup, err)
 		}
-		return core.Project{}, "", DoctorStats{}, fmt.Errorf("begin backup verification snapshot: %w", err)
+		return core.Project{}, "", backend.DoctorStats{}, fmt.Errorf("begin backup verification snapshot: %w", err)
 	}
 	defer func() {
 		_ = tx.Rollback()
@@ -1324,35 +1274,35 @@ func verifyBackupReadOnly(ctx context.Context, openPath, displayPath string, has
 
 	if ic, icErr := checkIntegrityResult(ctx, tx); !ic.OK {
 		if ctxErr := ctx.Err(); ctxErr != nil {
-			return core.Project{}, "", DoctorStats{}, ctxErr
+			return core.Project{}, "", backend.DoctorStats{}, ctxErr
 		}
 		if icErr != nil {
 			if isSQLiteInvalidBackupError(icErr) {
-				return core.Project{}, "", DoctorStats{}, fmt.Errorf("%w: backup %q failed integrity_check: %w", ErrInvalidBackup, displayPath, icErr)
+				return core.Project{}, "", backend.DoctorStats{}, fmt.Errorf("%w: backup %q failed integrity_check: %w", ErrInvalidBackup, displayPath, icErr)
 			}
-			return core.Project{}, "", DoctorStats{}, fmt.Errorf("backup %q integrity_check: %w", displayPath, icErr)
+			return core.Project{}, "", backend.DoctorStats{}, fmt.Errorf("backup %q integrity_check: %w", displayPath, icErr)
 		}
-		return core.Project{}, "", DoctorStats{}, fmt.Errorf("%w: backup %q failed integrity_check: %s", ErrInvalidBackup, displayPath, ic.Detail)
+		return core.Project{}, "", backend.DoctorStats{}, fmt.Errorf("%w: backup %q failed integrity_check: %s", ErrInvalidBackup, displayPath, ic.Detail)
 	}
 	if fk, fkErr := checkForeignKeysResult(ctx, tx); !fk.OK {
 		if ctxErr := ctx.Err(); ctxErr != nil {
-			return core.Project{}, "", DoctorStats{}, ctxErr
+			return core.Project{}, "", backend.DoctorStats{}, ctxErr
 		}
 		if fkErr != nil {
 			if isSQLiteInvalidBackupError(fkErr) {
-				return core.Project{}, "", DoctorStats{}, fmt.Errorf("%w: backup %q failed foreign_key_check: %w", ErrInvalidBackup, displayPath, fkErr)
+				return core.Project{}, "", backend.DoctorStats{}, fmt.Errorf("%w: backup %q failed foreign_key_check: %w", ErrInvalidBackup, displayPath, fkErr)
 			}
-			return core.Project{}, "", DoctorStats{}, fmt.Errorf("backup %q foreign_key_check: %w", displayPath, fkErr)
+			return core.Project{}, "", backend.DoctorStats{}, fmt.Errorf("backup %q foreign_key_check: %w", displayPath, fkErr)
 		}
-		return core.Project{}, "", DoctorStats{}, fmt.Errorf("%w: backup %q failed foreign_key_check: %s", ErrInvalidBackup, displayPath, fk.Detail)
+		return core.Project{}, "", backend.DoctorStats{}, fmt.Errorf("%w: backup %q failed foreign_key_check: %s", ErrInvalidBackup, displayPath, fk.Detail)
 	}
 
 	var version int
 	if err := tx.QueryRowContext(ctx, "PRAGMA user_version").Scan(&version); err != nil {
-		return core.Project{}, "", DoctorStats{}, wrapBackupQueryErr(ctx, "read backup user_version", err)
+		return core.Project{}, "", backend.DoctorStats{}, wrapBackupQueryErr(ctx, "read backup user_version", err)
 	}
 	if version < 1 || version > currentSchemaVersion {
-		return core.Project{}, "", DoctorStats{}, fmt.Errorf("%w: unsupported backup schema version %d (expected 1..%d)", ErrInvalidBackup, version, currentSchemaVersion)
+		return core.Project{}, "", backend.DoctorStats{}, fmt.Errorf("%w: unsupported backup schema version %d (expected 1..%d)", ErrInvalidBackup, version, currentSchemaVersion)
 	}
 
 	var proj core.Project
@@ -1361,27 +1311,27 @@ func verifyBackupReadOnly(ctx context.Context, openPath, displayPath string, has
 		ctx,
 		`SELECT project_id, project_name, generation FROM project_meta WHERE id = 1`,
 	).Scan(&proj.ID, &proj.Name, &gen); err != nil {
-		return core.Project{}, "", DoctorStats{}, wrapBackupQueryErr(ctx, "read backup project_meta", err)
+		return core.Project{}, "", backend.DoctorStats{}, wrapBackupQueryErr(ctx, "read backup project_meta", err)
 	}
 	if strings.TrimSpace(proj.ID) == "" || strings.TrimSpace(proj.Name) == "" || strings.TrimSpace(gen) == "" {
-		return core.Project{}, "", DoctorStats{}, fmt.Errorf("%w: backup project_meta contains empty required field", ErrInvalidBackup)
+		return core.Project{}, "", backend.DoctorStats{}, fmt.Errorf("%w: backup project_meta contains empty required field", ErrInvalidBackup)
 	}
 
 	stats, err := collectDoctorStats(ctx, tx)
 	if err != nil {
-		return core.Project{}, "", DoctorStats{}, wrapBackupQueryErr(ctx, "collect backup stats", err)
+		return core.Project{}, "", backend.DoctorStats{}, wrapBackupQueryErr(ctx, "collect backup stats", err)
 	}
 	if err := tx.Rollback(); err != nil && !errors.Is(err, sql.ErrTxDone) {
 		if isSQLiteInvalidBackupError(err) {
-			return core.Project{}, "", DoctorStats{}, fmt.Errorf("%w: close backup snapshot: %w", ErrInvalidBackup, err)
+			return core.Project{}, "", backend.DoctorStats{}, fmt.Errorf("%w: close backup snapshot: %w", ErrInvalidBackup, err)
 		}
-		return core.Project{}, "", DoctorStats{}, fmt.Errorf("close backup snapshot: %w", err)
+		return core.Project{}, "", backend.DoctorStats{}, fmt.Errorf("close backup snapshot: %w", err)
 	}
 	if err := srcDB.Close(); err != nil {
 		if isSQLiteInvalidBackupError(err) {
-			return core.Project{}, "", DoctorStats{}, fmt.Errorf("%w: close backup %q: %w", ErrInvalidBackup, displayPath, err)
+			return core.Project{}, "", backend.DoctorStats{}, fmt.Errorf("%w: close backup %q: %w", ErrInvalidBackup, displayPath, err)
 		}
-		return core.Project{}, "", DoctorStats{}, fmt.Errorf("close backup %q: %w", displayPath, err)
+		return core.Project{}, "", backend.DoctorStats{}, fmt.Errorf("close backup %q: %w", displayPath, err)
 	}
 	return proj, gen, stats, nil
 }
@@ -1507,14 +1457,14 @@ func publishNoClobber(tmpPath, destPath string) error {
 	return nil
 }
 
-func verifyRestoredCounts(src, dst DoctorStats) error {
+func verifyRestoredCounts(src, dst backend.DoctorStats) error {
 	if src != dst {
 		return fmt.Errorf("%w: restored stats mismatch: source=%+v != restored=%+v", ErrInvalidBackup, src, dst)
 	}
 	return nil
 }
 
-func formatFailedChecks(checks []DoctorCheck) string {
+func formatFailedChecks(checks []backend.DoctorCheck) string {
 	var parts []string
 	for _, c := range checks {
 		if c.Severity == "fail" {
@@ -1534,7 +1484,7 @@ type exportMeta struct {
 type exportHeader struct {
 	meta          exportMeta
 	schemaVersion int
-	stats         DoctorStats
+	stats         backend.DoctorStats
 	tracks        []core.Track
 }
 
@@ -1593,13 +1543,13 @@ func newJSONLEncoder(w io.Writer) *json.Encoder {
 
 func writeJSONLHeader(enc *json.Encoder, hdr exportHeader) error {
 	metaRec := struct {
-		Type          string       `json:"type"`
-		Project       core.Project `json:"project"`
-		SchemaVersion int          `json:"schema_version"`
-		Generation    string       `json:"generation"`
-		NextPostSeq   int64        `json:"next_post_seq"`
-		NextItemSeq   int64        `json:"next_item_seq"`
-		Stats         DoctorStats  `json:"stats"`
+		Type          string              `json:"type"`
+		Project       core.Project        `json:"project"`
+		SchemaVersion int                 `json:"schema_version"`
+		Generation    string              `json:"generation"`
+		NextPostSeq   int64               `json:"next_post_seq"`
+		NextItemSeq   int64               `json:"next_item_seq"`
+		Stats         backend.DoctorStats `json:"stats"`
 	}{
 		Type:          "meta",
 		Project:       hdr.meta.Project,

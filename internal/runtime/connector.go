@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/netip"
+	"net/url"
 	"path/filepath"
 	"time"
 
@@ -261,14 +262,7 @@ func connectRunningBackend(ctx context.Context, projectName, epPath string, requ
 		origin = ep.Origin
 	}
 	parsedOrigin, err := web.ParseOrigin(origin)
-	if err != nil || parsedOrigin.Scheme != "http" {
-		return EndpointInfo{}, nil, &core.Error{
-			Code:    core.ErrUnavailable,
-			Message: fmt.Sprintf("local backend endpoint for project %q must use a loopback HTTP origin", projectName),
-		}
-	}
-	ip, ipErr := netip.ParseAddr(parsedOrigin.Hostname())
-	if ipErr != nil || !ip.IsLoopback() {
+	if err != nil || !isLoopbackHTTPOrigin(parsedOrigin) {
 		return EndpointInfo{}, nil, &core.Error{
 			Code:    core.ErrUnavailable,
 			Message: fmt.Sprintf("local backend endpoint for project %q must use a loopback HTTP origin", projectName),
@@ -299,6 +293,14 @@ func connectRunningBackend(ctx context.Context, projectName, epPath string, requ
 		return EndpointInfo{}, nil, err
 	}
 	return ep, client, nil
+}
+
+func isLoopbackHTTPOrigin(u *url.URL) bool {
+	if u == nil || u.Scheme != "http" {
+		return false
+	}
+	ip, err := netip.ParseAddr(u.Hostname())
+	return err == nil && ip.IsLoopback()
 }
 
 func withDefaultTimeout(ctx context.Context, d time.Duration) (context.Context, context.CancelFunc) {

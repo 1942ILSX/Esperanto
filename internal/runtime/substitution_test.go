@@ -206,3 +206,60 @@ func TestReplaceableModules(t *testing.T) {
 		}
 	}
 }
+
+// A backend can support one maintenance command without pulling in the other
+// three or accessing the host's own CLI and lock management.
+type diagnosticBoard struct {
+	*memoryBoard
+	project core.Project
+}
+
+func (b diagnosticBoard) Doctor(ctx context.Context, home, name string) (backend.DoctorReport, error) {
+	if name != "Example" || home == "" || core.IdentityFromContext(ctx) != "local-reader" {
+		return backend.DoctorReport{}, &core.Error{Code: core.ErrInvalid, Message: "unexpected request"}
+	}
+	return backend.DoctorReport{
+		Project: b.project,
+		OK:      true,
+		Checks:  []backend.DoctorCheck{{Name: "memory", Severity: "ok", OK: true}},
+	}, nil
+}
+
+func TestOptionalMaintenance(t *testing.T) {
+	b := &diagnosticBoard{memoryBoard: &memoryBoard{}}
+	b.project = b.Project()
+	profile := &memoryProfile{home: t.TempDir()}
+	var out, errOut bytes.Buffer
+	app := esperanto.App{Config: profile, Backend: b, Stdout: &out, Stderr: &errOut}
+	run := func(want int, args ...string) {
+		t.Helper()
+		out.Reset()
+		errOut.Reset()
+		if code := app.Run(t.Context(), append(args, "--json")); code != want {
+			t.Fatalf("%v: exit %d, want %d. %s", args, code, want, errOut.String())
+		}
+	}
+	run(0, "doctor")
+	var got struct {
+		Report backend.DoctorReport `json:"report"`
+	}
+	if err := json.Unmarshal(out.Bytes(), &got); err != nil {
+		t.Fatal(err)
+	}
+	checks := got.Report.Checks
+	if !got.Report.OK || got.Report.Project != b.project || len(checks) != 2 ||
+		checks[0].Name != "memory" || checks[1].Name != "backend_runtime" {
+		t.Fatalf("expected provider and runtime checks, got %+v", got.Report)
+	}
+	for _, cmd := range []string{"backup", "export", "restore"} {
+		run(6, cmd, filepath.Join(profile.home, "absent"))
+	}
+	b.project.Name = "wrong"
+	run(4, "doctor")
+	if out.Len() != 0 {
+		t.Fatalf("reported success for a different project: %s", out.String())
+	}
+	if entries, err := os.ReadDir(profile.home); err != nil || len(entries) != 0 {
+		t.Fatalf("inspection or unsupported operation created files: %v, %v", entries, err)
+	}
+}

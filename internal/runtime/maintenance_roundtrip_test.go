@@ -1,4 +1,4 @@
-package sqlitecli
+package runtime
 
 import (
 	"bytes"
@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/1942ILSX/Esperanto/backend"
 	"github.com/1942ILSX/Esperanto/config"
 	"github.com/1942ILSX/Esperanto/core"
 	"github.com/1942ILSX/Esperanto/internal/cli"
@@ -19,7 +20,7 @@ import (
 
 func newMaintTestApp(paths config.Paths, stdin io.Reader) (*cli.App, *bytes.Buffer, *bytes.Buffer) {
 	var stdout, stderr bytes.Buffer
-	opts := testModules(paths).AppOptions(nil)
+	opts := maintenanceModules(paths).AppOptions(nil)
 	opts.Stdin, opts.Stdout, opts.Stderr = stdin, &stdout, &stderr
 	app := cli.NewApp(opts)
 	return app, &stdout, &stderr
@@ -172,7 +173,7 @@ func TestBackupRestoreExportDoctorEndToEnd(t *testing.T) {
 	// Doctor on atlas.
 	docRaw := mustRunMaintJSON(t, paths, "--project", "atlas", "doctor", "--json")
 	var docResp struct {
-		Report sqlite.DoctorReport `json:"report"`
+		Report backend.DoctorReport `json:"report"`
 	}
 	if err := json.Unmarshal(docRaw, &docResp); err != nil {
 		t.Fatalf("decode atlas doctor JSON: %v\n%s", err, string(docRaw))
@@ -224,7 +225,7 @@ func TestBackupRestoreExportDoctorEndToEnd(t *testing.T) {
 	// Restore into clean project atlas-restored.
 	restoreRaw := mustRunMaintJSON(t, paths, "--project", "atlas-restored", "restore", "--from", backupPath, "--json")
 	var restoreResp struct {
-		Report sqlite.RestoreReport `json:"report"`
+		Report backend.RestoreReport `json:"report"`
 	}
 	if err := json.Unmarshal(restoreRaw, &restoreResp); err != nil {
 		t.Fatalf("decode restore JSON: %v\n%s", err, string(restoreRaw))
@@ -286,7 +287,7 @@ func TestBackupRestoreExportDoctorEndToEnd(t *testing.T) {
 	// Doctor on atlas-restored.
 	restoredDocRaw := mustRunMaintJSON(t, paths, "--project", "atlas-restored", "doctor", "--json")
 	var restoredDocResp struct {
-		Report sqlite.DoctorReport `json:"report"`
+		Report backend.DoctorReport `json:"report"`
 	}
 	if err := json.Unmarshal(restoredDocRaw, &restoredDocResp); err != nil {
 		t.Fatalf("decode atlas-restored doctor JSON: %v\n%s", err, string(restoredDocRaw))

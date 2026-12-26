@@ -1,4 +1,4 @@
-package sqlitecli
+package runtime
 
 import (
 	"bufio"
@@ -17,12 +17,12 @@ import (
 	"testing"
 	"time"
 
+	"github.com/1942ILSX/Esperanto/backend"
 	"github.com/1942ILSX/Esperanto/config"
 	"github.com/1942ILSX/Esperanto/config/fileconfig"
 	"github.com/1942ILSX/Esperanto/core"
 	"github.com/1942ILSX/Esperanto/internal/cli"
 	"github.com/1942ILSX/Esperanto/internal/filelock"
-	rt "github.com/1942ILSX/Esperanto/internal/runtime"
 	"github.com/1942ILSX/Esperanto/internal/sqlite"
 	"github.com/1942ILSX/Esperanto/internal/web"
 )
@@ -36,8 +36,8 @@ func newMaintenanceTestApp(t *testing.T) (*cli.App, config.Paths, *bytes.Buffer,
 		Stdout:      &stdout,
 		Stderr:      &stderr,
 		Config:      fileconfig.At(paths),
-		Connector:   testModules(paths).Connector(),
-		Maintenance: Backend{}.MaintenanceHandlers(),
+		Connector:   maintenanceModules(paths).Connector(),
+		Maintenance: testModules().maintenanceHandlers(),
 	})
 	return app, paths, &stdout, &stderr
 }
@@ -77,9 +77,9 @@ func TestDoctorReadOnlyPreservesLoosePermissions(t *testing.T) {
 	}
 
 	var out struct {
-		SchemaVersion int                 `json:"schema_version"`
-		Op            string              `json:"op"`
-		Report        sqlite.DoctorReport `json:"report"`
+		SchemaVersion int                  `json:"schema_version"`
+		Op            string               `json:"op"`
+		Report        backend.DoctorReport `json:"report"`
 	}
 	if err := json.Unmarshal(stdout.Bytes(), &out); err != nil {
 		t.Fatalf("decode doctor json: %v (raw=%s)", err, stdout.String())
@@ -237,7 +237,7 @@ func TestCheckBackendRuntimeValidation(t *testing.T) {
 
 	tests := []struct {
 		name      string
-		ep        rt.EndpointInfo
+		ep        EndpointInfo
 		projectID string
 		wantOK    bool
 		wantSev   string
@@ -245,7 +245,7 @@ func TestCheckBackendRuntimeValidation(t *testing.T) {
 	}{
 		{
 			name: "valid ui loopback endpoint",
-			ep: rt.EndpointInfo{
+			ep: EndpointInfo{
 				Version: web.APIVersion,
 				Mode:    "ui",
 				Origin:  "http://127.0.0.1:41234",
@@ -259,7 +259,7 @@ func TestCheckBackendRuntimeValidation(t *testing.T) {
 		},
 		{
 			name: "project ID mismatch fails",
-			ep: rt.EndpointInfo{
+			ep: EndpointInfo{
 				Version: web.APIVersion,
 				Mode:    "ui",
 				Origin:  "http://127.0.0.1:41234",
@@ -273,7 +273,7 @@ func TestCheckBackendRuntimeValidation(t *testing.T) {
 		},
 		{
 			name: "ui non-loopback origin fails",
-			ep: rt.EndpointInfo{
+			ep: EndpointInfo{
 				Version: web.APIVersion,
 				Mode:    "ui",
 				Origin:  "https://example.org",
@@ -287,7 +287,7 @@ func TestCheckBackendRuntimeValidation(t *testing.T) {
 		},
 		{
 			name: "non-loopback local_origin fails",
-			ep: rt.EndpointInfo{
+			ep: EndpointInfo{
 				Version:     web.APIVersion,
 				Mode:        "serve",
 				Origin:      "https://example.org",
@@ -302,7 +302,7 @@ func TestCheckBackendRuntimeValidation(t *testing.T) {
 		},
 		{
 			name: "serve remote origin with loopback local_origin ok",
-			ep: rt.EndpointInfo{
+			ep: EndpointInfo{
 				Version:     web.APIVersion,
 				Mode:        "serve",
 				Origin:      "https://example.org",
@@ -319,8 +319,8 @@ func TestCheckBackendRuntimeValidation(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			if err := rt.WriteEndpoint(epPath, tc.ep); err != nil {
-				t.Fatalf("rt.WriteEndpoint: %v", err)
+			if err := WriteEndpoint(epPath, tc.ep); err != nil {
+				t.Fatalf("WriteEndpoint: %v", err)
 			}
 			got := checkBackendRuntime(paths, "alpha", tc.projectID)
 			if got.OK != tc.wantOK || got.Severity != tc.wantSev {
@@ -343,7 +343,7 @@ func TestBackupAndExportWhileBackendActive(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
-	h, err := testModules(paths).StartServe(ctx, rt.ServeOptions{
+	h, err := maintenanceModules(paths).StartServe(ctx, ServeOptions{
 		Paths:       paths,
 		ProjectName: "live",
 		Addr:        "127.0.0.1:0",
@@ -698,18 +698,18 @@ func TestMaintenanceTextOutputModes(t *testing.T) {
 
 	// writeDoctorText formatting with warn and fail checks.
 	var docBuf bytes.Buffer
-	sample := sqlite.DoctorReport{
+	sample := backend.DoctorReport{
 		Project:       core.Project{ID: "PROJ-TEST", Name: "sample"},
 		Path:          filepath.Join(outDir, "sample.db"),
 		SchemaVersion: 2,
 		Generation:    "gen-1",
 		OK:            false,
-		Checks: []sqlite.DoctorCheck{
+		Checks: []backend.DoctorCheck{
 			{Name: "integrity_check", OK: true, Severity: "ok", Detail: "ok"},
 			{Name: "file_permissions", OK: false, Severity: "warn", Detail: "overly permissive mode: sample.db (0644)"},
 			{Name: "backend_runtime", OK: false, Severity: "fail", Detail: "endpoint.json unreadable"},
 		},
-		Stats: sqlite.DoctorStats{
+		Stats: backend.DoctorStats{
 			Posts:           3,
 			ActivePosts:     2,
 			SupersededPosts: 1,
@@ -763,7 +763,7 @@ func TestCheckBackendRuntimeCorruptAndMismatchedEndpointMatrix(t *testing.T) {
 	}()
 
 	const validToken = "synthetic-valid-token-value-123456"
-	validEP := rt.EndpointInfo{
+	validEP := EndpointInfo{
 		Version:     web.APIVersion,
 		Mode:        "ui",
 		Origin:      "http://127.0.0.1:41234",
@@ -772,10 +772,10 @@ func TestCheckBackendRuntimeCorruptAndMismatchedEndpointMatrix(t *testing.T) {
 		Token:       validToken,
 	}
 
-	writeEP := func(t *testing.T, ep rt.EndpointInfo) {
+	writeEP := func(t *testing.T, ep EndpointInfo) {
 		t.Helper()
-		if err := rt.WriteEndpoint(epPath, ep); err != nil {
-			t.Fatalf("rt.WriteEndpoint: %v", err)
+		if err := WriteEndpoint(epPath, ep); err != nil {
+			t.Fatalf("WriteEndpoint: %v", err)
 		}
 	}
 
@@ -789,8 +789,8 @@ func TestCheckBackendRuntimeCorruptAndMismatchedEndpointMatrix(t *testing.T) {
 		{
 			name: "missing endpoint.json",
 			setup: func(t *testing.T) {
-				if err := rt.RemoveEndpoint(epPath); err != nil {
-					t.Fatalf("rt.RemoveEndpoint: %v", err)
+				if err := RemoveEndpoint(epPath); err != nil {
+					t.Fatalf("RemoveEndpoint: %v", err)
 				}
 			},
 			wantOK:  false,
@@ -928,15 +928,15 @@ func TestCheckBackendRuntimeCorruptAndMismatchedEndpointMatrix(t *testing.T) {
 	badIDEP.Project.ID = "PROJ-WRONG"
 	writeEP(t, badIDEP)
 
-	err = runDoctor(context.Background(), app, config.ProjectRef{Name: "atlas"}, cli.LifecycleOptions{JSON: true})
+	err = testModules().runDoctor(context.Background(), app, config.ProjectRef{Name: "atlas"}, cli.LifecycleOptions{JSON: true})
 	var coreErr *core.Error
 	if !errors.As(err, &coreErr) || coreErr.Code != core.ErrInternal {
-		t.Fatalf("runDoctor(json) err = %v, want *core.Error with Code=%q", err, core.ErrInternal)
+		t.Fatalf("testModules().runDoctor(json) err = %v, want *core.Error with Code=%q", err, core.ErrInternal)
 	}
 	var jsonOut struct {
-		SchemaVersion int                 `json:"schema_version"`
-		Op            string              `json:"op"`
-		Report        sqlite.DoctorReport `json:"report"`
+		SchemaVersion int                  `json:"schema_version"`
+		Op            string               `json:"op"`
+		Report        backend.DoctorReport `json:"report"`
 	}
 	if err := json.Unmarshal(stdout.Bytes(), &jsonOut); err != nil {
 		t.Fatalf("decode doctor json: %v (raw=%s)", err, stdout.String())
@@ -996,7 +996,7 @@ func TestMaintenanceHandlerInputValidation(t *testing.T) {
 			}
 			return ""
 		}},
-		Maintenance: Backend{}.MaintenanceHandlers(),
+		Maintenance: testModules().maintenanceHandlers(),
 	})
 
 	cases := []struct {
@@ -1006,86 +1006,86 @@ func TestMaintenanceHandlerInputValidation(t *testing.T) {
 	}{
 		{
 			name: "runBackup nil app",
-			call: func() error { return runBackup(nil, nil, localRef, cli.LifecycleOptions{}, outPath) }, //nolint:staticcheck // testing nil ctx fallback
+			call: func() error { return testModules().runBackup(nil, nil, localRef, cli.LifecycleOptions{}, outPath) }, //nolint:staticcheck // testing nil ctx fallback
 			want: core.ErrUnavailable,
 		},
 		{
 			name: "runBackup blank outPath",
 			call: func() error {
-				return runBackup(context.Background(), app, localRef, cli.LifecycleOptions{}, "   ")
+				return testModules().runBackup(context.Background(), app, localRef, cli.LifecycleOptions{}, "   ")
 			},
 			want: core.ErrInvalid,
 		},
 		{
 			name: "runBackup remote ref",
 			call: func() error {
-				return runBackup(context.Background(), app, remoteRef, cli.LifecycleOptions{}, outPath)
+				return testModules().runBackup(context.Background(), app, remoteRef, cli.LifecycleOptions{}, outPath)
 			},
 			want: core.ErrInvalid,
 		},
 		{
 			name: "runBackup invalid project name",
 			call: func() error {
-				return runBackup(context.Background(), app, badLocalRef, cli.LifecycleOptions{}, outPath)
+				return testModules().runBackup(context.Background(), app, badLocalRef, cli.LifecycleOptions{}, outPath)
 			},
 			want: core.ErrInvalid,
 		},
 		{
 			name: "runBackup invalid home",
 			call: func() error {
-				return runBackup(context.Background(), invalidHomeApp, localRef, cli.LifecycleOptions{}, outPath)
+				return testModules().runBackup(context.Background(), invalidHomeApp, localRef, cli.LifecycleOptions{}, outPath)
 			},
 			want: core.ErrInvalid,
 		},
 		{
 			name: "runRestore nil app",
-			call: func() error { return runRestore(nil, nil, localRef, cli.LifecycleOptions{}, outPath) }, //nolint:staticcheck // testing nil ctx fallback
+			call: func() error { return testModules().runRestore(nil, nil, localRef, cli.LifecycleOptions{}, outPath) }, //nolint:staticcheck // testing nil ctx fallback
 			want: core.ErrUnavailable,
 		},
 		{
 			name: "runRestore blank fromPath",
 			call: func() error {
-				return runRestore(context.Background(), app, localRef, cli.LifecycleOptions{}, "  ")
+				return testModules().runRestore(context.Background(), app, localRef, cli.LifecycleOptions{}, "  ")
 			},
 			want: core.ErrInvalid,
 		},
 		{
 			name: "runRestore remote ref",
 			call: func() error {
-				return runRestore(context.Background(), app, remoteRef, cli.LifecycleOptions{}, outPath)
+				return testModules().runRestore(context.Background(), app, remoteRef, cli.LifecycleOptions{}, outPath)
 			},
 			want: core.ErrInvalid,
 		},
 		{
 			name: "runExport nil app",
 			call: func() error {
-				return runExport(nil, nil, localRef, cli.LifecycleOptions{}, "jsonl", outPath) //nolint:staticcheck // testing nil ctx fallback
+				return testModules().runExport(nil, nil, localRef, cli.LifecycleOptions{}, "jsonl", outPath) //nolint:staticcheck // testing nil ctx fallback
 			},
 			want: core.ErrUnavailable,
 		},
 		{
 			name: "runExport blank outPath",
 			call: func() error {
-				return runExport(context.Background(), app, localRef, cli.LifecycleOptions{}, "jsonl", "")
+				return testModules().runExport(context.Background(), app, localRef, cli.LifecycleOptions{}, "jsonl", "")
 			},
 			want: core.ErrInvalid,
 		},
 		{
 			name: "runExport remote ref",
 			call: func() error {
-				return runExport(context.Background(), app, remoteRef, cli.LifecycleOptions{}, "jsonl", outPath)
+				return testModules().runExport(context.Background(), app, remoteRef, cli.LifecycleOptions{}, "jsonl", outPath)
 			},
 			want: core.ErrInvalid,
 		},
 		{
 			name: "runDoctor nil app",
-			call: func() error { return runDoctor(nil, nil, localRef, cli.LifecycleOptions{}) }, //nolint:staticcheck // testing nil ctx fallback
+			call: func() error { return testModules().runDoctor(nil, nil, localRef, cli.LifecycleOptions{}) }, //nolint:staticcheck // testing nil ctx fallback
 			want: core.ErrUnavailable,
 		},
 		{
 			name: "runDoctor remote ref",
 			call: func() error {
-				return runDoctor(context.Background(), app, remoteRef, cli.LifecycleOptions{})
+				return testModules().runDoctor(context.Background(), app, remoteRef, cli.LifecycleOptions{})
 			},
 			want: core.ErrInvalid,
 		},
@@ -1110,23 +1110,23 @@ func TestMaintenanceBackupRestoreExportEdgeErrors(t *testing.T) {
 	}
 
 	t.Run("runBackup existing destination conflict", func(t *testing.T) {
-		err := runBackup(context.Background(), app, ref, cli.LifecycleOptions{}, existingFile)
+		err := testModules().runBackup(context.Background(), app, ref, cli.LifecycleOptions{}, existingFile)
 		assertCoreErrorCode(t, err, core.ErrConflict)
 	})
 
 	t.Run("runRestore missing backup not found", func(t *testing.T) {
 		missing := filepath.Join(dir, "no-such-backup.db")
-		err := runRestore(context.Background(), app, config.ProjectRef{Name: "edges-new"}, cli.LifecycleOptions{}, missing)
+		err := testModules().runRestore(context.Background(), app, config.ProjectRef{Name: "edges-new"}, cli.LifecycleOptions{}, missing)
 		assertCoreErrorCode(t, err, core.ErrNotFound)
 	})
 
 	t.Run("runExport unsupported format invalid", func(t *testing.T) {
-		err := runExport(context.Background(), app, ref, cli.LifecycleOptions{}, "xml", filepath.Join(dir, "out.xml"))
+		err := testModules().runExport(context.Background(), app, ref, cli.LifecycleOptions{}, "xml", filepath.Join(dir, "out.xml"))
 		assertCoreErrorCode(t, err, core.ErrInvalid)
 	})
 
 	t.Run("runExport existing destination conflict", func(t *testing.T) {
-		err := runExport(context.Background(), app, ref, cli.LifecycleOptions{}, "jsonl", existingFile)
+		err := testModules().runExport(context.Background(), app, ref, cli.LifecycleOptions{}, "jsonl", existingFile)
 		assertCoreErrorCode(t, err, core.ErrConflict)
 	})
 }
@@ -1178,13 +1178,13 @@ func TestRunDoctorFTSDriftEmitsReportAndReturnsInternal(t *testing.T) {
 	}
 
 	// JSON mode must emit the report AND return ErrInternal.
-	err = runDoctor(context.Background(), app, config.ProjectRef{Name: "drifted"}, cli.LifecycleOptions{JSON: true})
+	err = testModules().runDoctor(context.Background(), app, config.ProjectRef{Name: "drifted"}, cli.LifecycleOptions{JSON: true})
 	assertCoreErrorCode(t, err, core.ErrInternal)
 
 	var out struct {
-		SchemaVersion int                 `json:"schema_version"`
-		Op            string              `json:"op"`
-		Report        sqlite.DoctorReport `json:"report"`
+		SchemaVersion int                  `json:"schema_version"`
+		Op            string               `json:"op"`
+		Report        backend.DoctorReport `json:"report"`
 	}
 	if err := json.Unmarshal(stdout.Bytes(), &out); err != nil {
 		t.Fatalf("decode doctor json: %v (raw=%s)", err, stdout.String())
@@ -1207,36 +1207,12 @@ func TestRunDoctorFTSDriftEmitsReportAndReturnsInternal(t *testing.T) {
 
 	// Text mode must emit the report AND return ErrInternal.
 	stdout.Reset()
-	err = runDoctor(context.Background(), app, config.ProjectRef{Name: "drifted"}, cli.LifecycleOptions{JSON: false})
+	err = testModules().runDoctor(context.Background(), app, config.ProjectRef{Name: "drifted"}, cli.LifecycleOptions{JSON: false})
 	assertCoreErrorCode(t, err, core.ErrInternal)
 	for _, want := range []string{"Status: fail", "[fail] fts_sync:", "missing=1"} {
 		if !strings.Contains(stdout.String(), want) {
 			t.Fatalf("doctor text output missing %q:\n%s", want, stdout.String())
 		}
-	}
-}
-
-func TestIsInvalidBackupError(t *testing.T) {
-	if isInvalidBackupError(nil) {
-		t.Fatal("isInvalidBackupError(nil) = true, want false")
-	}
-	if isInvalidBackupError(errors.New("permission denied")) {
-		t.Fatal("isInvalidBackupError(unknown) = true, want false")
-	}
-	if isInvalidBackupError(os.ErrNotExist) {
-		t.Fatal("isInvalidBackupError(os.ErrNotExist) = true, want false")
-	}
-	if isInvalidBackupError(os.ErrExist) {
-		t.Fatal("isInvalidBackupError(os.ErrExist) = true, want false")
-	}
-	if isInvalidBackupError(errors.New("failed integrity_check")) {
-		t.Fatal("isInvalidBackupError(unwrapped string) = true, want false")
-	}
-	if !isInvalidBackupError(sqlite.ErrInvalidBackup) {
-		t.Fatal("isInvalidBackupError(sqlite.ErrInvalidBackup) = false, want true")
-	}
-	if !isInvalidBackupError(fmt.Errorf("wrapped: %w", sqlite.ErrInvalidBackup)) {
-		t.Fatal("isInvalidBackupError(wrapped sqlite.ErrInvalidBackup) = false, want true")
 	}
 }
 
@@ -1249,18 +1225,18 @@ func TestWriteIndentedJSONAndDoctorTextErrors(t *testing.T) {
 		assertCoreErrorCode(t, err, core.ErrInternal)
 	})
 
-	sample := sqlite.DoctorReport{
+	sample := backend.DoctorReport{
 		Project:       core.Project{ID: "PROJ-ERR", Name: "sample"},
 		Path:          "/synthetic/sample.db",
 		SchemaVersion: 2,
 		Generation:    "gen-err",
 		OK:            false,
-		Checks: []sqlite.DoctorCheck{
+		Checks: []backend.DoctorCheck{
 			{Name: "integrity_check", OK: true, Severity: "ok", Detail: "ok"},
 			{Name: "file_permissions", OK: false, Severity: "warn", Detail: "mode 0644"},
 			{Name: "fts_sync", OK: false, Severity: "fail", Detail: "missing=1"},
 		},
-		Stats: sqlite.DoctorStats{
+		Stats: backend.DoctorStats{
 			Posts: 1, ActivePosts: 1, Items: 2, OpenItems: 1, UnverifiedItems: 1,
 		},
 	}
@@ -1469,7 +1445,7 @@ func TestDoctorTextOutput(t *testing.T) {
 		Config:      fileconfig.At(paths),
 		Stdout:      &stdout,
 		Stderr:      &stderr,
-		Maintenance: Backend{}.MaintenanceHandlers(),
+		Maintenance: testModules().maintenanceHandlers(),
 	})
 	if code := app.Run(context.Background(), []string{"--project", "atlas", "doctor"}); code != 0 {
 		t.Fatalf("doctor text exited %d: stdout=%q stderr=%q", code, stdout.String(), stderr.String())
@@ -1493,19 +1469,6 @@ func TestDoctorTextOutput(t *testing.T) {
 	}
 }
 
-func testModules(paths config.Paths) rt.Modules {
-	return rt.Modules{Config: fileconfig.At(paths), Backend: Backend{}}
-}
-
-type failAfterWriter struct {
-	remaining int
-	err       error
-}
-
-func (w *failAfterWriter) Write(p []byte) (int, error) {
-	if w.remaining <= 0 {
-		return 0, w.err
-	}
-	w.remaining--
-	return len(p), nil
+func maintenanceModules(paths config.Paths) Modules {
+	return Modules{Config: fileconfig.At(paths), Backend: sqlite.Backend{}}
 }

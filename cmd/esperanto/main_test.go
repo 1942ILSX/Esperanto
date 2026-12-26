@@ -21,10 +21,10 @@ import (
 
 	_ "modernc.org/sqlite"
 
+	"github.com/1942ILSX/Esperanto/backend"
 	"github.com/1942ILSX/Esperanto/core"
 	"github.com/1942ILSX/Esperanto/internal/filelock"
 	rt "github.com/1942ILSX/Esperanto/internal/runtime"
-	"github.com/1942ILSX/Esperanto/internal/sqlite"
 )
 
 type cmdOutput struct {
@@ -850,9 +850,9 @@ func TestEsperantoBinaryUIReuseQuitAndBackupRestore(t *testing.T) {
 
 	restoreJSON := mustRunOK(t, bin, home, "", "restore", "--from", snapPath, "--project", "atlas-restored", "--json")
 	var restoreEnv struct {
-		SchemaVersion int                  `json:"schema_version"`
-		Op            string               `json:"op"`
-		Report        sqlite.RestoreReport `json:"report"`
+		SchemaVersion int                   `json:"schema_version"`
+		Op            string                `json:"op"`
+		Report        backend.RestoreReport `json:"report"`
 	}
 	if err := json.Unmarshal([]byte(restoreJSON), &restoreEnv); err != nil {
 		t.Fatalf("restore --json invalid JSON: %v\n%s", err, restoreJSON)
@@ -1566,9 +1566,9 @@ func TestEsperantoBinaryRestoreWALSidecarAndExportRedaction(t *testing.T) {
 	// Restore backup with WAL sidecar into restored_wal.
 	restoreJSON := mustRunOK(t, bin, home, "", "--project", "restored_wal", "restore", "--from", backupDBPath, "--json")
 	var restoreEnv struct {
-		SchemaVersion int                  `json:"schema_version"`
-		Op            string               `json:"op"`
-		Report        sqlite.RestoreReport `json:"report"`
+		SchemaVersion int                   `json:"schema_version"`
+		Op            string                `json:"op"`
+		Report        backend.RestoreReport `json:"report"`
 	}
 	if err := json.Unmarshal([]byte(restoreJSON), &restoreEnv); err != nil {
 		t.Fatalf("restore --json invalid JSON: %v\n%s", err, restoreJSON)
@@ -1637,9 +1637,9 @@ func TestEsperantoBinaryRestoreWALSidecarAndExportRedaction(t *testing.T) {
 		outPath := filepath.Join(exportDir, tc.name)
 		exportJSON := mustRunOK(t, bin, home, "", "--project", "restored_wal", "export", "--format", tc.format, "--out", outPath, "--json")
 		var exportEnv struct {
-			SchemaVersion int                 `json:"schema_version"`
-			Op            string              `json:"op"`
-			Report        sqlite.ExportReport `json:"report"`
+			SchemaVersion int                  `json:"schema_version"`
+			Op            string               `json:"op"`
+			Report        backend.ExportReport `json:"report"`
 		}
 		if err := json.Unmarshal([]byte(exportJSON), &exportEnv); err != nil {
 			t.Fatalf("export %s --json invalid JSON: %v\n%s", tc.format, err, exportJSON)

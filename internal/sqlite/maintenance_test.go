@@ -16,6 +16,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/1942ILSX/Esperanto/backend"
 	"github.com/1942ILSX/Esperanto/core"
 )
 
@@ -190,7 +191,7 @@ func seedMaintenanceFixture(t *testing.T, s *Store) (origMeta core.Meta) {
 	return origMeta
 }
 
-func findCheck(t *testing.T, checks []DoctorCheck, name string) DoctorCheck {
+func findCheck(t *testing.T, checks []backend.DoctorCheck, name string) backend.DoctorCheck {
 	t.Helper()
 	for _, c := range checks {
 		if c.Name == name {
@@ -198,7 +199,7 @@ func findCheck(t *testing.T, checks []DoctorCheck, name string) DoctorCheck {
 		}
 	}
 	t.Fatalf("check %q not found in %+v", name, checks)
-	return DoctorCheck{}
+	return backend.DoctorCheck{}
 }
 
 func TestDoctorHealthy(t *testing.T) {
@@ -245,7 +246,7 @@ func TestDoctorHealthy(t *testing.T) {
 		}
 	}
 
-	wantStats := DoctorStats{
+	wantStats := backend.DoctorStats{
 		Posts:           3,
 		ActivePosts:     2,
 		SupersededPosts: 1,
@@ -262,10 +263,10 @@ func TestDoctorHealthy(t *testing.T) {
 
 	raw, err := json.Marshal(report)
 	if err != nil {
-		t.Fatalf("marshal DoctorReport: %v", err)
+		t.Fatalf("marshal backend.DoctorReport: %v", err)
 	}
 	if strings.Contains(string(raw), meta.CursorSecret) {
-		t.Fatal("DoctorReport leaked cursor_secret")
+		t.Fatal("backend.DoctorReport leaked cursor_secret")
 	}
 }
 
@@ -600,7 +601,7 @@ func TestDoctorLoosePermissions(t *testing.T) {
 		t.Fatalf("Doctor: %v", err)
 	}
 	if !report.OK {
-		t.Fatalf("warn-only check should keep DoctorReport.OK=true, got %+v", report.Checks)
+		t.Fatalf("warn-only check should keep backend.DoctorReport.OK=true, got %+v", report.Checks)
 	}
 	c := findCheck(t, report.Checks, "file_permissions")
 	if c.OK || c.Severity != "warn" {
@@ -1255,7 +1256,7 @@ func TestDoctorForeignKeyViolationAndHelpers(t *testing.T) {
 		t.Fatalf("unexpected foreign_key_check: %+v", fk)
 	}
 
-	formatted := formatFailedChecks([]DoctorCheck{
+	formatted := formatFailedChecks([]backend.DoctorCheck{
 		{Name: "ok_check", OK: true, Severity: "ok", Detail: "fine"},
 		{Name: "warn_check", OK: false, Severity: "warn", Detail: "heads up"},
 		{Name: "fail_a", OK: false, Severity: "fail", Detail: "boom"},
@@ -1265,10 +1266,10 @@ func TestDoctorForeignKeyViolationAndHelpers(t *testing.T) {
 		t.Fatalf("formatFailedChecks = %q, want %q", formatted, "fail_a: boom; fail_b: bang")
 	}
 
-	if err := verifyRestoredCounts(DoctorStats{Posts: 1}, DoctorStats{Posts: 2}); err == nil {
+	if err := verifyRestoredCounts(backend.DoctorStats{Posts: 1}, backend.DoctorStats{Posts: 2}); err == nil {
 		t.Fatal("expected error on mismatched restored stats")
 	}
-	if err := verifyRestoredCounts(DoctorStats{Posts: 1}, DoctorStats{Posts: 1}); err != nil {
+	if err := verifyRestoredCounts(backend.DoctorStats{Posts: 1}, backend.DoctorStats{Posts: 1}); err != nil {
 		t.Fatalf("verifyRestoredCounts equal stats: %v", err)
 	}
 
@@ -1734,7 +1735,7 @@ func TestDoctorAndInspectSidecarLoosePermissions(t *testing.T) {
 		t.Fatalf("chmod shm 0644: %v", err)
 	}
 
-	assertSidecarWarn := func(t *testing.T, label string, report DoctorReport) {
+	assertSidecarWarn := func(t *testing.T, label string, report backend.DoctorReport) {
 		t.Helper()
 		if !report.OK {
 			t.Fatalf("%s: expected warn-only report.OK=true, got %+v", label, report.Checks)
@@ -1781,7 +1782,7 @@ func TestExportFromPathErrDatabaseNotFoundAndMarkdownStats(t *testing.T) {
 		t.Fatalf("Close: %v", err)
 	}
 
-	wantStats := DoctorStats{
+	wantStats := backend.DoctorStats{
 		Posts:           3,
 		ActivePosts:     2,
 		SupersededPosts: 1,
@@ -2248,7 +2249,7 @@ func TestRestoreAtomicStagingNoTargetOnFailureAndConcurrentPublish(t *testing.T)
 		const workers = 4
 		start := make(chan struct{})
 		type result struct {
-			rep RestoreReport
+			rep backend.RestoreReport
 			err error
 		}
 		results := make([]result, workers)
@@ -2267,7 +2268,7 @@ func TestRestoreAtomicStagingNoTargetOnFailureAndConcurrentPublish(t *testing.T)
 
 		winners := 0
 		existErrs := 0
-		var winReport RestoreReport
+		var winReport backend.RestoreReport
 		for i, r := range results {
 			if r.err == nil {
 				winners++
@@ -2300,7 +2301,7 @@ func TestRestoreAtomicStagingNoTargetOnFailureAndConcurrentPublish(t *testing.T)
 			t.Fatalf("unexpected entries in %q: %v", targetDir, names)
 		}
 
-		wantStats := DoctorStats{
+		wantStats := backend.DoctorStats{
 			Posts:           3,
 			ActivePosts:     2,
 			SupersededPosts: 1,
@@ -2531,7 +2532,7 @@ func TestRestoreInvalidBackupWrapsSentinel(t *testing.T) {
 	})
 
 	t.Run("verify_restored_counts_wraps_sentinel", func(t *testing.T) {
-		err := verifyRestoredCounts(DoctorStats{Posts: 1}, DoctorStats{Posts: 2})
+		err := verifyRestoredCounts(backend.DoctorStats{Posts: 1}, backend.DoctorStats{Posts: 2})
 		if !errors.Is(err, ErrInvalidBackup) {
 			t.Fatalf("verifyRestoredCounts() err = %v, want ErrInvalidBackup", err)
 		}
@@ -3868,7 +3869,7 @@ func TestExportStreamingConsistencyAndNoStagingLeftovers(t *testing.T) {
 
 	for _, tc := range []struct {
 		name string
-		rep  ExportReport
+		rep  backend.ExportReport
 		path string
 	}{
 		{"store-jsonl", repSJ, storeJSONL},
@@ -4222,5 +4223,20 @@ func TestReopenVerificationDoctorAndExport(t *testing.T) {
 	}
 	if !strings.Contains(string(mdFollowRaw), "- Verification: Verified (by bob at ") {
 		t.Fatalf("followup markdown missing Verified line:\n%s", mdFollowRaw)
+	}
+}
+
+func TestMaintenanceInvalidBackupClassification(t *testing.T) {
+	for _, err := range []error{ErrInvalidBackup, fmt.Errorf("wrapped: %w", ErrInvalidBackup)} {
+		var ce *core.Error
+		if !errors.As(maintenanceError("atlas", err), &ce) || ce.Code != core.ErrInvalid {
+			t.Fatalf("expected invalid for %v, got %v", err, ce)
+		}
+	}
+	for _, err := range []error{nil, os.ErrNotExist, os.ErrExist, errors.New("failed integrity_check")} {
+		var ce *core.Error
+		if errors.As(maintenanceError("atlas", err), &ce) && ce.Code == core.ErrInvalid {
+			t.Fatalf("unexpected invalid for %v", err)
+		}
 	}
 }

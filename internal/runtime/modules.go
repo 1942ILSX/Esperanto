@@ -17,22 +17,13 @@ type Modules struct {
 	UI fs.FS
 }
 
-// Maintainer is optional. Storage-specific commands are available only when
-// the selected backend supplies them.
-type Maintainer interface {
-	MaintenanceHandlers() cli.MaintenanceHandlers
-}
-
 // AppOptions wires all command paths to the same profile.
 func (m Modules) AppOptions(openBrowser func(string) error) cli.AppOptions {
-	opts := cli.AppOptions{
-		Backend:   m.Backend,
-		Config:    m.Config,
-		Connector: m.Connector(),
-		Lifecycle: m.CLIHandlers(openBrowser),
+	return cli.AppOptions{
+		Backend:     m.Backend,
+		Config:      m.Config,
+		Connector:   m.Connector(),
+		Lifecycle:   m.CLIHandlers(openBrowser),
+		Maintenance: m.maintenanceHandlers(),
 	}
-	if b, ok := m.Backend.(Maintainer); ok {
-		opts.Maintenance = b.MaintenanceHandlers()
-	}
-	return opts
 }
