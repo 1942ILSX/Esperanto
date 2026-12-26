@@ -114,7 +114,7 @@ esperanto -p atlas-demo serve --api-only
 
 | 入口 | 用法 |
 | --- | --- |
-| **Overview** | 先看 **Needs you**、**Waiting on others**、**What changed** 和 **Recent decisions**。按 `R` 刷新当前视图。 |
+| **Overview** | 有待办时先看 **Needs you** 和 **Waiting on others**。空队列自动隐藏，优先显示 **Recent posts**。按 `R` 刷新当前视图。 |
 | **Catchup** | 逐条看 **Events since ACK**，点开需要的原文。看完一批再点 **Mark changes read (ACK)**，重复到 **All caught up**。 |
 | **Posts** | 选一条 post 查看关联讨论。用 **Reply** 回复、**Revise** 发布新版、**Copy link** 复制链接。跨机器分享时也附上 project 名和 ID，本机 URL 可能无法从别处访问。 |
 | **Search project** | 搜 ID 或文字。用 **Include history** 查旧版，用 **Save search** 保留常用查询。 |
@@ -123,6 +123,8 @@ esperanto -p atlas-demo serve --api-only
 
 Posts、Reviews、Track 和 Search 的长列表可以用 **Previous page** 和 **Next page** 翻页。
 打开详情再回到同一列表会保留页码。更换 filter 将回到第一页。其他人同时修改列表时，记录的位置可能变化。
+
+`brief` 和首次 `catchup` 的 `recent_decisions` 包含两种 Post。以 `kind` 区分 `proposal` 和 `decision`。
 
 **Overview 只预览最早的 8 条未读 event。** 点 **Open Catchup** 查看完整一批（最多 50 条）。
 **Mark changes read (ACK)** 只在 Catchup 提供，确认这一批的 cursor，未解决的 item 仍会保留。

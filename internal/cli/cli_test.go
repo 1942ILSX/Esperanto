@@ -1064,7 +1064,7 @@ func TestFullAtlasHandoffForwardAndReversed(t *testing.T) {
 
 	// Human sees I002 in Needs You; codex sees I002 in Waiting!
 	briefHumanText := env.mustRunText("--project", "atlas", "brief", "--as", "human")
-	for _, want := range []string{"Project: atlas", "Tracks:", "Recent Decisions:", "P0005", "Needs You:", "I002 on P0006", "Waiting:", "Recent Posts:"} {
+	for _, want := range []string{"Project: atlas", "Tracks:", "Recent Decisions and Proposals:", "P0005", "Needs You:", "I002 on P0006", "Waiting:", "Recent Posts:"} {
 		if !strings.Contains(briefHumanText, want) {
 			t.Fatalf("human brief text missing %q:\n%s", want, briefHumanText)
 		}

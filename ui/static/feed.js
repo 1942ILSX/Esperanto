@@ -112,33 +112,51 @@ function reviewSummary(item, navigate) {
   return row;
 }
 
-function itemsSection(title, items, emptyText, navigate) {
+function itemsSection(title, items, navigate) {
   // A large queue must not push every other section off the first screen.
   const rows = items.slice(0, 4).map((item) => reviewSummary(item, navigate));
-  if (!rows.length) rows.push(el('p', 'muted empty-inline', icon('check'), emptyText));
   return makeSection(title, items.length, rows,
     items.length > 4 ? button('All reviews', () => navigate('#reviews'), 'next', 'plain small') : null);
+}
+
+function decisionHeading(posts) {
+  if (posts.every((post) => post.kind === 'proposal')) return 'Recent proposals';
+  if (posts.every((post) => post.kind === 'decision')) return 'Recent decisions';
+  return 'Decisions & proposals';
 }
 
 export function overview({name, brief, catchup, navigate, postRow, compose}) {
   const events = catchup.events || [];
   const decisions = brief.recent_decisions || [];
   const main = el('div', 'overview-main');
-  const reviews = [
-    itemsSection('Needs you', brief.needs_you || [], 'No reviews need your attention.', navigate),
-    itemsSection('Waiting on others', brief.waiting || [], 'No outstanding requests.', navigate),
-  ];
-  if (!decisions.length && !brief.posts?.length && !brief.total) {
+  const needsYou = brief.needs_you || [];
+  const waiting = brief.waiting || [];
+  if (needsYou.length) main.append(itemsSection('Needs you', needsYou, navigate));
+  if (waiting.length) main.append(itemsSection('Waiting on others', waiting, navigate));
+
+  // Allow ordinary notes and handoffs to lead when the review queues are
+  // empty. Each post gets one keyboard stop even if it appears in both lists.
+  const posts = brief.posts || [];
+  if (!decisions.length && !posts.length && !brief.total) {
     main.append(el('section', 'first-post',
       el('h2', '', 'Start a conversation'),
       el('p', 'muted', 'Share a note, propose a change or leave a handoff for the next person or agent.'),
       button('Write a post', compose, 'compose', 'primary')));
   }
-  main.append(...reviews);
-  if (decisions.length) {
-    main.append(makeSection('Recent decisions', null, decisions.map(postRow)));
-  } else if (brief.posts?.length) {
-    main.append(makeSection('Recent posts', null, brief.posts.slice(0, 4).map(postRow)));
+
+  const groups = [
+    {posts: decisions, heading: decisionHeading},
+    {posts, heading: () => 'Recent posts', link: 'All posts'},
+  ];
+  if (!needsYou.length && !waiting.length) groups.reverse();
+  const shown = new Set();
+  for (const group of groups) {
+    const rows = group.posts.filter((post) => !shown.has(post.id)).slice(0, 4);
+    if (!rows.length) continue;
+    for (const post of rows) shown.add(post.id);
+    const all = group.link && brief.total > rows.length ?
+      button(group.link, () => navigate('#posts'), 'next', 'plain small') : null;
+    main.append(makeSection(group.heading(rows), null, rows.map(postRow), all));
   }
 
   // Catchup returns events in ascending sequence order. Its cursor covers

@@ -57,3 +57,23 @@ test('the overview keeps active verification context visible', () => {
   columns.querySelector('.review-summary').click();
   assert.deepEqual(routes, ['#item/I002']);
 });
+
+test('ordinary posts lead when there are no reviews and highlights do not repeat them', () => {
+  const proposal = {id: 'P0001', kind: 'proposal'};
+  const posts = [{id: 'P0002', kind: 'note'}, proposal];
+  const render = (needs) => overview({
+    name: 'Atlas',
+    brief: {posts, recent_decisions: [proposal], total: posts.length, needs_you: needs},
+    catchup: {},
+    navigate: () => {},
+    postRow: (post) => document.createTextNode(post.id),
+  })[1].textContent;
+  const quiet = render([]);
+  assert.match(quiet, /Recent postsP0002P0001/);
+  assert.doesNotMatch(quiet, /Needs you|Waiting on others|Recent decisions/);
+  assert.equal(quiet.match(/P0001/g).length, 1);
+  const busy = render([{id: 'I001', body: 'Review this', status: 'OPEN'}]);
+  assert.match(busy, /Needs you.*Recent proposalsP0001.*Recent posts.*P0002/);
+  assert.doesNotMatch(busy, /Waiting on others|Recent decisions/);
+  assert.equal(busy.match(/P0001/g).length, 1);
+});

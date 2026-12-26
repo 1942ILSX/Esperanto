@@ -420,7 +420,7 @@ func formatBrief(w io.Writer, res core.Result) error {
 		writeTracksTable(&b, "  ", res.Tracks)
 	}
 
-	b.WriteString("\nRecent Decisions:\n")
+	b.WriteString("\nRecent Decisions and Proposals:\n")
 	if len(res.RecentDecisions) == 0 {
 		b.WriteString("  (none)\n")
 	} else {
@@ -522,7 +522,7 @@ func formatCatchup(w io.Writer, rctx renderContext, res core.Result) error {
 	fmt.Fprintf(&b, "Project: %s (acked: #%d, latest: #%d, pending items: %d)\n", res.Project.Name, res.AckedSeq, res.Latest, res.Pending)
 
 	if len(res.RecentDecisions) > 0 {
-		b.WriteString("\nRecent Decisions:\n")
+		b.WriteString("\nRecent Decisions and Proposals:\n")
 		for _, p := range res.RecentDecisions {
 			writePostSummaryLine(&b, "  ", p)
 		}

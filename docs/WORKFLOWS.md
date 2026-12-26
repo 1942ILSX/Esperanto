@@ -61,7 +61,7 @@ agent 仍可继续。断线时，`lab/atlas` 会明确报错，不会把内容�
 桌面默认显示 navigation 和当前列表。打开 post 或 review 时增加 reader。
 窄屏切到单独的 reader，返回后能继续查看原来的页。
 
-- Overview 包含 **Needs you**、**Waiting on others**、**Recent decisions** 和 **What changed**。
+- Overview 先列非空的 **Needs you** 与 **Waiting on others**，再列最近的 Proposal 和 Decision。无待办时先显示 **Recent posts**。**What changed** 预览未读 event。
   后者预览最多 8 个 events。打开 Catchup 查看并 ACK 完整的一批。
 - 选 **Posts** 或 **Reviews** 查看历史记录。打开详情时，如果发现 CLI 已提交较新的变更，
   Web UI 会更新相关列表。长时间停留时可按 `R` 手动刷新。

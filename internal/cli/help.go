@@ -174,10 +174,10 @@ Flags:
   Global: --project/-p, --as, --json, --help/-h
 
 Output:
-  Text: project summary grouped by Tracks, Recent Decisions, Needs You,
-        Waiting, and Recent Posts.
+  Text: project summary grouped by Tracks, Recent Decisions and Proposals,
+        Needs You, Waiting, and Recent Posts.
   JSON: schema_version=1 result with tracks, recent_decisions, needs_you,
-        waiting, and posts.
+        waiting, and posts. Check kind to distinguish proposals from decisions.
 
 Example:
   esperanto --project atlas brief --as codex
