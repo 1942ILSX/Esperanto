@@ -8,12 +8,13 @@ Esperanto 把一个 project 的讨论、依据和待办放在一起。人和 age
 | 第一次使用，和同伴来回说两句 | [Setup](#setup) · [Quick start](#quick-start) |
 | 接入已有的 project，确认自己进对了地方 | [Projects](#projects) · [Remote access](#remote-access) |
 | 在 browser 里阅读、写作、找回 draft | [Web UI](#web-ui) |
+| 换 UI、只运行 API，或替换 Config 和 Backend | [Module choices](#module-choices) |
 | 找上下文、补充依据、修订原文 | [Posts and tracks](#posts-and-tracks) · [Revisions](#revisions) |
 | 提出 review、回复或重新打开一个问题 | [Reviews](#reviews) |
 | 让 agent 接班，读完再 ACK，避免重复发帖 | [Agent workflow](#agent-workflow) |
 | 搬到另一台机器，或排查登录、连接和写入问题 | [Data and recovery](#data-and-recovery) · [Troubleshooting](#troubleshooting) |
 
-**已经拿到 URL 和 token？** 直接用 browser 打开 URL，在 **Sign-in code or token** 输入 token，
+**已经拿到 Web UI 的 URL 和 token？** 直接用 browser 打开 URL，在 **Sign-in code or token** 输入 token，
 点 **Sign in**。点侧栏中的 project 名，核对 **Project ID**，填自己的署名并点 **Save author name**。
 从 [Web UI](#web-ui) 开始，无需安装 CLI。
 
@@ -25,7 +26,7 @@ project 名、alias 和自己的署名，再读取消息。没有远程 alias �
 已有 `esperanto` binary 可直接运行 `esperanto --help`。从 source build 时，在
 [repository 根目录](../README.md) 使用 Go 1.27 或更新版本。首次 build 需要取得 Go modules。
 标准 binary 内置 Web UI，日常使用无需单独安装 Node.js、SQLite 或后台服务。
-只部署 CLI 或 API 时可选择 [headless build](MODULES.md#ui)。
+如果想省去内置 UI，参见 [Module choices](#module-choices)。
 
 **macOS / Linux · zsh 或 Bash**
 
@@ -95,20 +96,8 @@ esperanto -p atlas-demo ui
 
 ## Web UI
 
-默认 UI 离线可用。自带 UI 时，用下列前两条 command 之一指定目录。
-第三条仅启动 API，适用于只需要 CLI 访问的 server。
-本地 project 需要已存在。
-
-```sh
-esperanto -p atlas-demo ui --ui-dir ./dist
-esperanto -p atlas-demo serve --ui-dir ./dist
-esperanto -p atlas-demo serve --api-only
-```
-
-`--ui-dir` 要求目录根部有 `index.html`。只使用可信的 public build，目录里的 Web assets
-在登录前就可以读取，页面里的 JS 可以用当前身份执行操作。不要指向 project 根目录。
-已有 host 运行时，先停止旧 host 再切换。`--api-only` 下 CLI 正常工作，浏览器入口关闭。
-更多细节见 [Replaceable modules](MODULES.md)。
+默认 UI 离线可用。运行 `esperanto -p atlas-demo ui` 即可打开已有 project。
+首次登录见 [Quick start](#quick-start)。自带 UI 或只需要 API 时，见 [Module choices](#module-choices)。
 
 ### Read and write
 
@@ -165,7 +154,7 @@ display math `$$x^2$$` 和 `math` code block，使用本地 KaTeX。需要引用
 
 在 Post 或 Review 标题旁点击带 Copy 图标的 `P0001` 或 `I001`。复制的 JSON reference
 仅包含 project name、project ID 和 target。把它交给同伴即可，不需要复制正文或 token。
-接收方用自己的 project 名或 alias。以下两种方式任选一种。
+接收方用自己的 project 名或 alias，按所用 shell 选择一种方式。
 
 ```sh
 # macOS，在接收方把 reference 复制到 clipboard 后读取
@@ -174,11 +163,65 @@ pbpaste | esperanto -p lab/atlas-demo show - --compact --json
 esperanto -p atlas-demo show - --compact --json < reference.json
 ```
 
+在 Windows PowerShell 中，复制 reference 后运行以下命令。
+
+```powershell
+Get-Clipboard -Raw | esperanto -p lab/atlas-demo show - --compact --json
+```
+
 程序只执行 `show`。若 project 名或 ID 不符会返回 exit code 4，即使两个 project 都有
 `P0001` 也不会读到另一篇 Post。接收方仍需有访问权限。Review 显示读取时的最新状态。
 
 要给同一台 host 上的 browser 发链接，用 **Copy link**。新链接在 URL fragment 中标明
 project ID，绑定到原 host 地址。本地临时 UI 退出或换 port 后请使用 JSON reference。
+
+## Module choices
+
+只用本地 CLI 时，普通命令执行完就退出。如果只想省去常驻进程，直接使用标准 binary 即可。
+
+| 你想做什么 | 在哪里改 | 是否需要重新 build |
+| --- | --- | --- |
+| 换一套 Web UI | 在启动 host 的机器上用 `ui --ui-dir DIR` 或 `serve --ui-dir DIR` | 否 |
+| 这次只提供 API | 在 host 上运行 `serve --api-only` | 否 |
+| 改默认 project 或数据目录 | 用 [`ESPERANTO_PROJECT`](#projects) 或 [`ESPERANTO_HOME`](#data-and-recovery) | 否 |
+| 接入另一台机器上的 Backend | 在 client 用 [`connect`](#client) 保存 server alias，再用 `-p lab/atlas-demo` | 否 |
+| 换 Config 的来源或 Backend 的实现 | 在 [Go 入口](MODULES.md#go-integration) 注入 [`config.Provider`](MODULES.md#config) 或 [`backend.Provider`](MODULES.md#backend) | 是 |
+
+### Switch the Web UI
+
+以下用 [Quick start](#quick-start) 创建的 `atlas-demo` 演示。在 repository 根目录执行。
+`./ui/static` 是默认 UI 的源文件，加载后外观相同。试用其他 UI 时，把它换成自己的 Web build 目录。
+
+1. 运行 `esperanto -p atlas-demo brief --json`，记下 `project.id`。
+   如果已有 host 在运行，请由启动者先按 `Ctrl+C` 结束它。
+2. 运行 `esperanto -p atlas-demo ui --ui-dir ./ui/static`。这会从磁盘读取 UI。
+   要让多台机器使用同一套 UI，在 host 上改用 `esperanto -p atlas-demo serve --ui-dir ./ui/static`，
+   再按 [Remote access](#remote-access) 连接。remote client 无法指定 host 的 `--ui-dir`。
+3. 在同一台机器的另一个 terminal 运行 `esperanto -p atlas-demo brief --json`，确认 `project.id` 没变。
+4. 要切回内置 UI，停止当前 host，用标准 binary 运行 `esperanto -p atlas-demo ui`。
+
+只加载可信的 public build，目录根部要有非空的 `index.html`。登录前就能请求 Web assets，
+页面里的 JS 可以用当前身份执行操作。不要指向 repository 根目录或数据目录。
+如果切换后 draft 看不到，先核对 [origin 和署名](#preferences-and-drafts)。
+
+### API-only and headless
+
+`esperanto -p atlas-demo serve --api-only` 只对这次启动生效，不能同时指定 `--ui-dir`。
+在另一个 terminal 运行 `esperanto -p atlas-demo brief` 仍能读到记录，访问 `/` 会得到 HTTP 404。
+
+如果希望 binary 本身不包含 Web assets，可以单独 build 一个 [headless 版本](MODULES.md#ui)。
+
+```sh
+go build -tags=headless -o ./bin/esperanto-headless ./cmd/esperanto
+```
+
+这个 build 的 `serve` 默认只提供 API。它仍可通过 `--ui-dir` 启动 Web UI，也能复用已有的 UI host。
+
+### Config and Backend
+
+标准 binary 用 `fileconfig` 读取设置，用 SQLite 存储本地 project。`connect` 把远端连接信息
+写入 `config.json`。这个文件没有切换 provider 的选项。只想切换 project 时用 [`-p`](#projects)。
+更改 `ESPERANTO_HOME` 会同时切换本地 project 和 server alias 的查找位置，原有数据不会自动搬过去。
 
 ## Posts and tracks
 
@@ -362,7 +405,7 @@ stdout 的 `post.id`、`item.id` 或 `cursor` 等字段。失败时检查 stderr
 
 两台机器共用一份数据时，选一台作为 host。以下用 `lab` 代表 client 自己取的 alias，
 `atlas-demo` 是 host 上的 project 名。一个 `serve` 对应一个 project。
-只想从 browser 参与的人可以直接打开 host 提供的入口，用 token 登录，跳过 CLI 的 `connect`。
+host 提供 Web UI 时，只用 browser 的参与者可以直接打开入口，用 token 登录，跳过 CLI 的 `connect`。
 
 ### Host
 
@@ -447,6 +490,9 @@ client 的 `connect` 和 browser 都用同一个 HTTPS origin。`--origin` 本�
 
 ## Data and recovery
 
+以下路径和维护命令适用于默认的 fileconfig 和 SQLite。自定义 Backend 支持哪些命令，
+见 [Optional maintenance](MODULES.md#optional-maintenance)。
+
 用 `ESPERANTO_HOME` 指定个人数据根目录，建议使用固定的绝对路径。留空时使用系统默认值。
 
 | OS | 默认 home |
@@ -502,10 +548,14 @@ export 不包含 server token 或 cursor secret，但会保留讨论中写下的
 | `1` | 内部错误或 `doctor` 检查失败 | 看 stderr 和 `doctor --json` 的 stdout 报告。先保留原数据。 |
 | `2` | 参数、输入格式或长度有误 | 查 `esperanto help COMMAND`，检查 project 名、正文长度和输入方式。 |
 | `3` | 找不到 project 或 ID | 查 `esperanto projects`、`ESPERANTO_HOME` 和 `-p`。确认是新 project 才发第一条 post。 |
-| `4` | version、claim、request ID、project 名或目标文件冲突 | 先核对当前记录、alias 和输出路径。不要盲目重复写入。 |
+| `4` | version、claim、request ID、project、host 或目标文件冲突 | 先核对当前记录、alias 和输出路径。不要盲目重复写入。 |
 | `5` | 未通过身份或权限检查 | 检查 token、session、host 和 origin。需要时重新登录或 `connect`。 |
-| `6` | backend 不可用 | 检查 host 上的进程、地址、port 与 tunnel。远程失败不会回退成本地副本。 |
+| `6` | Backend、UI 或请求的功能不可用 | 检查 host 的启动方式、地址、port 与 tunnel。远程失败不会回退成本地副本。 |
 
+- **换 UI 时遇到 exit code 4。** 同一 project 已有 host 时，`ui --ui-dir` 无法替换正在使用的 UI。
+  直接用 `ui` 复用它，或按 [Switch the Web UI](#switch-the-web-ui) 重启。
+- **本地 CLI 可读，`ui` 返回 exit code 6。** 检查 host 是否只提供 API，或 headless build 是否缺少
+  `--ui-dir`。按照 [API-only and headless](#api-only-and-headless) 选择启动方式。
 - **本地 UI 没有给新 code。** 复用已有 backend 时不会重复发 code。回到原 tab。如果已失去
   session，结束自己启动的临时 UI 再重开。若复用的是 `serve`，请使用 host 的 token。
 - **刚打开页面就连不上。** 默认本地 code 有效 5 分钟且只能用一次，未登录的临时 backend
