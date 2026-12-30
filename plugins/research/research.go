@@ -24,9 +24,11 @@ func New() core.Plugin {
 		Manifest: core.PluginManifest{
 			Name: Name, Title: "Research Enhancement", Version: 1,
 			Reads: []string{"ref.list", "ref.show", "ref.history", "ref.used",
-				"baseline.list", "baseline.show", "baseline.history"},
+				"baseline.list", "baseline.show", "baseline.history",
+				"ledger.list", "ledger.search", "ledger.show", "ledger.history", "profile.show", "profile.history"},
 			Writes: []string{"ref.add", "ref.revise", "ref.check",
-				"baseline.add", "baseline.select", "baseline.clear"},
+				"baseline.add", "baseline.select", "baseline.clear",
+				"ledger.add", "ledger.revise", "ledger.reopen", "profile.set"},
 			Attachments: []string{"ref.cite"},
 		},
 		Read: read, Write: write, Preview: preview,
@@ -44,11 +46,14 @@ func read(v core.PluginView, c core.PluginCall) (any, error) {
 	if q.Limit == 0 {
 		q.Limit = 20
 	}
-	if err := validateText(4096, q.ID, q.Query, q.Topic, q.Track, q.State, q.Scope); err != nil {
+	if err := validateText(4096, q.ID, q.Query, q.Topic, q.Track, q.State, q.Scope, q.Verdict); err != nil {
 		return nil, err
 	}
 	if strings.HasPrefix(c.Action, "baseline.") {
 		return readBaseline(v, c.Action, q)
+	}
+	if strings.HasPrefix(c.Action, "ledger.") || strings.HasPrefix(c.Action, "profile.") {
+		return readLedger(v, c.Action, q)
 	}
 	return readCards(v.Records, c.Action, q)
 }
@@ -59,6 +64,9 @@ func write(e core.PluginEdit, c core.PluginCall) (any, error) {
 	}
 	if strings.HasPrefix(c.Action, "baseline.") {
 		return writeBaseline(e, c)
+	}
+	if strings.HasPrefix(c.Action, "ledger.") || strings.HasPrefix(c.Action, "profile.") {
+		return writeLedger(e, c)
 	}
 	return writeCard(e, c)
 }
@@ -72,6 +80,20 @@ func preview(v core.PluginView, req core.Request, res core.Result) (any, error) 
 		}
 		if baseline != nil {
 			values["baselines"] = baseline
+		}
+		ledger, err := ledgerOverview(v, req.Track)
+		if err != nil {
+			return nil, err
+		}
+		if ledger != nil {
+			values["ledger"] = ledger
+		}
+		profile, err := profileOverview(v, req.Track)
+		if err != nil {
+			return nil, err
+		}
+		if profile != nil {
+			values["profile"] = profile
 		}
 		if len(values) == 0 {
 			return nil, nil
@@ -137,14 +159,15 @@ func revision(r core.PluginRecord) Revision { return Revision{r.ID, r.Version, r
 
 // Query is the common paging and search input for research reads.
 type Query struct {
-	Scope  string `json:"scope,omitempty"`
-	ID     string `json:"id,omitempty"`
-	Track  string `json:"track,omitempty"`
-	Topic  string `json:"topic,omitempty"`
-	Query  string `json:"query,omitempty"`
-	State  string `json:"state,omitempty"`
-	Limit  int    `json:"limit,omitempty"`
-	Offset int    `json:"offset,omitempty"`
+	Scope   string `json:"scope,omitempty"`
+	Verdict string `json:"verdict,omitempty"`
+	ID      string `json:"id,omitempty"`
+	Track   string `json:"track,omitempty"`
+	Topic   string `json:"topic,omitempty"`
+	Query   string `json:"query,omitempty"`
+	State   string `json:"state,omitempty"`
+	Limit   int    `json:"limit,omitempty"`
+	Offset  int    `json:"offset,omitempty"`
 }
 
 func (q Query) records() core.PluginQuery {
