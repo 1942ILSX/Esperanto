@@ -37,6 +37,7 @@ var postCommonFlagSpecs = []flagSpec{
 	{name: "kind", kind: flagString},
 	{name: "track", kind: flagString},
 	{name: "ref", kind: flagStringSlice},
+	{name: "card", kind: flagStringSlice},
 	{name: "cites", kind: flagStringSlice},
 	{name: "supports", kind: flagStringSlice},
 	{name: "challenges", kind: flagStringSlice},
@@ -44,6 +45,8 @@ var postCommonFlagSpecs = []flagSpec{
 
 func commandFlagSpecs(cmd string) ([]flagSpec, bool) {
 	switch cmd {
+	case "ref":
+		return researchFlags(cmd), true
 	case "plugin":
 		return withGlobalSpecs(flagSpec{name: "input", kind: flagString}), true
 	case "post":
@@ -611,6 +614,11 @@ func (a *App) buildCoreRequest(cmd string, p *parsedArgs) (req core.Request, ref
 	var hasRespondNote bool
 
 	switch cmd {
+	case "ref":
+		req, err = a.researchRequest(cmd, p)
+		if err != nil {
+			return req, ref, err
+		}
 	case "plugin":
 		req, err = a.pluginRequest(p)
 		if err != nil {
@@ -911,6 +919,9 @@ func (a *App) buildCoreRequest(cmd string, p *parsedArgs) (req core.Request, ref
 		return req, ref, invalidArgf("unknown command %q", cmd)
 	}
 
+	if p.has("card") {
+		req.Plugin = pluginCall("research", "ref.cite", map[string][]string{"cards": p.sliceVal("card")})
+	}
 	ref, err = a.resolveProjectRef(p)
 	if err != nil {
 		return req, ref, err

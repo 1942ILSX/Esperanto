@@ -102,11 +102,24 @@ func formatResult(w io.Writer, rctx renderContext, res core.Result, jsonMode boo
 		return writeJSON(w, res)
 	}
 
+	if rctx.req.Plugin == nil {
+		if data := res.Extensions["research"]; data != nil {
+			if _, err := io.WriteString(w, "Research Enhancement\n"); err != nil {
+				return err
+			}
+			if err := formatExtension(w, "research", data); err != nil {
+				return err
+			}
+		}
+		for _, name := range res.PluginWarnings {
+			fmt.Fprintf(w, "Plugin unavailable: %s\n", name)
+		}
+	}
 	switch rctx.op {
 	case core.OpPlugins, core.OpPluginSet:
 		return formatPlugins(w, res)
 	case core.OpPluginRead, core.OpPluginWrite:
-		return writeJSON(w, res.Extensions[rctx.req.Plugin.Name])
+		return formatExtension(w, rctx.req.Plugin.Name, res.Extensions[rctx.req.Plugin.Name])
 	case core.OpPost, core.OpReply, core.OpRevise:
 		return formatPostWrite(w, res)
 	case core.OpShow:

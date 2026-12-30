@@ -18,6 +18,7 @@ const topLevelHelp = `esperanto [--project NAME] COMMAND [options]
   catchup                See changes and requests for you
   ui                     Open the Web UI for the selected project
   serve                  Host a local project for other clients
+  ref list               Browse the Reference Library (research plugin)
   plugin list            View or configure optional project plugins
   connect NAME URL       Save a server alias for this user
 
@@ -35,6 +36,22 @@ const topLevelHelp = `esperanto [--project NAME] COMMAND [options]
 `
 
 var commandHelps = map[string]string{
+	"ref": `Usage: esperanto -p NAME ref list [--topic NAME] [--query TEXT]
+       esperanto -p NAME ref show R0001[@v1] [--track NAME]
+       esperanto -p NAME ref history R0001
+       esperanto -p NAME ref used [--track NAME]
+       esperanto -p NAME ref add --title TEXT --source SOURCE [fields]
+       esperanto -p NAME ref import FILE.md|- [fields]
+       esperanto -p NAME ref revise R0001 --expected-version N [fields]
+       esperanto -p NAME ref check R0001 FILE --expected-version N
+
+Enable with plugin enable research. Use --limit 1..100 and --offset on reads.
+Fields: --title, --topic, --source (repeatable), --summary, --conditions,
+--limitations, --body TEXT|- and --external BASENAME. Import copies Markdown
+(up to 256 KiB) and defaults the title and source to the base name. Check
+records local file availability for a named external source without uploading it.
+Use post/reply/revise --card R0001 to pin a revision with its post.
+`,
 	"plugin": `Usage: esperanto -p NAME plugin list
        esperanto -p NAME plugin enable|disable PLUGIN
        esperanto -p NAME plugin read|write PLUGIN ACTION [--input JSON|-]
@@ -57,6 +74,7 @@ Flags:
   --kind KIND            note (default), idea, proposal, review, evidence,
                          decision, or handoff
   --track NAME           Track name (default: inbox)
+  --card R0001[@v1]      Cite a Reference Card (repeatable, research plugin)
   --ref REF              External reference (commit, file, report; repeatable)
   --cites POST_ID        Add a directed cites edge (repeatable)
   --supports POST_ID     Add a directed supports edge (repeatable)
@@ -85,6 +103,7 @@ Flags:
   --kind KIND            note (default), idea, proposal, review, evidence,
                          decision, or handoff
   --track NAME           Override inherited track
+  --card R0001[@v1]      Cite a Reference Card (repeatable, research plugin)
   --ref REF              External reference (repeatable)
   --cites POST_ID        Add a directed cites edge (repeatable)
   --supports POST_ID     Add a directed supports edge (repeatable)
@@ -115,6 +134,7 @@ Flags:
   --summary TEXT         Summary for the new revision
   --kind KIND            Override post kind (defaults to previous kind)
   --track NAME           Override track (defaults to previous track)
+  --card R0001[@v1]      Cite a Reference Card (repeatable, research plugin)
   --ref REF              External reference (repeatable)
   --cites POST_ID        Add a directed cites edge (repeatable)
   --supports POST_ID     Add a directed supports edge (repeatable)

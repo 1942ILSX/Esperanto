@@ -366,6 +366,15 @@ export function renderPostDetail({container, tools, titleEl, data, state, action
     authorRow,
   );
 
+  if (data.cards?.length) {
+    const links = el('div', 'refs-row', el('span', 'muted small', 'Cards:'));
+    for (const card of data.cards) {
+      const id = card.id + '@v' + card.version;
+      const update = card.current_version > card.version ? ' · Updated to v' + card.current_version : '';
+      links.append(button(id + ' · ' + card.title + update, () => actions.onCard(id), 'bookmark', 'subtle small'));
+    }
+    head.append(links);
+  }
   if (Array.isArray(post.refs) && post.refs.length) {
     const refs = el('div', 'refs-row', el('span', 'muted small', 'Refs:'));
     for (const ref of post.refs) {

@@ -169,7 +169,7 @@ function setControlsDisabled(controls, busy) {
   }
 }
 
-function showModalContent({title, body, foot, cleanup, wide = false}) {
+export function showModalContent({title, body, foot, cleanup, wide = false}) {
   const dialog = getDialog();
   const prevOpener = dialog.open ? modalOpener :
     (document.activeElement instanceof HTMLElement ? document.activeElement : null);
@@ -529,6 +529,7 @@ function setSubmitting(btn, busy, idleLabel, busyLabel) {
  * }} options
  */
 export function openComposeModal({
+  research = false,
   mode = 'post',
   targetPost = null,
   tracks = [],
@@ -603,6 +604,7 @@ export function openComposeModal({
     placeholder: 'Short one-line takeaway (optional)',
   });
 
+  const cardsInput = makeInput({value: saved?.cards ?? '', placeholder: 'R0001, R0002@v3'});
   const refsInput = makeInput({
     value: saved?.refs ?? (mode === 'revise' && Array.isArray(targetPost?.refs) ? targetPost.refs.join(', ') : ''),
     placeholder: 'commit abc123, docs/spec.md',
@@ -633,6 +635,7 @@ export function openComposeModal({
       summary: summaryInput.value,
       body: editor.getValue(),
       refs: refsInput.value,
+      cards: cardsInput.value,
       cites: citesInput.value,
       supports: supportsInput.value,
       challenges: challengesInput.value,
@@ -643,7 +646,7 @@ export function openComposeModal({
     }
     const hasContent = Boolean(
       data.title.trim() || data.summary.trim() || data.body.trim() ||
-      data.refs.trim() || data.cites.trim() || data.supports.trim() || data.challenges.trim(),
+      data.cards.trim() || data.refs.trim() || data.cites.trim() || data.supports.trim() || data.challenges.trim(),
     );
     draft.update(hasContent ? data : null);
   };
@@ -663,7 +666,7 @@ export function openComposeModal({
   );
   editor.textarea.required = true;
 
-  for (const field of [titleInput, trackInput, kindSelect, summaryInput, refsInput, citesInput, supportsInput, challengesInput, relationSelect]) {
+  for (const field of [titleInput, trackInput, kindSelect, summaryInput, cardsInput, refsInput, citesInput, supportsInput, challengesInput, relationSelect]) {
     if (!field) continue;
     field.addEventListener('input', () => {
       pendingRequestID = '';
@@ -686,6 +689,7 @@ export function openComposeModal({
   relationsGroup.append(
     el('summary', '', 'References & links (optional)'),
     makeField('Refs (comma-separated)', refsInput),
+    ...((research || saved?.cards) ? [makeField('Reference cards (comma-separated)', cardsInput)] : []),
     el('div', 'form-row',
       makeField('Cites', citesInput),
       makeField('Supports', supportsInput),
@@ -696,6 +700,7 @@ export function openComposeModal({
   discardBtn.type = 'button';
   discardBtn.addEventListener('click', () => {
     if (inFlight || !draft.discard()) return;
+    cardsInput.value = '';
     if (mode === 'revise' && targetPost) {
       titleInput.value = initialTitle;
       summaryInput.value = initialSummary;
@@ -753,6 +758,7 @@ export function openComposeModal({
       summaryInput,
       editor.textarea,
       refsInput,
+      cardsInput,
       citesInput,
       supportsInput,
       challengesInput,
@@ -788,6 +794,8 @@ export function openComposeModal({
       supports: parseList(supportsInput.value),
       challenges: parseList(challengesInput.value),
     };
+    const cards = parseList(cardsInput.value);
+    if (cards.length) req.plugin = {name: 'research', action: 'ref.cite', version: 1, input: {cards}};
     if (mode === 'reply' && targetPost) {
       req.target = targetPost.id;
       req.relation = relationSelect ? relationSelect.value : 'reply';

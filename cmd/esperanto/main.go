@@ -10,13 +10,14 @@ import (
 	"github.com/1942ILSX/Esperanto/backend/sqlite"
 	"github.com/1942ILSX/Esperanto/config/fileconfig"
 	"github.com/1942ILSX/Esperanto/internal/runtime"
+	"github.com/1942ILSX/Esperanto/plugins/research"
 )
 
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), shutdownSignals()...)
 	app := esperanto.App{
 		Config:      fileconfig.Provider{},
-		Backend:     sqlite.New(),
+		Backend:     sqlite.WithPlugins(research.New()),
 		UI:          bundledUI(),
 		OpenBrowser: runtime.OpenBrowser,
 	}

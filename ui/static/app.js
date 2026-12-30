@@ -54,6 +54,7 @@ import {
   openVerifyModal,
 } from './modals.js';
 import {eventRow, historySection, makeSection, overview, queueLink} from './feed.js';
+import {openResearch} from './research.js';
 import {pageControls, readPage} from './pages.js';
 import {sharedRoute} from './references.js';
 import {cleanupReader, renderItemDetail, renderPostDetail} from './reader.js';
@@ -94,6 +95,7 @@ function sessionOpts(extra = {}) {
   const signal = state.sessionAbort.signal;
   return {
     ...extra,
+    research: enabledPlugin('research'),
     signal,
     isSessionCurrent: () => state.sessionEpoch === epoch,
   };
@@ -343,6 +345,19 @@ function renderAccountButton() {
   );
 }
 
+function enabledPlugin(name) {
+  return state.plugins.some((p) => p.name === name && p.enabled && p.available && p.protocol === 1);
+}
+
+function researchPanel(card) {
+  closeNavDrawer();
+  openResearch({
+    actor: state.actor, signal: state.sessionAbort.signal, card,
+    track: state.listView === 'track' ? state.listArg : '',
+    onChange: refreshCurrent, onPost: (id) => navigate('#post/' + id), onAuthError: handleError,
+  });
+}
+
 function renderNav() {
   const sections = byId('sections');
   const draftsCount = state.session ? listDrafts(state.session.project.id, state.actor).length : 0;
@@ -375,6 +390,9 @@ function renderNav() {
     }
     btn.addEventListener('click', () => navigate(item.hash));
     sectionList.append(el('li', '', btn));
+  }
+  if (enabledPlugin('research')) {
+    sectionList.append(el('li', '', button('Research', () => researchPanel(), 'bookmark', 'nav-item plain')));
   }
   sections.replaceChildren(el('div', 'nav-heading muted small', 'Workspace'), sectionList);
 
@@ -1240,6 +1258,7 @@ async function loadPostDetail(id, token) {
       titleEl,
       data: {
         post: showRes.post,
+        cards: showRes.extensions?.research?.entries || [],
         relations: showRes.relations || [],
         items: showRes.items || [],
         itemTotal: showRes.item_total,
@@ -1250,6 +1269,7 @@ async function loadPostDetail(id, token) {
       state,
       actions: {
         ...buildReaderActions(),
+        onCard: researchPanel,
         // Keep slow or oversized threads independent from the requested post.
         async readThread(history, position) {
           const current = () => token === state.detailToken && epoch === state.sessionEpoch;
