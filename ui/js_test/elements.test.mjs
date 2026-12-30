@@ -292,6 +292,17 @@ test('button configures type, classes, icon, and click handler', () => {
   assert.deepEqual(plainBtn.children, ['Cancel']);
 });
 
+test('revised decisions lead with the current summary or excerpt even on legacy data', () => {
+  const revision = {kind: 'decision', title: 'Start', supersedes: 'P0001'};
+  const compact = {...revision, preview: 'Pause…', truncated: true};
+  assert.deepEqual(elements.postListing(compact), {heading: 'Pause…', detail: 'Title · Start'});
+  assert.equal(elements.postListing({...compact, summary: 'Hold until Friday'}).heading, 'Hold until Friday');
+  const body = '休'.repeat(279) + '🧪more';
+  assert.equal(elements.postListing({...revision, kind: 'proposal', body}).heading, body.slice(0, -4) + '…');
+  assert.equal(elements.postListing(revision).heading, 'Open the revised post');
+  assert.equal(elements.postListing({...revision, kind: 'note', body: 'New'}).heading, 'Start');
+});
+
 test('avatar handles Unicode/Chinese, empty/null inputs, and deterministic tone-0..5', () => {
   const cn = elements.avatar('  张伟  ');
   assert.equal(cn.tagName, 'span');

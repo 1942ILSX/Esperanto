@@ -195,7 +195,14 @@ func (s *Service) handleRevise(tx WriteTx, req Request, actor, now string) (Resu
 		return Result{}, nil, err
 	}
 	track := firstNonEmpty(req.Track, target.Track, DefaultTrack)
-	title := firstNonEmpty(req.Title, target.Title, deriveTitle(req.Body))
+	// A previous decision's title may itself be an obsolete instruction.
+	title := req.Title
+	if kind != KindDecision && kind != KindProposal {
+		title = firstNonEmpty(title, target.Title)
+	}
+	if title == "" {
+		title = deriveTitle(req.Body)
+	}
 	rootID := firstNonEmpty(target.RootID, target.ID)
 
 	edges, err := collectValidatedEdges(tx, target.ID, RelSupersedes, req.Cites, req.Supports, req.Challenges)

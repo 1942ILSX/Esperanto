@@ -1833,6 +1833,31 @@ test('openComposeModal (post) persists pendingRequestID before fetch, reuses on 
   assert.equal(modals.isModalOpen(), false);
 });
 
+test('revising a decision leaves obsolete title and summary out of the new request', async () => {
+  const targetPost = {id: 'P0042', version: 1, kind: 'decision', title: 'Start', summary: 'Proceed', body: 'Go'};
+  const options = {mode: 'revise', targetPost, project: PROJECT, actor: 'alice'};
+  let request;
+  fetchImpl = async (url, opts) => {
+    request = JSON.parse(opts.body);
+    return makeJsonResponse(200, {post: {id: 'P0043', version: 2}});
+  };
+  modals.openComposeModal(options);
+  const form = env.modal.querySelector('form');
+  assert.equal(findFieldControl(form, 'Title').value, '');
+  assert.equal(findFieldControl(form, 'Summary').value, '');
+  assert.equal(form.querySelector('textarea').value, 'Go');
+  dispatchInput(findFieldControl(form, 'Title'), 'Discard this edit');
+  findButton(form, 'Discard draft').click();
+  assert.equal(findFieldControl(form, 'Title').value, '');
+  assert.equal(findFieldControl(form, 'Summary').value, '');
+  dispatchInput(form.querySelector('textarea'), 'Stop');
+  findButton(env.modal, 'Publish revision').click();
+  await flushMicrotasks();
+  assert.equal(request.title, '');
+  assert.equal(request.summary, '');
+  assert.equal(request.body, 'Stop');
+});
+
 test('openComposeModal (revise) binds pendingRequestID to pendingExpectedVersion across close/reopen', async () => {
   const slot = 'revise:P0010';
   const requests = [];

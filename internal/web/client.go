@@ -202,6 +202,7 @@ func (c *Client) Execute(ctx context.Context, req core.Request) (core.Result, er
 	httpReq.Header.Set(ProjectHeader, c.project.ID)
 	httpReq.Header.Set(pageInfoHeader, "1")
 	httpReq.Header.Set(historyHeader, "1")
+	httpReq.Header.Set(reviewContextHeader, "preview")
 
 	resp, err := c.http.Do(httpReq)
 	if err != nil {

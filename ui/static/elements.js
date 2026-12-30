@@ -125,6 +125,27 @@ export function sentenceCase(value) {
       chars[0].toUpperCase() + chars.slice(1).join('').toLowerCase() : '';
 }
 
+export function isDecisionKind(kind) {
+  return kind === 'decision' || kind === 'proposal';
+}
+
+// A legacy revision's title may still describe the previous decision. Keep
+// the title as metadata and put this revision's takeaway in the heading.
+export function postListing(post) {
+  if (!post.supersedes || !isDecisionKind(post.kind)) {
+    return {heading: post.title, detail: post.summary};
+  }
+  let heading = post.summary || post.preview;
+  if (!heading && post.body) {
+    // Hosts without compact reads send the whole body.
+    const chars = Array.from(post.body.trim().replace(/\s+/gu, ' '));
+    heading = chars.slice(0, 280).join('') + (chars.length > 280 ? '…' : '');
+  }
+  heading ||= 'Open the revised post';
+  const detail = post.title && !heading.startsWith(post.title) ? 'Title · ' + post.title : '';
+  return {heading, detail};
+}
+
 const statusIcons = {
   OPEN: 'open',
   CLAIMED: 'claim',

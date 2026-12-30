@@ -99,7 +99,9 @@ version. Fails with conflict (exit 4) if POST_ID was already superseded or
 
 Flags:
   --expected-version N   Require POST_ID to be at version N before revising
-  --title TEXT           Override title (defaults to previous revision's title)
+  --title TEXT           Override title. Decisions and proposals default to a
+                         title derived from the new body. Other kinds keep
+                         the previous title.
   --summary TEXT         Summary for the new revision
   --kind KIND            Override post kind (defaults to previous kind)
   --track NAME           Override track (defaults to previous track)

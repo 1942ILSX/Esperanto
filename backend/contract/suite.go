@@ -29,6 +29,9 @@ func RunSuite(t *testing.T, factory Factory) {
 	t.Run("AtlasHandoffAndRoleSwap", func(t *testing.T) {
 		testAtlasHandoffAndRoleSwap(t, factory)
 	})
+	t.Run("DecisionRevisionPreview", func(t *testing.T) {
+		testDecisionRevisionPreview(t, factory)
+	})
 	t.Run("StatusSeparationInvariants", func(t *testing.T) {
 		testStatusSeparationInvariants(t, factory)
 	})

@@ -14,12 +14,13 @@ import (
 
 // HTTP protocol constants shared by the server handler and remote client.
 const (
-	APIVersion     = "1"
-	VersionHeader  = "X-Esperanto-Version"
-	ProjectHeader  = "X-Project-ID"
-	SessionHeader  = "X-Session-Token"
-	pageInfoHeader = "X-Esperanto-Page-Info"
-	historyHeader  = "X-Esperanto-History"
+	APIVersion          = "1"
+	VersionHeader       = "X-Esperanto-Version"
+	ProjectHeader       = "X-Project-ID"
+	SessionHeader       = "X-Session-Token"
+	pageInfoHeader      = "X-Esperanto-Page-Info"
+	historyHeader       = "X-Esperanto-History"
+	reviewContextHeader = "X-Esperanto-Review-Context"
 
 	api         = "/api/v1/"
 	maxRequest  = 1 << 20

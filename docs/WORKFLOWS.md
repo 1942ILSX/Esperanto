@@ -65,7 +65,7 @@ agent 仍可继续。断线时，`lab/atlas` 会明确报错，不会把内容�
 - Overview 先列非空的 **Needs you** 与 **Waiting on others**，再列最近的 Proposal 和 Decision。无待办时先显示 **Recent posts**。
   **What changed** 预览最多 8 个未读 event。打开 Catchup 查看并 ACK 完整的一批。
 - 选择 **Fold by track** 或运行 `brief --fold-by-track`，按 Track 分页查看各自的最新 Post。
-  点击 **Expand** 或用 `posts --track NAME` 查看更多。
+  点击 **Expand** 或用 `posts --track NAME` 查看更多。修订的 Decision 优先展示新 Summary 或新正文预览。
 - 选 **Posts** 或 **Reviews** 查看历史记录。打开详情时，如果发现 CLI 已提交较新的变更，
   Web UI 会更新相关列表。长时间停留时可按 `R` 手动刷新。
 - 打开旧决定时可以查替代记录、反对意见和 evidence。`challenges` 不会使结论自动失效。

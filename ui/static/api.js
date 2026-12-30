@@ -457,6 +457,7 @@ export async function execute(req, {signal} = {}) {
       'X-Project-ID': session.project.id,
       'X-Esperanto-Page-Info': '1',
       'X-Esperanto-History': '1',
+      'X-Esperanto-Review-Context': 'preview',
     }),
     body: JSON.stringify(payload),
   };

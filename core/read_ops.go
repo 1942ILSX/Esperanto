@@ -6,12 +6,35 @@ import (
 	"strings"
 )
 
+// RevisionPreview leads with this version's takeaway, even for older
+// revisions whose titles were inherited verbatim. A compact excerpt never
+// becomes an authored summary or replaces the full stored body.
+func (p Post) RevisionPreview() string {
+	if p.Supersedes == "" || (p.Kind != KindDecision && p.Kind != KindProposal) {
+		return ""
+	}
+	if p.Summary != "" {
+		return p.Summary
+	}
+	if p.Body == "" {
+		return p.Preview
+	}
+	text := strings.Join(strings.Fields(p.Body), " ")
+	if preview := truncateRunes(text, 280); preview != text {
+		return preview + "…"
+	}
+	return text
+}
+
 // Do not clear bodies in a slice that may still belong to a store or cache.
 // Mark omitted bodies with the same per-post flag used by Catchup.
 func compactPosts(posts []Post) []Post {
 	out := slices.Clone(posts)
 	for i := range out {
 		if out[i].Body != "" {
+			if out[i].Summary == "" {
+				out[i].Preview = out[i].RevisionPreview()
+			}
 			out[i].Body = ""
 			out[i].Truncated = true
 		}

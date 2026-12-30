@@ -9,6 +9,7 @@ import {
   hasPriorVerification,
   icon,
   markdown,
+  postListing,
   sentenceCase,
   status,
   timestamp,
@@ -472,7 +473,7 @@ export function renderPostDetail({container, tools, titleEl, data, state, action
       for (const bp of backlinks) {
         const row = el('div', 'backlink-row',
           makeRefButton(bp.id, actions.navigate),
-          el('span', 'ellipsis', bp.title),
+          el('span', 'ellipsis', postListing(bp).heading),
           bp.superseded_by ? el('span', 'tag superseded', 'Superseded') : null);
         blList.append(row);
       }
@@ -544,7 +545,7 @@ export function renderItemDetail({container, tools, titleEl, data, state, action
     const srcCard = el('div', 'source-post-card',
       el('div', 'muted small', 'Source post: '),
       makeRefButton(data.post.id, actions.navigate),
-      el('strong', '', ` ${data.post.title}`),
+      el('strong', '', ` ${postListing(data.post).heading}`),
       data.post.superseded_by ? el('span', 'tag superseded', 'Superseded') : null);
     view.append(srcCard);
   } else if (item.post_id) {

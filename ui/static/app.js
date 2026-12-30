@@ -32,6 +32,7 @@ import {
   clearNotice,
   el,
   icon,
+  postListing,
   sentenceCase,
   status,
   timestamp,
@@ -469,7 +470,8 @@ function makePostRow(post) {
   btn.type = 'button';
   btn.dataset.kind = 'post';
   btn.dataset.id = post.id;
-  btn.title = post.title;
+  const {heading, detail} = postListing(post);
+  btn.title = heading;
   setRowSelection(btn);
   btn.addEventListener('click', () => navigate(`#post/${post.id}`));
 
@@ -477,6 +479,7 @@ function makePostRow(post) {
     el('span', 'mono small', post.id),
     el('span', 'tag kind', sentenceCase(post.kind || 'note')),
     el('span', 'tag track', post.track || 'inbox'),
+    post.supersedes ? el('span', 'tag version', `v${post.version} · supersedes ${post.supersedes}`) : null,
     post.superseded_by ? el('span', 'tag superseded', 'Superseded') : null);
 
   const meta = el('div', 'row-meta',
@@ -485,10 +488,9 @@ function makePostRow(post) {
     timestamp(post.created_at, true),
     post.replies > 0 ? el('span', 'muted small', `${post.replies} ${post.replies === 1 ? 'reply' : 'replies'}`) : null);
 
-  btn.append(tags, el('div', 'row-title', post.title));
-  if (post.summary) {
-    btn.append(el('div', 'row-summary muted ellipsis', post.summary));
-  }
+  btn.append(tags, el('div', 'row-title', heading));
+  if (detail) btn.append(el('div', 'row-summary muted ellipsis', detail));
+  if (post.supersedes) meta.append(el('span', 'small', 'Read full post', icon('next')));
   btn.append(meta);
   return btn;
 }

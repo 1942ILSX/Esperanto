@@ -235,7 +235,7 @@ func formatShow(w io.Writer, res core.Result) error {
 		}
 		for _, r := range incoming {
 			if bp, ok := backlinkByID[r.FromID]; ok {
-				fmt.Fprintf(&b, "  %s <- %s (by %s: %s)\n", r.Kind, r.FromID, bp.Author, singleLineExcerpt(firstNonEmptyStr(bp.Title, bp.Body), 72))
+				fmt.Fprintf(&b, "  %s <- %s (by %s: %s)\n", r.Kind, r.FromID, bp.Author, singleLineExcerpt(firstNonEmptyStr(bp.RevisionPreview(), bp.Title, bp.Body), 72))
 			} else {
 				fmt.Fprintf(&b, "  %s <- %s\n", r.Kind, r.FromID)
 			}
@@ -339,7 +339,7 @@ func formatShowItem(w io.Writer, it core.Item, sourcePost *core.Post) error {
 
 	if sourcePost != nil {
 		b.WriteString("\nSource Post:\n")
-		fmt.Fprintf(&b, "  %s [%s] (%s) by %s — %s\n", sourcePost.ID, sourcePost.Track, sourcePost.Kind, sourcePost.Author, sourcePost.Title)
+		fmt.Fprintf(&b, "  %s [%s] (%s) by %s — %s\n", sourcePost.ID, sourcePost.Track, sourcePost.Kind, sourcePost.Author, firstNonEmptyStr(sourcePost.RevisionPreview(), sourcePost.Title))
 		if banner := supersededBanner(*sourcePost); banner != "" {
 			fmt.Fprintf(&b, "  %s\n", banner)
 		}
@@ -527,7 +527,7 @@ func formatSearch(w io.Writer, res core.Result) error {
 			fmt.Fprintf(&b, " [superseded by %s, current: %s]", p.SupersededBy, p.CurrentID)
 		}
 		b.WriteByte('\n')
-		excerpt := firstNonEmptyStr(p.Summary, singleLineExcerpt(p.Body, 120))
+		excerpt := firstNonEmptyStr(p.Summary, p.Preview, singleLineExcerpt(p.Body, 120))
 		if excerpt != "" {
 			fmt.Fprintf(&b, "  %s\n", excerpt)
 		}
@@ -742,12 +742,26 @@ func writeTracksTable(b *strings.Builder, indent string, tracks []core.Track) {
 }
 
 func writePostSummaryLine(b *strings.Builder, indent string, p core.Post) {
-	fmt.Fprintf(b, "%s%s [%s] (%s) by %s — %s", indent, p.ID, p.Track, p.Kind, p.Author, p.Title)
+	fmt.Fprintf(b, "%s%s [%s] (%s) by %s", indent, p.ID, p.Track, p.Kind, p.Author)
+	preview := p.RevisionPreview()
+	if preview == "" && p.Truncated && p.Supersedes != "" && (p.Kind == core.KindDecision || p.Kind == core.KindProposal) {
+		// An older host may omit both the body and the preview.
+		preview = "Open the revised post"
+	}
+	if p.Supersedes != "" {
+		fmt.Fprintf(b, " [v%d supersedes %s]", p.Version, p.Supersedes)
+	}
+	fmt.Fprintf(b, " — %s", firstNonEmptyStr(preview, p.Title))
 	if p.SupersededBy != "" {
 		fmt.Fprintf(b, " [superseded by %s, current: %s]", p.SupersededBy, p.CurrentID)
 	}
 	b.WriteByte('\n')
-	if p.Summary != "" {
+	if preview != "" {
+		if p.Title != "" && !strings.HasPrefix(preview, p.Title) {
+			fmt.Fprintf(b, "%s  Title: %s\n", indent, p.Title)
+		}
+		fmt.Fprintf(b, "%s  Read full post: show %s\n", indent, p.ID)
+	} else if p.Summary != "" {
 		fmt.Fprintf(b, "%s  %s\n", indent, p.Summary)
 	}
 }

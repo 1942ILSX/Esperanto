@@ -1,6 +1,6 @@
 // Fetch neighbors independently so browsing replies never resets the post,
 // the Markdown selection, or the reader's scroll position.
-import {button, el, sentenceCase, timestamp} from './elements.js';
+import {button, el, postListing, sentenceCase, timestamp} from './elements.js';
 import {pageControls} from './pages.js';
 
 function threadRow(post, navigate) {
@@ -8,13 +8,15 @@ function threadRow(post, navigate) {
   const meta = el('div', 'thread-meta',
       el('span', 'mono small', post.id),
       el('span', 'tag kind', sentenceCase(post.kind || 'note')),
-      post.relation && el('span', 'tag ' + relationStyle, post.relation),
+      post.supersedes ? el('span', 'tag version', `v${post.version} · supersedes ${post.supersedes}`) :
+        post.relation && el('span', 'tag ' + relationStyle, post.relation),
       post.superseded_by && el('span', 'tag superseded', 'Superseded'),
       el('span', 'muted small', post.author || ''),
       timestamp(post.created_at, true));
   const row = button('', () => navigate('#post/' + post.id), null, 'thread-card plain');
-  row.append(meta, el('div', 'thread-title', post.title));
-  if (post.summary) row.append(el('div', 'thread-summary muted ellipsis', post.summary));
+  const {heading, detail} = postListing(post);
+  row.append(meta, el('div', 'thread-title', heading));
+  if (detail) row.append(el('div', 'thread-summary muted ellipsis', detail));
   return row;
 }
 

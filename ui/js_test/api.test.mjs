@@ -393,6 +393,7 @@ test('execute requires session, sends exact headers/body, and assigns request_id
     'X-Project-ID': 'proj_exec',
     'X-Esperanto-Page-Info': '1',
     'X-Esperanto-History': '1',
+    'X-Esperanto-Review-Context': 'preview',
   });
   assert.equal(fetchCalls[0].options.headers.Authorization, undefined);
   assert.deepEqual(JSON.parse(fetchCalls[0].options.body), {op: 'list', limit: 20});

@@ -216,6 +216,7 @@ type Post struct {
 	CreatedAt    string     `json:"created_at"`
 	Title        string     `json:"title"`
 	Summary      string     `json:"summary,omitempty"`
+	Preview      string     `json:"preview,omitempty"` // Compact body excerpt for revised decisions and proposals.
 	Kind         string     `json:"kind"`
 	Track        string     `json:"track"`
 	Body         string     `json:"body"`

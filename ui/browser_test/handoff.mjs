@@ -192,6 +192,18 @@ async function handoff(browser, env, server, viewport) {
   const track = page.locator('.track-card .history-entries');
   await track.getByText('Old plan').waitFor();
   await track.getByText('New plan').waitFor();
+
+  // Reproduce a saved revision with an obsolete inherited title.
+  const decision = command(env, ['post', '--kind', 'decision', '--title', 'Start', 'Start']).post;
+  const revisedText = 'Pause until reviewed. ' + 'Details. '.repeat(40) + 'End of decision.';
+  const revision = command(env, ['revise', decision.id, '--title', decision.title, revisedText]).post;
+  await page.evaluate(() => { location.hash = 'overview'; });
+  const row = page.locator(`#rows [data-id="${revision.id}"]`);
+  await row.waitFor();
+  assert.match(await row.locator('.row-title').textContent(), /^Pause until reviewed.*…$/);
+  assert.ok((await row.textContent()).includes('supersedes ' + decision.id));
+  await row.getByText('Read full post').click();
+  await reader.getByText(revisedText, {exact: true}).waitFor();
   assert.deepEqual(failures, []);
 }
 

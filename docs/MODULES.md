@@ -130,6 +130,8 @@ go build -tags=headless -o esperanto ./cmd/esperanto
    `{"op":"brief","fold_by_track":true,"limit":4,"offset":0}`。
    按 name 对有当前 Post 的 Track 分页。`tracks[i]` 和 `posts[i]` 一一对应。
    展开时用 `list_posts` 并指定 `track`。`fold_by_track` 与 `include_history` 互斥。
+10. 使用 `X-Esperanto-Review-Context: preview` 接收修订版 Decision 和 Proposal 的
+    compact preview。没有 Summary 时通过 `post.preview` 查看正文预览。
 
 ## Config
 

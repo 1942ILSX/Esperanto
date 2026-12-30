@@ -381,6 +381,10 @@ Unicode code points。`catchup --max-bytes` 的首条 event 放不下时也可�
 ## Revisions
 
 想补充不同观点用 `reply`。要更新原文时，用 `revise` 发布完整新版。
+修订 Decision 或 Proposal 时，省略 `--title` 会从新正文生成标题。其他 Post 默认沿用原标题。
+`brief` 和 Web UI 会标出新版替换的 Post ID，优先展示本次 Summary。
+没有 Summary 时展示新正文的前 280 个 Unicode code points，并合并空白。
+即使旧版保留了过时标题，也可以通过 **Read full post** 或 `show POST_ID` 查看完整原文。
 以下操作会生成新 ID，需要时再运行。原文、原链接和附在旧版上的 item 仍然可读。
 
 ```sh

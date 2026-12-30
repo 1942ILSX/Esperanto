@@ -10,6 +10,7 @@ import {
   el,
   hasPriorVerification,
   icon,
+  isDecisionKind,
   markdown,
   status,
   verificationBadge,
@@ -568,8 +569,13 @@ export function openComposeModal({
   const initialTrack = saved?.track || baseTrack;
   if (!trackOptions.includes(initialTrack)) trackOptions.unshift(initialTrack);
 
+  // Sending the previous takeaway would override the new body's default
+  // title and could present an obsolete decision as the current one.
+  const inheritMetadata = mode === 'revise' && !isDecisionKind(targetPost?.kind);
+  const initialTitle = inheritMetadata ? targetPost?.title || '' : '';
+  const initialSummary = inheritMetadata ? targetPost?.summary || '' : '';
   const titleInput = makeInput({
-    value: saved?.title ?? (mode === 'revise' ? targetPost?.title || '' : ''),
+    value: saved?.title ?? initialTitle,
     placeholder: 'Optional — derived from body if left blank',
   });
   const trackListId = 'track_list_' + Math.random().toString(36).slice(2, 7);
@@ -593,7 +599,7 @@ export function openComposeModal({
     makeSelect(REPLY_RELATIONS, saved?.relation || 'reply') : null;
 
   const summaryInput = makeInput({
-    value: saved?.summary ?? (mode === 'revise' ? targetPost?.summary || '' : ''),
+    value: saved?.summary ?? initialSummary,
     placeholder: 'Short one-line takeaway (optional)',
   });
 
@@ -691,8 +697,8 @@ export function openComposeModal({
   discardBtn.addEventListener('click', () => {
     if (inFlight || !draft.discard()) return;
     if (mode === 'revise' && targetPost) {
-      titleInput.value = targetPost.title || '';
-      summaryInput.value = targetPost.summary || '';
+      titleInput.value = initialTitle;
+      summaryInput.value = initialSummary;
       editor.setValue(targetPost.body || '');
       trackInput.value = baseTrack;
       kindSelect.value = targetPost.kind || 'note';
