@@ -394,9 +394,9 @@ Example:
 
 	"implement": `Usage: esperanto [--project NAME] implement ITEM_ID [flags]
 
-Record that a requested change has been implemented, independently of
-verification and resolution. Optionally attach a post ID or external evidence
-reference.
+Record a new implementation at the resulting item version. Reopen a resolved
+item first. Each submission requires a fresh verification, even if the
+evidence reference is unchanged. Previous checks remain in history.
 
 Flags:
   --evidence REF         Evidence post ID (Pxxxx) or external reference
@@ -416,8 +416,9 @@ Example:
 	"verify": `Usage: esperanto [--project NAME] verify ITEM_ID [flags]
 
 Mark an item as verified with required evidence (--evidence or --post).
-Verification records who checked what and never automatically resolves the
-item.
+Verification covers the current implementation, if any. Use --expected-version
+to check the item you read. A verification never automatically resolves an item.
+This is an ordinary check. The display name (--as) cannot prove Independent Review.
 
 Flags:
   --evidence REF         Required evidence post ID (Pxxxx) or external ref

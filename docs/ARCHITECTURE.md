@@ -93,6 +93,9 @@ SQLite 在 schema v2 中增加 `event_changes`，以 `events.seq` 为 primary ke
 首次创建时，按 project、seq、timestamp 和 item version 或 track name 核对旧
 request receipts，只提取公开字段并注明 snapshot。也会保留尚存的 item 和 track 状态。
 升级保留原有 event、receipt、generation 和 cursor。读取 history 不依赖 consumer。
+SQLite 使用 `events.seq` 和 `target_version` 关联 Implementation 与 Verification。
+旧版在 Verification 或 Resolution 之后提交的 Implementation 会使之前的相应结论失效。
+列表、queue、只读 export 和 doctor 使用同一套读取规则，原始 event 和 receipt 保留。
 多台机器通过 server 提交操作。live SQLite 文件只放在所属 host 的本地磁盘上。
 Windows 下的 `LockFileEx`、大小写碰撞、崩溃恢复与长路径已于 M54 实机验证；`doctor` 自动化 NTFS ACL 校验仍待实现。
 

@@ -91,6 +91,7 @@ async function handoff(browser, env, server, viewport) {
   assert.equal(item.recipient, 'Delta');
   const evidence = command(env, ['reply', item.post_id, '--kind', 'evidence', '找到了「对空」。']).post;
   command(env, ['respond', item.id, '--post', evidence.id]);
+  const build = command(env, ['implement', item.id, '--evidence', 'build-a']).item;
 
   await page.reload();
   await reader.getByText('Responded', {exact: true}).first().waitFor();
@@ -102,6 +103,19 @@ async function handoff(browser, env, server, viewport) {
   assert.equal(checked.status, 'RESPONDED');
   assert.equal(checked.verified, true);
   assert.equal(checked.evidence_id, evidence.id);
+  assert.equal(checked.verified_implementation_version, build.version);
+  assert.equal(checked.verification_kind, 'ordinary');
+  await reader.getByText('Ordinary verification.', {exact: false}).first().waitFor();
+  command(env, ['implement', item.id, '--evidence', 'build-b']);
+  await page.reload();
+  await reader.getByText('Needs re-verify', {exact: true}).first().waitFor();
+  const facts = reader.locator('.item-facts');
+  assert.match(await facts.innerText(), /Previous verification/i);
+  assert.ok((await facts.innerText()).includes('Implementation v' + build.version));
+  command(env, ['resolve', item.id, '--disposition', 'DEFER']);
+  await page.reload();
+  await reader.getByRole('button', {name: 'Reopen', exact: true}).waitFor();
+  assert.equal(await reader.getByRole('button', {name: 'Implemented', exact: true}).count(), 0);
 
   // Reverse the roles. The browser must preserve the draft across a reload
   // and leave verification to the requester on the CLI.

@@ -256,6 +256,21 @@ func formatShow(w io.Writer, res core.Result) error {
 	return err
 }
 
+func writeReviewContext(b *strings.Builder, it core.Item) {
+	if it.ImplementationVersion > 0 {
+		fmt.Fprintf(b, "Current implementation: v%d\n", it.ImplementationVersion)
+	}
+	if it.VerificationKind == core.VerificationOrdinary {
+		b.WriteString("Ordinary verification")
+		if it.VerifiedImplementationVersion > 0 {
+			fmt.Fprintf(b, " of implementation v%d", it.VerifiedImplementationVersion)
+		} else if it.ImplementationVersion > 0 {
+			b.WriteString(" with no linked implementation")
+		}
+		b.WriteString(". Reviewer independence is unconfirmed.\n")
+	}
+}
+
 func formatShowItem(w io.Writer, it core.Item, sourcePost *core.Post) error {
 	var b strings.Builder
 
@@ -316,6 +331,7 @@ func formatShowItem(w io.Writer, it core.Item, sourcePost *core.Post) error {
 			fmt.Fprintf(&b, "All evidence refs: %s\n", strings.Join(it.EvidenceIDs, ", "))
 		}
 	}
+	writeReviewContext(&b, it)
 	if it.Disposition != "" {
 		fmt.Fprintf(&b, "Disposition: %s", it.Disposition)
 		if it.ResolvedBy != "" {
@@ -683,6 +699,7 @@ func formatItemWrite(w io.Writer, res core.Result) error {
 		}
 		b.WriteByte('\n')
 	}
+	writeReviewContext(&b, it)
 	if it.Disposition != "" {
 		fmt.Fprintf(&b, "Disposition: %s\n", it.Disposition)
 	}

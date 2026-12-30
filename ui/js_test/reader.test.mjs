@@ -373,9 +373,9 @@ test('renderPostDetail keeps Responded, Implemented, Verified/Unverified, Dispos
   const btns2 = cards[1].querySelectorAll('.item-actions button');
   assert.deepEqual(
     btns2.map((b) => b.textContent),
-    ['Implemented', 'Verify', 'Reopen'],
+    ['Verify', 'Reopen'],
   );
-  btns2[2].click();
+  btns2[1].click();
   assert.equal(calls.onReopen[0].id, 'I0002');
 
   // Third card: Regression-reopened item shows Needs re-verify + Previous verification provenance.

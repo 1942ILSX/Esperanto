@@ -176,7 +176,11 @@ export function hasPriorVerification(item) {
 
 export function verificationBadge(item) {
   if (item?.verified) {
-    return verified();
+    const badge = verified();
+    const version = item.verified_implementation_version;
+    badge.title = (version ? 'Implementation v' + version + '. ' : '') +
+      'Ordinary verification. Reviewer independence is unconfirmed.';
+    return badge;
   }
   if (hasPriorVerification(item)) {
     return el('span', 'tag reverify', icon('refresh'), 'Needs re-verify');

@@ -21,10 +21,11 @@ const postSelectCols = `
 
 const itemSelectCols = `
 	id, post_id, author, created_at, updated_at, track, kind, body,
-	quote, anchor, recipient, claimant, status, response_id, response_ids_json,
+	quote, anchor, recipient, claimant, current_status, response_id, response_ids_json,
 	implemented, implemented_by, implemented_at, implemented_evidence,
-	verified, evidence_id, evidence_ids_json, verified_by, verified_at, verified_note,
-	disposition, note, resolved_by, resolved_at, version`
+	current_verified, evidence_id, evidence_ids_json, verified_by, verified_at, verified_note,
+	disposition, note, resolved_by, resolved_at, version,
+	implementation_version, verified_implementation_version, status`
 
 type readTx struct {
 	tx *sql.Tx
@@ -182,7 +183,7 @@ func (r *readTx) ListRelations(postID string) ([]core.Relation, error) {
 }
 
 func (r *readTx) GetItem(id string) (core.Item, bool, error) {
-	row := r.tx.QueryRow(`SELECT `+itemSelectCols+` FROM items WHERE id = ?`, id)
+	row := r.tx.QueryRow(`SELECT `+itemSelectCols+` FROM `+reviewItems+` WHERE id = ?`, id)
 	item, err := scanItem(row)
 	if errors.Is(err, sql.ErrNoRows) {
 		return core.Item{}, false, nil
@@ -205,7 +206,7 @@ func (r *readTx) ListItems(q core.ItemQuery) ([]core.Item, int, error) {
 		args = append(args, q.Track)
 	}
 	if q.Status != "" {
-		conds = append(conds, "status = ?")
+		conds = append(conds, "current_status = ?")
 		args = append(args, q.Status)
 	}
 	if q.Recipient != "" {
@@ -213,7 +214,7 @@ func (r *readTx) ListItems(q core.ItemQuery) ([]core.Item, int, error) {
 		args = append(args, q.Recipient)
 	}
 	if q.Claimant != "" {
-		conds = append(conds, "claimant = ?")
+		conds = append(conds, "claimant = ? AND current_status = status")
 		args = append(args, q.Claimant)
 	}
 	if q.Author != "" {
@@ -221,21 +222,21 @@ func (r *readTx) ListItems(q core.ItemQuery) ([]core.Item, int, error) {
 		args = append(args, q.Author)
 	}
 	if q.OpenOnly {
-		conds = append(conds, "status != ?")
+		conds = append(conds, "current_status != ?")
 		args = append(args, core.StatusResolved)
 	}
 	if q.UnverifiedOnly {
-		conds = append(conds, "verified = 0")
+		conds = append(conds, "current_verified = 0")
 	}
 
 	where := buildWhere(conds)
 
 	var total int
-	if err := r.tx.QueryRow(`SELECT count(*) FROM items`+where, args...).Scan(&total); err != nil {
+	if err := r.tx.QueryRow(`SELECT count(*) FROM `+reviewItems+where, args...).Scan(&total); err != nil {
 		return nil, 0, fmt.Errorf("count items: %w", err)
 	}
 
-	querySQL := `SELECT ` + itemSelectCols + ` FROM items` + where + ` ORDER BY rowid ASC`
+	querySQL := `SELECT ` + itemSelectCols + ` FROM ` + reviewItems + where + ` ORDER BY rowid ASC`
 	querySQL, pageArgs := appendPagination(querySQL, args, q.Limit, q.Offset)
 
 	rows, err := r.tx.Query(querySQL, pageArgs...)
@@ -259,6 +260,10 @@ func (r *readTx) ListItems(q core.ItemQuery) ([]core.Item, int, error) {
 }
 
 func (r *readTx) ListTracks() ([]core.Track, error) {
+	return r.listTracks(reviewItems)
+}
+
+func (r *readTx) listTracks(items string) ([]core.Track, error) {
 	rows, err := r.tx.Query(
 		`WITH post_stats(track, active_count) AS MATERIALIZED (
 			SELECT track, COUNT(CASE WHEN superseded_by = '' THEN 1 END)
@@ -267,8 +272,8 @@ func (r *readTx) ListTracks() ([]core.Track, error) {
 			GROUP BY track
 		),
 		item_stats(track, open_count) AS MATERIALIZED (
-			SELECT track, COUNT(CASE WHEN status != ? THEN 1 END)
-			FROM items
+			SELECT track, COUNT(CASE WHEN current_status != ? THEN 1 END)
+			FROM `+items+`
 			WHERE track != ''
 			GROUP BY track
 		),
@@ -657,6 +662,7 @@ func scanPosts(rows *sql.Rows) ([]core.Post, error) {
 
 func scanItem(s scanner) (core.Item, error) {
 	var item core.Item
+	var storedStatus string
 	var respJSON, evidJSON string
 	var implemented, verified int
 	err := s.Scan(
@@ -665,17 +671,24 @@ func scanItem(s scanner) (core.Item, error) {
 		&implemented, &item.ImplementedBy, &item.ImplementedAt, &item.ImplementedEvidence,
 		&verified, &item.EvidenceID, &evidJSON, &item.VerifiedBy, &item.VerifiedAt, &item.VerifiedNote,
 		&item.Disposition, &item.Note, &item.ResolvedBy, &item.ResolvedAt, &item.Version,
+		&item.ImplementationVersion, &item.VerifiedImplementationVersion, &storedStatus,
 	)
 	if err != nil {
 		return core.Item{}, err
 	}
 	item.Implemented = implemented != 0
 	item.Verified = verified != 0
+	if storedStatus != item.Status {
+		item.Claimant, item.Disposition, item.ResolvedBy, item.ResolvedAt = "", "", "", ""
+	}
 	if item.ResponseIDs, err = decodeStringSlice(respJSON); err != nil {
 		return core.Item{}, fmt.Errorf("decode item response_ids: %w", err)
 	}
 	if item.EvidenceIDs, err = decodeStringSlice(evidJSON); err != nil {
 		return core.Item{}, fmt.Errorf("decode item evidence_ids: %w", err)
+	}
+	if item.HasPriorVerification() {
+		item.VerificationKind = core.VerificationOrdinary
 	}
 	return item, nil
 }

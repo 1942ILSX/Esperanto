@@ -126,12 +126,15 @@ go build -tags=headless -o esperanto ./cmd/esperanto
    `X-Esperanto-Page-Info` 和 `compact`，保证旧 API v1 client 仍然能解析结果。
    `show` 的 item 带前 6 条 event。`thread` 在 `include_history` 时最多附上 6 次
    review 操作，`truncated` 表示尚有未列出的操作，Post 分页仍用 `more` 和 `offset`。
+
 9. `capabilities.fold_by_track` 为真时，可以发送
    `{"op":"brief","fold_by_track":true,"limit":4,"offset":0}`。
    按 name 对有当前 Post 的 Track 分页。`tracks[i]` 和 `posts[i]` 一一对应。
    展开时用 `list_posts` 并指定 `track`。`fold_by_track` 与 `include_history` 互斥。
-10. 使用 `X-Esperanto-Review-Context: preview` 接收修订版 Decision 和 Proposal 的
-    compact preview。没有 Summary 时通过 `post.preview` 查看正文预览。
+10. 使用 `X-Esperanto-Review-Context: 1` 接收 Item 的 `implementation_version`、
+    `verified_implementation_version` 和 `verification_kind`。compact 结果中，
+    没有 Summary 的修订版 Decision 和 Proposal 会返回 `post.preview`。
+    这些字段独立于 history header。旧 host 缺少相应字段时，读取新 Post 的原文再判断。
 
 ## Config
 
@@ -166,6 +169,8 @@ Backend 可以把 `home` 当作 storage namespace，也可以忽略它。只有
 `WriteTx.AppendEvent` 需要一起保存 `Event.Change`，并由 `ListEventsSince` 原样返回。
 对较大的 project，可在 `ReadTx` 实现 [core.HistoryReader](../core/history.go)
 加速按 item 或 track 的查询。没有这个 interface 时，core 会分页读取 event。
+保存 Item 时保留 Implementation 和 Verification 对应的 version，
+也可像 [SQLite Backend](../internal/sqlite/review_versions.go) 一样按 event 顺序推导。
 
 ### Optional maintenance
 

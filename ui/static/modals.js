@@ -1556,7 +1556,7 @@ export function openImplementModal({item, project, actor, signal = null, isSessi
   form.append(
     buildScopeBanner(project, actor, [{label: 'Item', value: item.id}]),
     makeItemBadges(item),
-    el('p', 'field-hint muted', 'Marks Implemented only. Verification and resolution stay separate.'),
+    el('p', 'field-hint muted', 'Records a new implementation. A fresh verification is needed even if you reuse the same evidence.'),
     errorBox,
     makeField('Evidence (post ID or ref)', evidenceInput),
     makeField('Note (optional)', noteInput),
@@ -1660,7 +1660,9 @@ export function openVerifyModal({item, project, actor, signal = null, isSessionC
   form.append(
     buildScopeBanner(project, actor, [{label: 'Item', value: item.id}]),
     makeItemBadges(item),
-    el('div', 'callout note', 'Marks Verified only. Does not close or resolve the item.'),
+    el('div', 'callout note',
+      item.implementation_version ? 'Checking implementation v' + item.implementation_version + '. ' : '',
+      'Ordinary verification leaves the item status unchanged. A display name cannot establish Independent Review.'),
     errorBox,
     makeField('Evidence (required post ID or ref)', evidenceInput),
     makeField('Note (optional)', noteInput),

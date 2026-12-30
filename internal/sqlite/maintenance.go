@@ -1179,10 +1179,14 @@ func collectDoctorStats(ctx context.Context, tx *sql.Tx) (backend.DoctorStats, e
 	if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM items`).Scan(&st.Items); err != nil {
 		return backend.DoctorStats{}, fmt.Errorf("count items: %w", err)
 	}
-	if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM items WHERE status != ?`, core.StatusResolved).Scan(&st.OpenItems); err != nil {
+	items, err := inspectionItems(ctx, tx)
+	if err != nil {
+		return backend.DoctorStats{}, err
+	}
+	if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM `+items+` WHERE current_status != ?`, core.StatusResolved).Scan(&st.OpenItems); err != nil {
 		return backend.DoctorStats{}, fmt.Errorf("count open items: %w", err)
 	}
-	if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM items WHERE verified = 0`).Scan(&st.UnverifiedItems); err != nil {
+	if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM `+items+` WHERE current_verified = 0`).Scan(&st.UnverifiedItems); err != nil {
 		return backend.DoctorStats{}, fmt.Errorf("count unverified items: %w", err)
 	}
 	if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM relations`).Scan(&st.Relations); err != nil {
@@ -1511,7 +1515,11 @@ func readExportHeader(ctx context.Context, tx *sql.Tx) (exportHeader, error) {
 	}
 
 	rtx := &readTx{tx: tx}
-	tracks, err := rtx.ListTracks()
+	items, err := inspectionItems(ctx, tx)
+	if err != nil {
+		return exportHeader{}, err
+	}
+	tracks, err := rtx.listTracks(items)
 	if err != nil {
 		return exportHeader{}, err
 	}
@@ -1661,7 +1669,11 @@ func streamJSONLRelations(ctx context.Context, tx *sql.Tx, enc *json.Encoder) er
 }
 
 func streamJSONLItems(ctx context.Context, tx *sql.Tx, enc *json.Encoder) error {
-	rows, err := tx.QueryContext(ctx, `SELECT `+itemSelectCols+` FROM items ORDER BY rowid ASC`)
+	items, err := inspectionItems(ctx, tx)
+	if err != nil {
+		return err
+	}
+	rows, err := tx.QueryContext(ctx, `SELECT `+itemSelectCols+` FROM `+items+` ORDER BY rowid ASC`)
 	if err != nil {
 		return fmt.Errorf("query items for export: %w", err)
 	}
@@ -1769,6 +1781,9 @@ func writeMarkdownItem(bw *errWriter, item core.Item) {
 		if item.ImplementedEvidence != "" {
 			bw.printf("- Implemented evidence: %s\n", escapeInlineHeading(item.ImplementedEvidence))
 		}
+		if item.ImplementationVersion > 0 {
+			bw.printf("- Implementation: v%d\n", item.ImplementationVersion)
+		}
 	} else {
 		bw.printf("- Implemented: no\n")
 	}
@@ -1802,6 +1817,16 @@ func writeMarkdownItem(bw *errWriter, item core.Item) {
 		}
 	} else {
 		bw.printf("- Verification: Unverified\n")
+	}
+	if item.VerificationKind == core.VerificationOrdinary {
+		bw.printf("- Ordinary verification")
+		if item.VerifiedImplementationVersion > 0 {
+			bw.printf(" of implementation v%d", item.VerifiedImplementationVersion)
+		}
+		if item.EvidenceID != "" {
+			bw.printf(" via %s", escapeInlineHeading(item.EvidenceID))
+		}
+		bw.printf(". Reviewer independence is unconfirmed.\n")
 	}
 	if item.Disposition != "" {
 		bw.printf("- Disposition: %s\n", escapeInlineHeading(item.Disposition))
@@ -1904,7 +1929,11 @@ func streamMarkdownItems(ctx context.Context, tx *sql.Tx, bw *errWriter) error {
 		return bw.err
 	}
 
-	rows, err := tx.QueryContext(ctx, `SELECT `+itemSelectCols+` FROM items ORDER BY rowid ASC`)
+	items, err := inspectionItems(ctx, tx)
+	if err != nil {
+		return err
+	}
+	rows, err := tx.QueryContext(ctx, `SELECT `+itemSelectCols+` FROM `+items+` ORDER BY rowid ASC`)
 	if err != nil {
 		return fmt.Errorf("query items for export: %w", err)
 	}

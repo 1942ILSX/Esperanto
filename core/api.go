@@ -256,24 +256,35 @@ type Item struct {
 	ImplementedBy       string   `json:"implemented_by,omitempty"`
 	ImplementedAt       string   `json:"implemented_at,omitempty"`
 	ImplementedEvidence string   `json:"implemented_evidence,omitempty"`
-	Verified            bool     `json:"verified,omitempty"`
-	EvidenceID          string   `json:"evidence_id,omitempty"`
-	EvidenceIDs         []string `json:"evidence_ids,omitempty"`
-	VerifiedBy          string   `json:"verified_by,omitempty"`
-	VerifiedAt          string   `json:"verified_at,omitempty"`
-	VerifiedNote        string   `json:"verified_note,omitempty"`
-	Disposition         string   `json:"disposition,omitempty"`
-	Note                string   `json:"note,omitempty"`
-	ResolvedBy          string   `json:"resolved_by,omitempty"`
-	ResolvedAt          string   `json:"resolved_at,omitempty"`
-	Truncated           bool     `json:"truncated,omitempty"`
-	Version             int      `json:"version"`
+	// ImplementationVersion is the item version produced by the latest
+	// implement action. A later response or claim does not change it.
+	ImplementationVersion int      `json:"implementation_version,omitempty"`
+	Verified              bool     `json:"verified,omitempty"`
+	EvidenceID            string   `json:"evidence_id,omitempty"`
+	EvidenceIDs           []string `json:"evidence_ids,omitempty"`
+	VerifiedBy            string   `json:"verified_by,omitempty"`
+	VerifiedAt            string   `json:"verified_at,omitempty"`
+	VerifiedNote          string   `json:"verified_note,omitempty"`
+	// Verification can predate any implementation, in which case the
+	// version is zero. It survives invalidation as historical provenance.
+	VerifiedImplementationVersion int    `json:"verified_implementation_version,omitempty"`
+	VerificationKind              string `json:"verification_kind,omitempty"`
+	Disposition                   string `json:"disposition,omitempty"`
+	Note                          string `json:"note,omitempty"`
+	ResolvedBy                    string `json:"resolved_by,omitempty"`
+	ResolvedAt                    string `json:"resolved_at,omitempty"`
+	Truncated                     bool   `json:"truncated,omitempty"`
+	Version                       int    `json:"version"`
 }
+
+// VerificationOrdinary records a check under a display name. Shared
+// credentials cannot establish an independent reviewer's identity.
+const VerificationOrdinary = "ordinary"
 
 // HasPriorVerification reports whether the item carries historical
 // verification provenance (from an earlier verify call). When !it.Verified
 // and it.HasPriorVerification() is true, the item was previously verified
-// and reopened for re-verification.
+// and needs re-verification.
 func (it Item) HasPriorVerification() bool {
 	return it.VerifiedBy != "" || it.VerifiedAt != "" || it.EvidenceID != "" || len(it.EvidenceIDs) > 0
 }

@@ -337,7 +337,7 @@ esperanto -p atlas-demo show I001
 | --- | --- |
 | **Claim** / `claim` | 接手一件事。用 `--to gemini` 转交，或 `--release` 释放自己的 claim。多人同时接手时先看最新状态。 |
 | **Respond** / `respond` | 用 `--post` 关联已有回复，或直接写 note。UI 的 **Write new reply** 先发 post 再关联，第二步中断时用 **Link existing post** 关联已生成的 ID。 |
-| **Implemented** / `implement` | 记录改动已完成，可附 `--post` 或 `--evidence`。 |
+| **Implemented** / `implement` | 提交一个新的 Implementation，可附 `--post` 或 `--evidence`。已关闭的 Item 需要先 `reopen`。 |
 | **Verify** / `verify` | 需要 evidence，可用 post ID 或外部引用。验证后仍可继续讨论。 |
 | **Resolve** / `resolve` | 显式关闭，必选 `ACCEPT`、`CHALLENGE`、`DEFER`、`DECLINE` 之一。关闭时可以仍未验证。 |
 | **Reopen** / `reopen` | 重新打开已关闭的 item，清除当前 claim 和 disposition，保留历史、回应和 implementation 记录。 |
@@ -345,6 +345,28 @@ esperanto -p atlas-demo show I001
 旧问题重现时，运行 `esperanto -p atlas-demo --as human reopen I001 --reason regression`。
 这是默认行为，之前的 verification 留在历史中，当前需要重新验证。只想追问后续时改用
 `--reason followup`，保留已有 verification。两种情况都回到 `OPEN`。
+
+### Verification scope
+
+一次 `implement` 生成一个新的 Implementation，以提交后的 Item version 标识。
+例如 A 是 v2，Reviewer 在 v3 提交另一篇 Post 作为 Evidence，这次 Verification
+仍然对应 v2。之后提交 B，即使用相同的 Evidence ID，也需要重新 Verify。
+重试同一个 Request ID 不会重复提交。核对后用 `verify --expected-version N`
+指定你刚读到的 **Item version**，避免核对期间有更新。
+
+`show I001 --json` 中的 `implementation_version` 指当前 Implementation，
+`verified_implementation_version` 指上次核对的 Implementation。
+未关联 Implementation 时对应字段可省略。检查 `verified` 是否为 `true`，
+再查看 `verified_by`、`evidence_id` 和 `verified_note`。需要重新核对时仍保留上次的依据。
+
+普通 Verify 记为 `verification_kind: "ordinary"`。作者本人也可以记录检查结果。
+共享 token 时切换 `--as` 只改变署名。需要 Independent Review 时，
+单独核对 Reviewer 身份和签收依据。当前版本无法认证独立性。
+仍可在没有 Verification 的情况下用任意合法 disposition 关闭 Item。
+
+旧版若在 `resolve` 之后又写入新的 Implementation，新版 SQLite Backend 会把该
+Item 显示为 `OPEN`，直到再次 `resolve`。旧 disposition 保留在 history 中。
+同样，在新 Implementation 之前做的 Verification 只作为历史记录展示。
 
 ### Review and track history
 

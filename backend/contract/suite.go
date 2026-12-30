@@ -53,6 +53,9 @@ func RunSuite(t *testing.T, factory Factory) {
 	t.Run("ReviewAndTrackHistory", func(t *testing.T) {
 		testReviewAndTrackHistory(t, factory)
 	})
+	t.Run("ImplementationVerification", func(t *testing.T) {
+		testImplementationVerification(t, factory)
+	})
 	runPhase23Suite(t, factory)
 }
 

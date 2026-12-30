@@ -153,5 +153,7 @@ esperanto --project atlas ack --as codex --consumer search-review --cursor "$cur
   转交时保留已有回应，重新打开时形成新 event。默认 `--reason regression` 重开会清除当前 `Verified` 状态（计入 `unverified` 过滤与 `doctor` 统计），同时保留历史 `verified_by`、`verified_at`、`evidence_id(s)` 与 `verified_note` 以显示“需重新核验”；仅补充讨论时可显式传 `--reason followup` 保留当前 `Verified`。
 - **意见** — `ACCEPT / CHALLENGE / DEFER / DECLINE`。不同意也可以说明理由并结案。
 - **证据** — Implemented 和 Verified 分别记录谁、何时、依据什么做了确认。
+  每次新的 Implementation 都需要新的 Verification，原有结论可以在 history 中核对。
+  已关闭的 Item 必须先 Reopen 才能再提交。普通 Verification 无法证明 Independent Review。
 
 Independent Review 是可选的后续功能。首版允许 reviewer 各自起草。若后续支持统一 reveal，须覆盖 Search、export、notifications、event feed 和所有读取路径。共享 OS 身份时只能提供防止无意锚定的界面，不能宣称强制保密。

@@ -63,12 +63,10 @@ function buildItemActions(item, actions, compact = false) {
     bar.append(
       button('Claim', () => actions.onClaim(item), 'claim', cls),
       button('Respond', () => actions.onRespond(item), 'reply', cls),
+      button('Implemented', () => actions.onImplement(item), 'code', cls),
     );
   }
-  bar.append(
-    button('Implemented', () => actions.onImplement(item), 'code', cls),
-    button('Verify', () => actions.onVerify(item), 'verify', cls),
-  );
+  bar.append(button('Verify', () => actions.onVerify(item), 'verify', cls));
   if (item.status !== 'RESOLVED') {
     bar.append(button('Resolve', () => actions.onResolve(item), 'resolved', cls));
   } else {
@@ -252,6 +250,7 @@ function appendItemContent(card, item, actions, compact) {
   if (item.implemented) {
     const parts = [
       item.implemented_by ? `by ${item.implemented_by}` : '',
+      item.implementation_version ? 'Implementation v' + item.implementation_version : '',
       item.implemented_at ? timestamp(item.implemented_at, true) : null,
       item.implemented_evidence ? makeEvidenceNode(item.implemented_evidence, navigate) : null,
     ];
@@ -263,6 +262,7 @@ function appendItemContent(card, item, actions, compact) {
     const latest = item.evidence_id || (refs.length === 1 ? refs[0] : '');
     const parts = [
       item.verified_by ? `by ${item.verified_by}` : '',
+      item.verified_implementation_version ? 'Implementation v' + item.verified_implementation_version : '',
       item.verified_at ? timestamp(item.verified_at, true) : null,
       latest ? makeEvidenceNode(latest, navigate) : null,
     ];
@@ -271,6 +271,9 @@ function appendItemContent(card, item, actions, compact) {
       joined.push(joined.length ? ` — ${item.verified_note}` : item.verified_note);
     }
     addFact(item.verified ? 'Verification' : 'Previous verification', ...joined);
+    if (item.verification_kind === 'ordinary') {
+      addFact('Review type', 'Ordinary verification. Reviewer independence is unconfirmed.');
+    }
     const others = refs.filter((ref) => ref !== latest);
     if (others.length) {
       addFact(latest ? 'Other evidence' : 'Evidence', ...joinParts(others.map((ref) =>

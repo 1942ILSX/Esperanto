@@ -301,9 +301,16 @@ func (h *handler) execute(w http.ResponseWriter, r *http.Request, principal stri
 	}
 	ctx := core.WithIdentity(r.Context(), principal)
 	result, err := h.config.Executor.Execute(ctx, req)
+	withReviewContext := single(r.Header, reviewContextHeader) == "1"
 	if err != nil {
 		var e *core.Error
 		if errors.As(err, &e) && e != nil {
+			if !withReviewContext && e.CurrentItem != nil {
+				cp := *e
+				item := legacyItem(*e.CurrentItem)
+				cp.CurrentItem = &item
+				e = &cp
+			}
 			respond(w, status(e.Code), failure{Error: e})
 		} else {
 			reject(w, core.ErrInternal, "Could not complete the operation.")
@@ -318,7 +325,7 @@ func (h *handler) execute(w http.ResponseWriter, r *http.Request, principal stri
 	// Extended readers opt in without changing the persisted result or
 	// the body that identifies a retried operation.
 	op := strings.ToLower(strings.TrimSpace(req.Op))
-	if single(r.Header, reviewContextHeader) != "preview" {
+	if !withReviewContext {
 		omitReviewContext(&result)
 	}
 	if single(r.Header, historyHeader) != "1" && op != core.OpHistory {

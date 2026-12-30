@@ -474,6 +474,9 @@ func (s *Service) handleImplement(tx WriteTx, req Request, actor, now string) (R
 		return Result{}, nil, err
 	}
 
+	if item.Status == StatusResolved {
+		return Result{}, nil, itemConflict(item, "reopen the resolved item before recording a new implementation")
+	}
 	evRef := firstNonEmpty(req.Evidence, req.PostID)
 	if matchesPostID(evRef) {
 		evRef = strings.ToUpper(evRef)
@@ -486,6 +489,10 @@ func (s *Service) handleImplement(tx WriteTx, req Request, actor, now string) (R
 	item.ImplementedBy = actor
 	item.ImplementedAt = now
 	item.ImplementedEvidence = evRef
+	// A repeated reference can point to changed work. Only a receipt replay
+	// represents the same submission. Retain the last check as history.
+	item.ImplementationVersion = item.Version + 1
+	item.Verified = false
 	if req.Note != "" {
 		item.Note = req.Note
 	}
@@ -535,6 +542,8 @@ func (s *Service) handleVerify(tx WriteTx, req Request, actor, now string) (Resu
 	}
 
 	item.Verified = true
+	item.VerifiedImplementationVersion = item.ImplementationVersion
+	item.VerificationKind = VerificationOrdinary
 	item.VerifiedBy = actor
 	item.VerifiedAt = now
 	item.EvidenceID = evRef
