@@ -23,8 +23,10 @@ func New() core.Plugin {
 	return core.Plugin{
 		Manifest: core.PluginManifest{
 			Name: Name, Title: "Research Enhancement", Version: 1,
-			Reads:       []string{"ref.list", "ref.show", "ref.history", "ref.used"},
-			Writes:      []string{"ref.add", "ref.revise", "ref.check"},
+			Reads: []string{"ref.list", "ref.show", "ref.history", "ref.used",
+				"baseline.list", "baseline.show", "baseline.history"},
+			Writes: []string{"ref.add", "ref.revise", "ref.check",
+				"baseline.add", "baseline.select", "baseline.clear"},
 			Attachments: []string{"ref.cite"},
 		},
 		Read: read, Write: write, Preview: preview,
@@ -42,8 +44,11 @@ func read(v core.PluginView, c core.PluginCall) (any, error) {
 	if q.Limit == 0 {
 		q.Limit = 20
 	}
-	if err := validateText(4096, q.ID, q.Query, q.Topic, q.Track, q.State); err != nil {
+	if err := validateText(4096, q.ID, q.Query, q.Topic, q.Track, q.State, q.Scope); err != nil {
 		return nil, err
+	}
+	if strings.HasPrefix(c.Action, "baseline.") {
+		return readBaseline(v, c.Action, q)
 	}
 	return readCards(v.Records, c.Action, q)
 }
@@ -52,10 +57,27 @@ func write(e core.PluginEdit, c core.PluginCall) (any, error) {
 	if c.Action == "ref.cite" {
 		return cite(e, c.Input)
 	}
+	if strings.HasPrefix(c.Action, "baseline.") {
+		return writeBaseline(e, c)
+	}
 	return writeCard(e, c)
 }
 
 func preview(v core.PluginView, req core.Request, res core.Result) (any, error) {
+	if req.Op == core.OpBrief {
+		values := map[string]any{}
+		baseline, err := baselineOverview(v, req.Track)
+		if err != nil {
+			return nil, err
+		}
+		if baseline != nil {
+			values["baselines"] = baseline
+		}
+		if len(values) == 0 {
+			return nil, nil
+		}
+		return values, nil
+	}
 	if req.Op == core.OpShow && res.Post != nil {
 		page, err := citationsFor(v.Records, core.PluginQuery{Tag: res.Post.ID, Limit: 50})
 		if err != nil || page.Total == 0 {
@@ -115,6 +137,7 @@ func revision(r core.PluginRecord) Revision { return Revision{r.ID, r.Version, r
 
 // Query is the common paging and search input for research reads.
 type Query struct {
+	Scope  string `json:"scope,omitempty"`
 	ID     string `json:"id,omitempty"`
 	Track  string `json:"track,omitempty"`
 	Topic  string `json:"topic,omitempty"`
