@@ -1,5 +1,8 @@
 import {button, el, markdown} from './elements.js';
+import {openBaselines} from './baselines.js';
+import {openLedger} from './ledger.js';
 import {actions, facts, field, pager, pluginPanel} from './plugin-panel.js';
+import {openProfile} from './profile.js';
 
 const refID = (r) => r.id + '@v' + r.version;
 const stamp = (r) => [r.actor, r.time].filter(Boolean).join(' · ');
@@ -25,31 +28,75 @@ function attachImport(form, failure) {
   upload.accept = '.md,.markdown,.txt,text/markdown,text/plain';
   const label = el('label', 'field', 'Import Markdown (optional, up to 256 KiB)', upload);
   form.prepend(label);
+  // If the user replaces an import, follow the new file name only in
+  // fields that still contain an automatically supplied default.
+  const defaults = ['title', 'sources'].map((name) => form.elements.namedItem(name));
+  const automatic = new Set();
+  for (const input of defaults) input.addEventListener('input', () => automatic.delete(input));
+  let generation = 0;
   upload.addEventListener('change', async () => {
+    const current = ++generation;
     const file = upload.files[0];
-    if (!file) return;
     const submit = form.querySelector('button[type="submit"]');
-    submit.disabled = true;
+    submit.disabled = Boolean(file);
+    if (!file) return;
     try {
       if (file.size > 256 * 1024) throw new Error('Choose a file up to 256 KiB.');
       const body = new TextDecoder('utf-8', {fatal: true}).decode(await file.arrayBuffer());
-      if (upload.files[0] !== file) return;
+      if (!form.isConnected || current !== generation || upload.files[0] !== file) return;
       form.elements.namedItem('body').value = body;
-      form.elements.namedItem('title').value ||= file.name;
-      form.elements.namedItem('sources').value ||= file.name;
+      for (const input of defaults) {
+        if (input.value && !automatic.has(input)) continue;
+        input.value = file.name;
+        automatic.add(input);
+      }
     } catch (err) {
-      failure(err);
+      if (form.isConnected && current === generation) failure(err);
     } finally {
-      if (upload.files[0] === file) submit.disabled = false;
+      if (current === generation) submit.disabled = false;
     }
   });
 }
 
 export function openResearch(options) {
-  const {show, load, edit, post} = pluginPanel({...options, name: 'research', title: 'Research Enhancement'});
-  const track = options.track || '';
+  const panel = pluginPanel({...options, name: 'research', title: 'Research Enhancement'});
+  const {show, load, edit, post} = panel;
+  let track = options.sourcePost?.track || options.track || '';
+  const names = (options.tracks || []).map((t) => typeof t === 'string' ? t : t.name);
+  const tracks = [...new Set([...names, track].filter(Boolean))];
   const limit = 10;
-  const tabs = () => actions(button('Reference Library', () => library(), 'bookmark', 'subtle small'));
+  const sections = [
+    ['ref', 'Reference Library', 'bookmark'],
+    ['baseline', 'Baselines', 'decision'],
+    ['ledger', 'Ledger', 'reviews'],
+    ['profile', 'Track profile', 'track'],
+  ];
+
+  function tabs(active = 'ref', selected = track) {
+    track = selected;
+    return actions(...sections.map(([key, label, glyph]) => {
+      const tab = button(label, () => open(key), glyph, active === key ? 'primary small' : 'subtle small');
+      tab.setAttribute('aria-pressed', String(active === key));
+      return tab;
+    }));
+  }
+
+  function open(section, sourcePost) {
+    const view = {...panel, tabs, filters, track, tracks, limit, stamp, link, add, back, card: detail};
+    switch (section) {
+      case 'baseline':
+        openBaselines(view);
+        break;
+      case 'ledger':
+        openLedger(view, sourcePost);
+        break;
+      case 'profile':
+        openProfile(view);
+        break;
+      default:
+        library();
+    }
+  }
 
   function library(query = {}, offset = 0) {
     const reload = () => library(query, offset);
@@ -94,13 +141,31 @@ export function openResearch(options) {
           el('p', 'muted small', refID(card) + ' · ' + stamp(card)), el('h3', '', card.title),
           facts(card, [['topic', 'Topic'], ['summary', 'Summary'], ['sources', 'Sources'],
             ['conditions', 'Conditions'], ['limitations', 'Limitations'], ['external', 'External file'],
-            ['availability', 'Last known'], ['checked_at', 'Checked at']]),
+            ['availability', 'Last known availability'], ['checked_at', 'Checked at']]),
+          current === card.version && card.external &&
+            actions(button('Report file availability', () => reportFile(card, reload), 'check', 'subtle small')),
           card.body && markdown(card.body),
           el('h4', '', id.includes('@') ? 'Posts citing this revision' : 'Posts citing this card'),
           actions(...backlinks.entries.map((c) => post(c.post_id,
               c.post_id + ' · ' + c.track + ' · v' + c.version))),
           pager(backlinks, (n) => detail(id, previous, n)));
     }, previous);
+  }
+
+  function reportFile(card, previous) {
+    edit({heading: 'Report file availability · ' + refID(card), action: 'ref.check',
+      description: 'Record your own check of “' + card.external +
+        '”. This saves a new revision. The file stays closed and no contents are uploaded.',
+      fields: [['availability', 'Last known availability', ['', 'available', 'unavailable']]],
+      before: (form) => {
+        const select = form.querySelector('select');
+        select.required = true;
+        select.querySelector('option').textContent = 'Choose availability';
+      },
+      prepare: ({availability}) => ({
+        id: card.id, expected_version: card.version, external: card.external, availability,
+      }),
+      save: 'Save availability', back: previous, done: (result) => detail(result.id)});
   }
 
   function editCard(card, previous) {
@@ -119,5 +184,6 @@ export function openResearch(options) {
   }
 
   if (options.card) detail(options.card);
-  else library();
+  else if (options.sourcePost) open('ledger', options.sourcePost);
+  else open(options.section);
 }

@@ -366,6 +366,9 @@ export function renderPostDetail({container, tools, titleEl, data, state, action
     authorRow,
   );
 
+  if (actions.onLedger) {
+    head.append(button('Add to ledger', () => actions.onLedger(post), 'bookmark', 'subtle small'));
+  }
   if (data.cards?.length) {
     const links = el('div', 'refs-row', el('span', 'muted small', 'Cards:'));
     for (const card of data.cards) {

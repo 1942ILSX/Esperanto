@@ -94,3 +94,32 @@
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 3;
 }
+
+.research-summary {
+  border-left: 3px solid var(--line-strong);
+  display: grid;
+  gap: 6px;
+  grid-template-columns: minmax(0, 1fr);
+  margin: 10px var(--row-padding);
+  overflow-wrap: anywhere;
+  padding: 4px 12px;
+}
+
+.track-card .research-summary {
+  margin: 4px 0;
+}
+
+.research-summary p {
+  margin: 0;
+}
+
+.research-summary button,
+.refs-row button {
+  color: var(--link);
+  height: auto;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  padding: 3px 0;
+  text-align: left;
+  white-space: normal;
+}

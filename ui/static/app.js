@@ -349,10 +349,10 @@ function enabledPlugin(name) {
   return state.plugins.some((p) => p.name === name && p.enabled && p.available && p.protocol === 1);
 }
 
-function researchPanel(card) {
+function researchPanel(card, section = 'ref', sourcePost = null) {
   closeNavDrawer();
   openResearch({
-    actor: state.actor, signal: state.sessionAbort.signal, card,
+    actor: state.actor, signal: state.sessionAbort.signal, card, section, sourcePost, tracks: state.tracks,
     track: state.listView === 'track' ? state.listArg : '',
     onChange: refreshCurrent, onPost: (id) => navigate('#post/' + id), onAuthError: handleError,
   });
@@ -661,6 +661,8 @@ async function renderOverview(token) {
       postRow: makePostRow,
       compose: openNewPost,
     }));
+    const research = researchSummary(briefRes);
+    if (research) rowsEl.prepend(research);
     markSelectedRows();
   } catch (err) {
     if (err?.name === 'AbortError' || token !== state.routeToken || epoch !== state.sessionEpoch) return;
@@ -957,7 +959,38 @@ function recordHistory(query, initial) {
   }, initial);
 }
 
-function trackCard(trackName) {
+function researchSummary(brief, track = '') {
+  const research = brief?.extensions?.research;
+  if (!research) return null;
+  const {baselines, ledger, profile} = research;
+  const panel = el('div', 'research-summary');
+  const open = (section) => () => researchPanel(null, section);
+  const label = (text, section) => button(text, open(section), null, 'plain small');
+  if (profile?.objective) panel.append(el('strong', '', profile.objective));
+  if (baselines) {
+    for (const [title, slot] of [['Release', baselines.release], ['Research', baselines.research]]) {
+      if (!slot) continue;
+      const item = slot.baseline;
+      const origin = slot.inherited ? 'Project default' : slot.scope === 'track' ? track : '';
+      const detail = [item?.revision, item?.protocol, item?.dataset, slot.reason].filter(Boolean);
+      panel.append(el('div', '',
+          label([title, item ? item.id + ' · ' + item.title : 'Unknown', origin].filter(Boolean).join(' · '), 'baseline'),
+          detail.length && el('p', 'muted small', detail.join(' · ')) || null));
+    }
+  }
+  panel.append(el('div', 'plugin-actions',
+      label('Baselines', 'baseline'),
+      label('Ledger · ' + (ledger?.total ?? 0), 'ledger'),
+      track ? label('Track profile', 'profile') : null));
+  for (const entry of ledger?.entries || []) {
+    panel.append(el('p', 'small',
+        el('strong', '', entry.status === 'REOPENED' ? 'Reopened' : entry.verdict),
+        ' · ' + entry.topic + ' · ' + entry.conditions));
+  }
+  return panel;
+}
+
+function trackCard(trackName, brief) {
   const meta = state.tracks.find((t) => t.name === trackName) || {name: trackName};
   return el('div', 'info-card track-card',
     el('div', 'info-card-top',
@@ -973,6 +1006,7 @@ function trackCard(trackName) {
       })), 'settings', 'subtle small')),
     meta.state ? el('div', 'tag-row', el('span', 'tag kind', meta.state)) : null,
     meta.next_step ? el('p', 'muted', `Next step: ${meta.next_step}`) : null,
+    researchSummary(brief, trackName),
     recordHistory({track: trackName}));
 }
 
@@ -1093,9 +1127,11 @@ async function renderResults(token, query) {
       if (!current()) throw new DOMException('Page changed', 'AbortError');
       return executeInSession(request);
     };
-    const [page, metadata] = await Promise.all([
+    const [page, metadata, brief] = await Promise.all([
       readPage(send, query, state.page),
       query.track ? send({op: 'list_tracks'}) : null,
+      query.track && enabledPlugin('research') ?
+        send({op: 'brief', track: query.track, actor: state.actor}).catch(() => null) : null,
     ]);
     if (!current()) return;
     state.page = page.current;
@@ -1120,7 +1156,7 @@ async function renderResults(token, query) {
     });
     if (pager) filters.append(pager);
     const contents = [];
-    if (query.track) contents.push(trackCard(query.track));
+    if (query.track) contents.push(trackCard(query.track, brief));
     if (!page.records.length) {
       contents.push(emptyResults(query));
     } else if (query.fold_by_track) {
@@ -1270,6 +1306,7 @@ async function loadPostDetail(id, token) {
       actions: {
         ...buildReaderActions(),
         onCard: researchPanel,
+        onLedger: enabledPlugin('research') ? (post) => researchPanel(null, 'ledger', post) : null,
         // Keep slow or oversized threads independent from the requested post.
         async readThread(history, position) {
           const current = () => token === state.detailToken && epoch === state.sessionEpoch;

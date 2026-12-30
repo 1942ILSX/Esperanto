@@ -21,6 +21,7 @@ const (
 	pageInfoHeader      = "X-Esperanto-Page-Info"
 	historyHeader       = "X-Esperanto-History"
 	reviewContextHeader = "X-Esperanto-Review-Context"
+	pluginHeader        = "X-Esperanto-Plugins"
 
 	api         = "/api/v1/"
 	maxRequest  = 1 << 20

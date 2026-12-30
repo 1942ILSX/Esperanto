@@ -19,6 +19,9 @@ const topLevelHelp = `esperanto [--project NAME] COMMAND [options]
   ui                     Open the Web UI for the selected project
   serve                  Host a local project for other clients
   ref list               Browse the Reference Library (research plugin)
+  baseline show          Read release and research selections
+  ledger list            Find prior hypotheses, verdicts and retry conditions
+  profile show           Read the research profile for a track
   plugin list            View or configure optional project plugins
   connect NAME URL       Save a server alias for this user
 
@@ -36,6 +39,54 @@ const topLevelHelp = `esperanto [--project NAME] COMMAND [options]
 `
 
 var commandHelps = map[string]string{
+	"baseline": `Usage: esperanto -p NAME baseline show [B0001 | --track NAME]
+       esperanto -p NAME baseline list [--query TEXT] [--limit N] [--offset N]
+       esperanto -p NAME baseline add --title TEXT [fields]
+       esperanto -p NAME baseline select B0001 SCOPE --reason TEXT --expected-version N
+       esperanto -p NAME baseline clear SCOPE --reason TEXT --expected-version N
+       esperanto -p NAME baseline history SCOPE [--limit N] [--offset N]
+
+Enable with plugin enable research. SCOPE is exactly one of --release,
+--default or --track NAME. Read baseline show before changing a selection.
+Pass the version of that selection, including when a track inherits the
+project default. A conflict (exit 4) requires a fresh read. Clear removes
+a selection and lets a track inherit the project default again.
+
+Add fields: --revision TEXT, --digest TEXT, --protocol TEXT, --dataset TEXT,
+--result TEXT and --post POST_ID. Missing measurements stay unknown.
+Recording a baseline never selects it or promotes it to a release.
+Use --json for structured output and --request-id ID to retry a write.
+`,
+	"ledger": `Usage: esperanto -p NAME ledger list [filters]
+       esperanto -p NAME ledger search QUERY [filters]
+       esperanto -p NAME ledger show L0001[@v1]
+       esperanto -p NAME ledger history L0001 [--limit N] [--offset N]
+       esperanto -p NAME ledger add --from POST_ID [fields]
+       esperanto -p NAME ledger revise L0001 --expected-version N --change-reason TEXT [fields]
+       esperanto -p NAME ledger reopen L0001 --expected-version N --change-reason TEXT
+                     [--from POST_ID] [--evidence TEXT]
+
+Enable with plugin enable research. Add requires --topic TEXT, --hypothesis TEXT,
+--conditions TEXT, --verdict REFUTED|NULL|CLOSED, --reason TEXT, --retry-when TEXT,
+and a source. Use --from POST_ID for an exact report, or supply --track NAME
+and --evidence TEXT. Revise changes only supplied fields and appends a revision.
+Reopen keeps the prior verdict visible for context.
+
+Filters: --track NAME, --topic TEXT, --verdict VALUE, --state RECORDED|REOPENED,
+--limit 1..100 and --offset N. Use --query TEXT on list or search QUERY.
+Use --json for structured output and --request-id ID to retry a write.
+`,
+	"profile": `Usage: esperanto -p NAME profile show --track NAME
+       esperanto -p NAME profile history --track NAME [--limit N] [--offset N]
+       esperanto -p NAME profile set --track NAME [--expected-version N] [fields]
+
+Enable with plugin enable research. Set --objective TEXT, --hypothesis TEXT,
+--protocol TEXT or --card R0001[@v1] (repeatable). Cards are pinned to the
+specified revision or the current one. Use --clear-cards to remove all links.
+Omitted fields keep their previous values. On create, omit --expected-version
+or use 0. For updates, pass the version from profile show.
+Use --json for structured output and --request-id ID to retry a write.
+`,
 	"ref": `Usage: esperanto -p NAME ref list [--topic NAME] [--query TEXT]
        esperanto -p NAME ref show R0001[@v1] [--track NAME]
        esperanto -p NAME ref history R0001
@@ -65,8 +116,9 @@ and reuse --request-id ID with the same input after an interrupted write.
 
 Share a new post on the selected project. This is the only command that
 initializes a new local project database if it does not yet exist (unless
-non-blank --cites, --supports, or --challenges is given). Pass "-" as TEXT to
-read Markdown verbatim from stdin (up to 256 KiB).
+non-blank --cites, --supports, or --challenges is given). A card citation
+requires an existing project with the research plugin enabled. Pass "-" as
+TEXT to read Markdown verbatim from stdin (up to 256 KiB).
 
 Flags:
   --title TEXT           Optional headline (defaults to first line of body)
@@ -171,6 +223,8 @@ Flags:
 Output:
   Text: full post or item details with relations and status badges.
   JSON: schema_version=1 result with post (and relations/items/backlinks) or item.
+        Cite a card with post --card ID. Check extensions.research.entries on
+        show for the pinned version and current_version of each citation.
 
 Example:
   esperanto --project atlas show P0002 --json
@@ -224,6 +278,8 @@ Output:
         Needs You, Waiting, and Recent Posts.
   JSON: schema_version=1 result with tracks, recent_decisions, needs_you,
         waiting, and posts. Check kind to distinguish proposals from decisions.
+  Research plugin: extensions.research can include baselines, the track
+        profile and a ledger preview. Use ledger list for the full query.
   Folded: tracks[i].count counts active posts, posts[i] is the latest one.
           total, offset and more refer to tracks. Expand with posts --track NAME.
 

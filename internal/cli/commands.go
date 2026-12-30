@@ -45,7 +45,7 @@ var postCommonFlagSpecs = []flagSpec{
 
 func commandFlagSpecs(cmd string) ([]flagSpec, bool) {
 	switch cmd {
-	case "ref":
+	case "ref", "baseline", "ledger", "profile":
 		return researchFlags(cmd), true
 	case "plugin":
 		return withGlobalSpecs(flagSpec{name: "input", kind: flagString}), true
@@ -601,7 +601,13 @@ func requirePositiveIfSet(p *parsedArgs, names ...string) error {
 
 func (a *App) buildCoreRequest(cmd string, p *parsedArgs) (req core.Request, ref config.ProjectRef, err error) {
 	req.Compact = p.boolVal("compact")
-	if err := requirePositiveIfSet(p, "expected-version", "limit", "depth", "max-bytes"); err != nil {
+	// A missing Track profile has version zero, so creation may pin that state.
+	if cmd != "profile" {
+		if err := requirePositiveIfSet(p, "expected-version"); err != nil {
+			return req, ref, err
+		}
+	}
+	if err := requirePositiveIfSet(p, "limit", "depth", "max-bytes"); err != nil {
 		return req, ref, err
 	}
 	pos := p.positionals
@@ -614,7 +620,7 @@ func (a *App) buildCoreRequest(cmd string, p *parsedArgs) (req core.Request, ref
 	var hasRespondNote bool
 
 	switch cmd {
-	case "ref":
+	case "ref", "baseline", "ledger", "profile":
 		req, err = a.researchRequest(cmd, p)
 		if err != nil {
 			return req, ref, err
@@ -919,7 +925,7 @@ func (a *App) buildCoreRequest(cmd string, p *parsedArgs) (req core.Request, ref
 		return req, ref, invalidArgf("unknown command %q", cmd)
 	}
 
-	if p.has("card") {
+	if p.has("card") && (req.Op == core.OpPost || req.Op == core.OpReply || req.Op == core.OpRevise) {
 		req.Plugin = pluginCall("research", "ref.cite", map[string][]string{"cards": p.sliceVal("card")})
 	}
 	ref, err = a.resolveProjectRef(p)

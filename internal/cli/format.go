@@ -98,6 +98,9 @@ func formatProjects(w io.Writer, res ProjectsResult, jsonMode bool) error {
 }
 
 func formatResult(w io.Writer, rctx renderContext, res core.Result, jsonMode bool) error {
+	if err := checkResearchResult(rctx.req, res); err != nil {
+		return err
+	}
 	if jsonMode {
 		return writeJSON(w, res)
 	}
@@ -119,7 +122,16 @@ func formatResult(w io.Writer, rctx renderContext, res core.Result, jsonMode boo
 	case core.OpPlugins, core.OpPluginSet:
 		return formatPlugins(w, res)
 	case core.OpPluginRead, core.OpPluginWrite:
-		return formatExtension(w, rctx.req.Plugin.Name, res.Extensions[rctx.req.Plugin.Name])
+		call := rctx.req.Plugin
+		if call == nil {
+			return invalidArgf("missing plugin action")
+		}
+		data := res.Extensions[call.Name]
+		if len(data) == 0 || string(data) == "null" {
+			_, err := fmt.Fprintf(w, "%s %s completed without a result.\n", call.Name, call.Action)
+			return err
+		}
+		return formatExtension(w, call.Name, data)
 	case core.OpPost, core.OpReply, core.OpRevise:
 		return formatPostWrite(w, res)
 	case core.OpShow:

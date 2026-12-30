@@ -13,8 +13,6 @@ import (
 	"github.com/1942ILSX/Esperanto/core"
 )
 
-const pluginHeader = "X-Esperanto-Plugins"
-
 const retryHint = "server unreachable or response interrupted; if this was a write, retry with the same --request-id"
 
 var _ core.Executor = (*Client)(nil)
