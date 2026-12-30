@@ -2006,8 +2006,15 @@ func (t *memTx) ListItems(q ItemQuery) ([]Item, int, error) {
 }
 
 func (t *memTx) ListTracks() ([]Track, error) {
+	counts := make(map[string]int)
+	for _, p := range t.s.posts {
+		if p.SupersededBy == "" {
+			counts[p.Track]++
+		}
+	}
 	var out []Track
 	for _, tr := range t.s.tracks {
+		tr.Count = counts[tr.Name]
 		out = append(out, tr)
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })

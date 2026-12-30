@@ -70,6 +70,7 @@ const state = {
   listView: 'overview',
   listArg: '',
   page: null,
+  foldByTrack: false,
   postsIncludeHistory: false,
   reviewsFilter: 'open',
   trackFilter: 'active',
@@ -187,6 +188,7 @@ function returnToSignIn(message = '') {
   state.listView = 'overview';
   state.listArg = '';
   state.page = null;
+  state.foldByTrack = false;
   state.postsIncludeHistory = false;
   state.reviewsFilter = 'open';
   state.trackFilter = 'active';
@@ -595,7 +597,22 @@ function showLoading(rowsEl) {
 
 async function renderOverview(token) {
   byId('view-title').textContent = 'Overview';
-  byId('filters').replaceChildren();
+  const filters = byId('filters');
+  filters.replaceChildren();
+  if (state.session.capabilities?.fold_by_track) {
+    const select = (fold) => {
+      state.foldByTrack = fold;
+      state.page = null;
+      renderOverview(++state.routeToken);
+    };
+    filters.append(
+      makeChip('Recent', !state.foldByTrack, () => select(false)),
+      makeChip('Fold by track', state.foldByTrack, () => select(true)),
+    );
+    if (state.foldByTrack) {
+      return renderResults(token, {op: 'brief', fold_by_track: true});
+    }
+  }
   const rowsEl = byId('rows');
   showLoading(rowsEl);
   state.activeRowIndex = -1;
@@ -972,7 +989,62 @@ async function renderSearchView(query, token) {
   return renderResults(token, {op: 'search', query, include_history: state.searchIncludeHistory});
 }
 
+// Each expanded track pages its own active posts. Keep this position local
+// to the section so it never moves the outer track page or a Catchup cursor.
+function foldedTrack(track, initial, send) {
+  let latest = initial;
+  const rows = el('div', '', makePostRow(latest));
+  if (track.count === 1) return makeSection(track.name, track.count, [rows]);
+
+  let expanded = false;
+  const toggle = button('Expand', () => {
+    if (expanded) {
+      rows.replaceChildren(makePostRow(latest));
+      setExpanded(false);
+    } else {
+      load();
+    }
+  }, null, 'small plain');
+  function setExpanded(value) {
+    expanded = value;
+    toggle.textContent = value ? 'Collapse' : 'Expand';
+    toggle.setAttribute('aria-label', toggle.textContent + ' ' + track.name);
+    toggle.setAttribute('aria-expanded', String(value));
+  }
+  async function load(position) {
+    if (toggle.disabled) return;
+    toggle.disabled = true;
+    rows.setAttribute('aria-busy', 'true');
+    try {
+      const page = await readPage(send, {op: 'list_posts', track: track.name}, position);
+      if (!rows.isConnected) return;
+      // Another writer can revise or move the head between the overview
+      // and expansion. Never restore an old revision when collapsing.
+      if (!page.records.length) return refreshList();
+      if (!page.offset) latest = page.records[0];
+      section.querySelector('.section-count').textContent = String(page.result.total);
+      const pager = pageControls(page, load, track.name + ' post pages');
+      rows.replaceChildren(...(pager ? [pager] : []), ...page.records.map(makePostRow));
+      setExpanded(true);
+      if (position) rows.querySelector('.row-card')?.focus();
+    } catch (err) {
+      if (err?.name === 'AbortError' || !rows.isConnected) return;
+      handleError(err, rows);
+      setExpanded(true);
+    } finally {
+      toggle.disabled = false;
+      rows.removeAttribute('aria-busy');
+    }
+  }
+  setExpanded(false);
+  const section = makeSection(track.name, track.count, [rows], toggle);
+  return section;
+}
+
 function emptyResults(query) {
+  if (query.fold_by_track) {
+    return el('p', 'muted empty-inline', 'No tracks with current posts.');
+  }
   if (query.track) {
     return el('p', 'muted empty-inline', query.op === 'list_items' ?
       'No items on this track.' : 'No posts on this track yet.');
@@ -1029,6 +1101,8 @@ async function renderResults(token, query) {
     if (query.track) contents.push(trackCard(query.track));
     if (!page.records.length) {
       contents.push(emptyResults(query));
+    } else if (query.fold_by_track) {
+      contents.push(...page.records.map((track, i) => foldedTrack(track, page.result.posts[i], send)));
     } else {
       if (query.op === 'search' && !pager) {
         const count = page.result.total ?? page.records.length;

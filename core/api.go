@@ -193,6 +193,9 @@ type Request struct {
 	Filter          string   `json:"filter,omitempty"`
 	Status          string   `json:"status,omitempty"`
 	IncludeHistory  bool     `json:"include_history,omitempty"`
+	// FoldByTrack pages brief by nonempty track. Posts[i] is the newest
+	// active post on Tracks[i], and Total counts tracks, not posts.
+	FoldByTrack bool `json:"fold_by_track,omitempty"`
 	// Compact shortens secondary post and review lists. The target stays intact.
 	Compact  bool   `json:"compact,omitempty"`
 	Depth    int    `json:"depth,omitempty"`

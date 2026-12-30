@@ -108,6 +108,7 @@ export function sessionCapabilities(session) {
     ...(session.capabilities.thread_pages === true && {thread_pages: true}),
     ...(session.capabilities.review_queues === true && {review_queues: true}),
     ...(session.capabilities.history === true && {history: true}),
+    ...(session.capabilities.fold_by_track === true && {fold_by_track: true}),
   };
 }
 

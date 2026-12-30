@@ -330,7 +330,7 @@ func (h *handler) execute(w http.ResponseWriter, r *http.Request, principal stri
 			}
 		}
 	}
-	if single(r.Header, pageInfoHeader) != "1" && !req.Compact && op != core.OpHistory {
+	if single(r.Header, pageInfoHeader) != "1" && !req.Compact && !req.FoldByTrack && op != core.OpHistory {
 		result.ItemTotal = 0
 		result.NeedsYouTotal = 0
 		result.WaitingTotal = 0

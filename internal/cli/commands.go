@@ -71,6 +71,9 @@ func commandFlagSpecs(cmd string) ([]flagSpec, bool) {
 		), true
 	case "brief":
 		return withGlobalSpecs(
+			flagSpec{name: "fold-by-track", kind: flagBool},
+			flagSpec{name: "limit", kind: flagInt},
+			flagSpec{name: "offset", kind: flagInt},
 			flagSpec{name: "compact", kind: flagBool},
 			flagSpec{name: "track", kind: flagString},
 			flagSpec{name: "history", kind: flagBool},
@@ -700,6 +703,12 @@ func (a *App) buildCoreRequest(cmd string, p *parsedArgs) (req core.Request, ref
 			return req, ref, invalidArgf("brief takes no positional arguments")
 		}
 		req.Op = core.OpBrief
+		req.FoldByTrack = p.boolVal("fold-by-track")
+		if !req.FoldByTrack && (p.has("limit") || p.has("offset")) {
+			return req, ref, invalidArgf("brief requires --fold-by-track to page tracks")
+		}
+		req.Limit = p.intVal("limit")
+		req.Offset = p.intVal("offset")
 		req.Track = p.stringVal("track")
 		req.IncludeHistory = p.boolVal("history")
 

@@ -5,6 +5,24 @@ import {readPage} from '../static/pages.js';
 
 const posts = {op: 'list_posts', track: 'search'};
 
+test('folded brief pages tracks independently of expanded posts', async () => {
+  const query = {op: 'brief', fold_by_track: true};
+  const send = ({offset}) => {
+    const name = offset ? 'quiet' : 'busy';
+    return {offset, tracks: [{name}], posts: [{track: name}], total: 2, more: !offset};
+  };
+  const first = await readPage(send, query);
+  const second = await readPage(send, query, first.next);
+  assert.equal(second.offset, 1);
+  assert.equal(second.records[0].name, 'quiet');
+  const expanded = await readPage(({offset}) => ({offset, posts: ['P0001']}), posts, second.current);
+  assert.equal(expanded.offset, 0);
+  assert.equal((await readPage(send, query, second.previous)).offset, 0);
+  await assert.rejects(readPage(() => send({offset: 0}), query, first.next), /requested track page/);
+  await assert.rejects(readPage(() => ({tracks: [{name: 'busy'}]}), query), /requested track page/);
+  await assert.rejects(readPage(send, {op: 'brief'}), TypeError);
+});
+
 test('page starts follow actual host counts, including partial pages', async () => {
   const send = ({offset}) => ({posts: [offset, offset + 1], more: offset < 4, total: 6});
   const first = await readPage(send, posts);

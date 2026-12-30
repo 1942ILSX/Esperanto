@@ -20,6 +20,9 @@ type Factory func(t *testing.T, projectName string) core.Executor
 // RunSuite runs the shared Esperanto behavioral contract tests against any
 // Executor transport (direct local core, local UI HTTP backend, remote server).
 func RunSuite(t *testing.T, factory Factory) {
+	t.Run("FoldByTrack", func(t *testing.T) {
+		testFoldByTrack(t, factory)
+	})
 	t.Run("OrdinaryDiscussion", func(t *testing.T) {
 		testOrdinaryDiscussion(t, factory)
 	})

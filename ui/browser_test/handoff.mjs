@@ -159,6 +159,32 @@ async function handoff(browser, env, server, viewport) {
   assert.equal(await history.locator('.event-row').count(), 9);
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
 
+  // Expanding a busy track keeps the quieter track visible and independent.
+  command(env, ['post', '--track', 'quiet', 'Quiet update']);
+  command(env, ['post', '--track', 'busy', 'Earlier update']);
+  const head = command(env, ['post', '--track', 'busy', 'Latest update']).post;
+  for (let i = 0; i < 6; i++) command(env, ['post', '--track', 'x' + i, 'Track update ' + i]);
+  await page.evaluate(() => { location.hash = 'overview'; });
+  const filters = page.locator('#filters');
+  const folded = page.locator('#rows');
+  await click(filters, 'Fold by track');
+  await folded.getByText('Quiet update', {exact: true}).waitFor();
+  await folded.getByText('Latest update', {exact: true}).waitFor();
+  assert.equal(await folded.getByText('Earlier update', {exact: true}).count(), 0);
+  command(env, ['revise', head.id, '--title', 'Updated during expansion', 'New details']);
+  await click(folded, 'Expand busy');
+  await folded.getByText('Earlier update', {exact: true}).waitFor();
+  await click(folded, 'Collapse busy');
+  await folded.getByText('Updated during expansion', {exact: true}).waitFor();
+  assert.equal(await folded.getByText('Latest update', {exact: true}).count(), 0);
+  assert.equal(await folded.getByText('Earlier update', {exact: true}).count(), 0);
+  await click(filters, 'Next page');
+  await folded.getByText('Track update 5', {exact: true}).waitFor();
+  await click(filters, 'Previous page');
+  await folded.getByText('Quiet update', {exact: true}).waitFor();
+  await click(filters, 'Recent');
+  await folded.locator('.overview-columns').waitFor();
+
   command(env, ['track', 'set', 'search', '--headline', 'Find terms', '--next', 'Old plan']);
   command(env, ['track', 'set', 'search', '--next', 'New plan']);
   await page.evaluate(() => { location.hash = 'track/search'; });

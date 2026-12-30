@@ -176,7 +176,7 @@ func (s *Service) executeWrite(ctx context.Context, req Request) (Result, error)
 			}
 		}
 
-		pending, err := countOpenItems(tx)
+		pending, err := countOpenItems(tx, "")
 		if err != nil {
 			return err
 		}
@@ -251,7 +251,11 @@ func (s *Service) executeRead(ctx context.Context, req Request) (Result, error) 
 		if err != nil {
 			return err
 		}
-		pending, err := countOpenItems(tx)
+		track := ""
+		if req.Op == OpBrief {
+			track = req.Track
+		}
+		pending, err := countOpenItems(tx, track)
 		if err != nil {
 			return err
 		}
@@ -344,8 +348,8 @@ func itemConflict(item Item, msg string) *Error {
 	}
 }
 
-func countOpenItems(tx ReadTx) (int, error) {
-	_, total, err := tx.ListItems(ItemQuery{OpenOnly: true, Limit: 1})
+func countOpenItems(tx ReadTx, track string) (int, error) {
+	_, total, err := tx.ListItems(ItemQuery{Track: track, OpenOnly: true, Limit: 1})
 	return total, err
 }
 

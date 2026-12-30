@@ -180,6 +180,10 @@ others, and recent posts.
 Flags:
   --compact              Omit post bodies and use review previews
   --track NAME           Filter overview to a single track
+  --fold-by-track        Show the latest current post and counts per nonempty
+                         track in name order. Incompatible with --history.
+  --limit N              Tracks per folded page (default and maximum 8)
+  --offset N             Skip N tracks in folded view
   --history              Include superseded historical posts in recent posts
   Global: --project/-p, --as, --json, --help/-h
 
@@ -188,9 +192,12 @@ Output:
         Needs You, Waiting, and Recent Posts.
   JSON: schema_version=1 result with tracks, recent_decisions, needs_you,
         waiting, and posts. Check kind to distinguish proposals from decisions.
+  Folded: tracks[i].count counts active posts, posts[i] is the latest one.
+          total, offset and more refer to tracks. Expand with posts --track NAME.
 
 Example:
   esperanto --project atlas brief --as codex
+  esperanto --project atlas brief --fold-by-track --limit 4 --json
 `,
 
 	"posts": `Usage: esperanto [--project NAME] posts [flags]

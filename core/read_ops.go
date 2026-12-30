@@ -314,6 +314,17 @@ func (s *Service) handleBrief(tx ReadTx, req Request, identity string) (Result, 
 	if err != nil {
 		return Result{}, err
 	}
+	if req.Track != "" {
+		i := slices.IndexFunc(tracks, func(tr Track) bool { return tr.Name == req.Track })
+		if i < 0 {
+			tracks = nil
+		} else {
+			tracks = tracks[i : i+1]
+		}
+	}
+	if req.FoldByTrack {
+		return foldedBrief(tx, tracks, req)
+	}
 	recentDecisions, err := listRecentDecisions(tx, req.Track, 10)
 	if err != nil {
 		return Result{}, err
@@ -343,6 +354,36 @@ func (s *Service) handleBrief(tx ReadTx, req Request, identity string) (Result, 
 		Total:           total,
 		More:            total > len(posts),
 	}, nil
+}
+
+// foldedBrief pages the complete track index instead of grouping a page of
+// posts. Name order keeps a track on the same page when a new post arrives.
+// Fetch bodies only for this page so even a very busy track costs one slot.
+func foldedBrief(tx ReadTx, tracks []Track, req Request) (Result, error) {
+	// A full post can expand to 1.5 MiB after JSON escaping.
+	const maxTracks = 8
+	limit := clampLimit(req.Limit, maxTracks, maxTracks)
+	res := Result{Offset: req.Offset}
+	for _, tr := range tracks {
+		if tr.Count == 0 {
+			continue
+		}
+		res.Total++
+		if res.Total <= req.Offset || len(res.Tracks) == limit {
+			continue
+		}
+		posts, _, err := tx.ListPosts(PostQuery{Track: tr.Name, Limit: 1})
+		if err != nil {
+			return Result{}, err
+		}
+		if len(posts) != 1 || posts[0].Track != tr.Name || posts[0].SupersededBy != "" {
+			return Result{}, &Error{Code: ErrInternal, Message: "inconsistent track and post snapshot"}
+		}
+		res.Tracks = append(res.Tracks, tr)
+		res.Posts = append(res.Posts, posts[0])
+	}
+	res.More = req.Offset+len(res.Tracks) < res.Total
+	return res, nil
 }
 
 func (s *Service) handleSearch(tx ReadTx, req Request) (Result, error) {

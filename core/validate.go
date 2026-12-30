@@ -271,6 +271,9 @@ func validateRequestID(id string) error {
 }
 
 func validateBounds(req Request) error {
+	if req.FoldByTrack && (req.Op != OpBrief || req.IncludeHistory || req.Limit < 0 || req.Offset < 0) {
+		return invalidf("fold_by_track requires brief, current posts and non-negative pagination")
+	}
 	if req.Compact {
 		switch req.Op {
 		case OpShow, OpThread, OpBrief, OpListPosts, OpListItems, OpSearch, OpCatchup, OpHistory:

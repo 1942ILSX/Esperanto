@@ -126,6 +126,10 @@ go build -tags=headless -o esperanto ./cmd/esperanto
    `X-Esperanto-Page-Info` 和 `compact`，保证旧 API v1 client 仍然能解析结果。
    `show` 的 item 带前 6 条 event。`thread` 在 `include_history` 时最多附上 6 次
    review 操作，`truncated` 表示尚有未列出的操作，Post 分页仍用 `more` 和 `offset`。
+9. `capabilities.fold_by_track` 为真时，可以发送
+   `{"op":"brief","fold_by_track":true,"limit":4,"offset":0}`。
+   按 name 对有当前 Post 的 Track 分页。`tracks[i]` 和 `posts[i]` 一一对应。
+   展开时用 `list_posts` 并指定 `track`。`fold_by_track` 与 `include_history` 互斥。
 
 ## Config
 

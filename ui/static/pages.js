@@ -10,13 +10,15 @@ const PAGE_SIZE = 40;
  */
 export async function readPage(send, query, position) {
   const thread = query.op === 'thread' && (!query.depth || query.depth === 1);
-  if (!thread && !['list_posts', 'list_items', 'search'].includes(query.op)) {
-    throw new TypeError('Pagination requires a list, a search or a depth-one thread.');
+  const folded = query.op === 'brief' && query.fold_by_track === true;
+  if (!thread && !folded && !['list_posts', 'list_items', 'search'].includes(query.op)) {
+    throw new TypeError('Pagination requires a list, a search, a folded brief or a depth-one thread.');
   }
   const key = JSON.stringify(query);
   let starts = position?.key === key ? position.starts : [0];
-  let limit = position?.key === key ? position.limit : (thread ? 30 : PAGE_SIZE);
-  const field = query.op === 'list_items' ? 'items' : 'posts';
+  const pageSize = folded ? 8 : (thread ? 30 : PAGE_SIZE);
+  let limit = position?.key === key ? position.limit : pageSize;
+  const field = folded ? 'tracks' : (query.op === 'list_items' ? 'items' : 'posts');
 
   for (;;) {
     const offset = starts.at(-1);
@@ -34,6 +36,11 @@ export async function readPage(send, query, position) {
       throw new Error('Server did not return the requested thread page.');
     }
     const records = result[field] || [];
+    if (folded && (offset !== (result.offset ?? 0) || records.length !== (result.posts?.length ?? 0) ||
+        (result.more && !records.length) ||
+        records.some(({name}, i) => result.posts[i].track !== name || result.posts[i].superseded_by))) {
+      throw new Error('Server did not return the requested track page.');
+    }
     if (!records.length && offset > 0) {
       // Another client may have resolved the last item on this page.
       starts = [0];

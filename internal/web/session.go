@@ -32,6 +32,7 @@ type sessionCapabilities struct {
 	ThreadPages  bool  `json:"thread_pages"`
 	ReviewQueues bool  `json:"review_queues"`
 	History      bool  `json:"history"`
+	FoldByTrack  bool  `json:"fold_by_track"`
 }
 
 type browserSession struct {
@@ -345,6 +346,7 @@ func (h *handler) session(w http.ResponseWriter, r *http.Request, origin string)
 			ThreadPages:  true,
 			ReviewQueues: true,
 			History:      true,
+			FoldByTrack:  true,
 		},
 	})
 }

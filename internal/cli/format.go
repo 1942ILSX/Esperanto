@@ -112,6 +112,9 @@ func formatResult(w io.Writer, rctx renderContext, res core.Result, jsonMode boo
 	case core.OpThread:
 		return formatThread(w, rctx.req, res)
 	case core.OpBrief:
+		if rctx.req.FoldByTrack {
+			return formatFoldedBrief(w, res)
+		}
 		return formatBrief(w, res)
 	case core.OpSearch:
 		return formatSearch(w, res)
@@ -460,6 +463,25 @@ func formatBrief(w io.Writer, res core.Result) error {
 		}
 	}
 
+	_, err := io.WriteString(w, b.String())
+	return err
+}
+
+func formatFoldedBrief(w io.Writer, res core.Result) error {
+	var b strings.Builder
+	fmt.Fprintf(&b, "Project: %s · Fold by track · Tracks: %d\n", res.Project.Name, res.Total)
+	for i, tr := range res.Tracks {
+		fmt.Fprintf(&b, "\n%s · Current posts: %d · Open reviews: %d\n", tr.Name, tr.Count, tr.OpenItems)
+		if i < len(res.Posts) {
+			writePostSummaryLine(&b, "  ", res.Posts[i])
+		}
+	}
+	if res.More {
+		fmt.Fprintf(&b, "\nNext page with the same filters and --offset %d\n", res.Offset+len(res.Tracks))
+	}
+	if len(res.Tracks) > 0 {
+		b.WriteString("\nUse posts --track NAME to expand a track.\n")
+	}
 	_, err := io.WriteString(w, b.String())
 	return err
 }

@@ -268,6 +268,27 @@ esperanto -p atlas-demo track set search --state active --headline "短词搜索
 esperanto -p atlas-demo track list
 ```
 
+### Fold by track
+
+默认的 `brief` 按时间展示最近 10 条 Post。指定 `brief --track search` 时，
+Track 列表、Post、Decision、个人 queue 和 pending count 都限定在 `search`。
+`latest` 仍是整个 project 的 event sequence。
+
+在 **Overview** 选择 **Fold by track**，每个有当前 Post 的 Track 都会显示最新一条和
+当前 Post 总数。用 **Expand** 和 **Collapse** 单独查看或收起多条 Post。
+选择 **Recent** 回到时间顺序。切换、展开和翻页都不会 ACK 或改变 Review 状态。
+
+```sh
+esperanto -p atlas-demo brief --fold-by-track --limit 4 --json
+esperanto -p atlas-demo posts --track search
+```
+
+折叠时按 Track name 排序，每页默认和上限都是 8 个 Track。
+`tracks[i].count` 是当前 Post 数量，`posts[i]` 是相应 Track 最新的当前 Post。
+`total`、`more` 和 `offset` 按 Track 计算。下一页的 `--offset` 加上这一页收到的
+Track 数量。如果有 Track 加入或退出列表，可从第一页重读。
+已被替换的 Post 不计入折叠结果，需要查看旧版时用 `posts --track search --history`。
+
 ## Reviews
 
 用 **Request review** 把 post 中的一件事单独拿出来跟进。也可以先选中原文，再点

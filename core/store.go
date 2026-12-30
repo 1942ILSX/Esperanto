@@ -94,6 +94,8 @@ type ReadTx interface {
 	ListRelations(postID string) ([]Relation, error)
 	GetItem(id string) (Item, bool, error)
 	ListItems(q ItemQuery) ([]Item, int, error)
+	// ListTracks returns all tracks in name order. Count is the number
+	// of current posts on the track, excluding superseded versions.
 	ListTracks() ([]Track, error)
 	ListEventsSince(afterSeq int64, limit int) ([]Event, int64, error)
 	LatestEventSeq() (int64, error)
