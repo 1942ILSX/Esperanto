@@ -54,6 +54,13 @@ func commandFlagSpecs(cmd string) ([]flagSpec, bool) {
 		return withGlobalSpecs(specs...), true
 	case "show":
 		return withGlobalSpecs(flagSpec{name: "compact", kind: flagBool}), true
+	case "history":
+		return withGlobalSpecs(
+			flagSpec{name: "track", kind: flagString},
+			flagSpec{name: "compact", kind: flagBool},
+			flagSpec{name: "limit", kind: flagInt},
+			flagSpec{name: "offset", kind: flagInt},
+		), true
 	case "thread":
 		return withGlobalSpecs(
 			flagSpec{name: "compact", kind: flagBool},
@@ -660,6 +667,19 @@ func (a *App) buildCoreRequest(cmd string, p *parsedArgs) (req core.Request, ref
 		}
 		req.Op = core.OpShow
 		req.Target = pos[0]
+
+	case "history":
+		if (p.has("track") && (len(pos) != 0 || strings.TrimSpace(p.stringVal("track")) == "")) ||
+			(!p.has("track") && len(pos) != 1) {
+			return req, ref, invalidArgf("history requires one ITEM_ID or --track NAME")
+		}
+		req.Op = core.OpHistory
+		if len(pos) == 1 {
+			req.Target = pos[0]
+		}
+		req.Track = p.stringVal("track")
+		req.Offset = p.intVal("offset")
+		req.Limit = p.intVal("limit")
 
 	case "thread":
 		if len(pos) != 1 {

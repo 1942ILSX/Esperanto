@@ -424,6 +424,7 @@ test('renderPostDetail turns post ID evidence into ref-chip buttons and literals
           implemented_evidence: 'p0007',
           verified: true,
           verified_by: 'bob',
+          evidence_id: 'ci-run-42',
           evidence_ids: ['P0007', 'ci-run-42'],
           verified_note: 'Green build',
         },
@@ -436,6 +437,7 @@ test('renderPostDetail turns post ID evidence into ref-chip buttons and literals
   const facts = container.querySelector('dl.item-facts');
   assert.ok(facts);
 
+  assert.match(facts.textContent, /by bob.*ci-run-42.*Other evidenceP0007/);
   const refButtons = facts.querySelectorAll('button.ref-chip');
   assert.deepEqual(refButtons.map((b) => b.textContent), ['P0007', 'P0007']);
   refButtons[0].click();

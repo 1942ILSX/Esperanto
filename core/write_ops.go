@@ -396,6 +396,7 @@ func (s *Service) handleClaim(tx WriteTx, req Request, actor, now string) (Resul
 
 	ev := &Event{
 		Op:            OpClaim,
+		Change:        &Change{Claimant: item.Claimant},
 		Actor:         actor,
 		Target:        item.ID,
 		TargetVersion: item.Version,
@@ -432,7 +433,8 @@ func (s *Service) handleRespond(tx WriteTx, req Request, actor, now string) (Res
 	}
 
 	item.Status = StatusResponded
-	if note := firstNonEmpty(req.Note, req.Body); note != "" {
+	note := firstNonEmpty(req.Note, req.Body)
+	if note != "" {
 		item.Note = note
 	}
 	item.UpdatedAt = now
@@ -443,6 +445,7 @@ func (s *Service) handleRespond(tx WriteTx, req Request, actor, now string) (Res
 
 	ev := &Event{
 		Op:            OpRespond,
+		Change:        &Change{PostID: req.PostID, Note: note},
 		Actor:         actor,
 		Target:        item.ID,
 		TargetVersion: item.Version,
@@ -491,6 +494,7 @@ func (s *Service) handleImplement(tx WriteTx, req Request, actor, now string) (R
 	}
 	ev := &Event{
 		Op:            OpImplement,
+		Change:        &Change{Evidence: evRef, Note: req.Note},
 		Actor:         actor,
 		Target:        item.ID,
 		TargetVersion: item.Version,
@@ -537,6 +541,7 @@ func (s *Service) handleVerify(tx WriteTx, req Request, actor, now string) (Resu
 
 	ev := &Event{
 		Op:            OpVerify,
+		Change:        &Change{Evidence: evRef, Note: req.Note},
 		Actor:         actor,
 		Target:        item.ID,
 		TargetVersion: item.Version,
@@ -579,6 +584,7 @@ func (s *Service) handleResolve(tx WriteTx, req Request, actor, now string) (Res
 
 	ev := &Event{
 		Op:            OpResolve,
+		Change:        &Change{Disposition: req.Disposition, Note: req.Note},
 		Actor:         actor,
 		Target:        item.ID,
 		TargetVersion: item.Version,
@@ -634,6 +640,7 @@ func (s *Service) handleReopen(tx WriteTx, req Request, actor, now string) (Resu
 	}
 	ev := &Event{
 		Op:            OpReopen,
+		Change:        &Change{Reason: reason, Note: req.Note},
 		Actor:         actor,
 		Target:        item.ID,
 		TargetVersion: item.Version,
@@ -729,6 +736,7 @@ func (s *Service) handleSetTrack(tx WriteTx, req Request, actor, now string) (Re
 	}
 	ev := &Event{
 		Op:        OpSetTrack,
+		Change:    &Change{Headline: merged.Headline, NextStep: merged.NextStep, State: merged.State},
 		Actor:     actor,
 		Target:    req.Track,
 		CreatedAt: now,

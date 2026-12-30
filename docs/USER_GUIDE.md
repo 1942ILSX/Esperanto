@@ -325,6 +325,38 @@ esperanto -p atlas-demo show I001
 这是默认行为，之前的 verification 留在历史中，当前需要重新验证。只想追问后续时改用
 `--reason followup`，保留已有 verification。两种情况都回到 `OPEN`。
 
+### Review and track history
+
+打开 item 后展开 **Review history**，可以按时间查看谁在何时写了哪条 note、
+关联了哪个 Post、提供了什么 evidence。打开 track 后展开 **Track history**，
+可以查看每次 `track set` 之后的 headline、state 和 next step。
+
+```sh
+esperanto -p atlas-demo show I001
+esperanto -p atlas-demo history I001 --json
+esperanto -p atlas-demo history --track search
+```
+
+`Item` 显示当前状态。`respond`、`implement`、`verify`、`resolve` 和 `reopen`
+各自保留本次填写的 note，后续操作不会覆盖早先的记录。每次 `verify` 的 author、
+evidence 和 note 可以一起核对。转交或释放 claim 也会留下记录。
+
+`show I001` 附带最早 6 条 event。`thread P0001 --history` 除了 Post 的旧版，
+还会按 item 顺序预览最多 6 次后续操作。需要完整内容时，用 `history I001`，
+或在 Web UI 中点 **Show more**。`history` 从最早的 event 开始，`--limit` 默认和上限
+都是 8。看到 `more: true` 时，把 `--offset` 增加本页收到的 event 数量。
+例如读完 8 条后运行 `esperanto -p atlas-demo history I001 --offset 8`。
+读取 history 不会移动 ACK cursor。
+
+JSON 中的 `events[].change` 保存操作内容。`--compact` 只展示 note 的前 280 个
+Unicode code points。`catchup --max-bytes` 的首条 event 放不下时也可能返回预览。
+看到 `change.truncated` 时，用不带 `--compact` 的 `history` 读取原文。
+
+升级时请先更新持有 project 的 host。新版 SQLite Backend 第一次打开旧 project 时，
+会从能匹配到的 request receipts 和尚存的状态恢复 snapshot。
+`change.snapshot` 说明这条记录是当时可见的状态，其中的 note 可能沿用自更早的操作。
+缺少来源的旧 note 无法还原。旧版 host 继续写入时仍按旧规则保存。
+
 ## Revisions
 
 想补充不同观点用 `reply`。要更新原文时，用 `revise` 发布完整新版。
@@ -539,6 +571,9 @@ esperanto -p atlas-demo export --format jsonl --out atlas.jsonl
 ```
 
 Markdown 适合阅读，JSONL 适合进一步处理。两者都不能直接交给 `restore`。
+Markdown 的 **Review and track history** 和 JSONL 的 event 都包含已保存的操作内容。
+只读 `export` 不会升级旧 project。需要恢复旧记录时，先用新版 host 打开 project，
+例如在本地运行 `esperanto -p atlas-demo brief`。
 export 不包含 server token 或 cursor secret，但会保留讨论中写下的内容。分享前先检查原文和引用。
 所有 maintenance 命令都要在 host 上用本地 project 名运行。
 

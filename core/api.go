@@ -17,6 +17,7 @@ const (
 	OpThread     = "thread"
 	OpSearch     = "search"
 	OpCatchup    = "catchup"
+	OpHistory    = "history"
 	OpListPosts  = "list_posts"
 	OpListItems  = "list_items"
 	OpListTracks = "list_tracks"
@@ -275,13 +276,32 @@ func (it Item) HasPriorVerification() bool {
 
 // Event records one committed mutation in monotonic sequence order.
 type Event struct {
-	Seq           int64  `json:"seq"`
-	Op            string `json:"op"`
-	Actor         string `json:"actor"`
-	Target        string `json:"target"`
-	TargetVersion int    `json:"target_version,omitempty"`
-	CreatedAt     string `json:"created_at"`
-	Detail        string `json:"detail,omitempty"`
+	Seq           int64   `json:"seq"`
+	Op            string  `json:"op"`
+	Actor         string  `json:"actor"`
+	Target        string  `json:"target"`
+	TargetVersion int     `json:"target_version,omitempty"`
+	CreatedAt     string  `json:"created_at"`
+	Detail        string  `json:"detail,omitempty"`
+	Change        *Change `json:"change,omitempty"`
+}
+
+// Change preserves the fields supplied in one review action or the resulting
+// track settings. The enclosing Event identifies the author, time and version.
+// An older event may have only Detail. Snapshot marks recovered state whose
+// note might have been inherited from a previous action.
+type Change struct {
+	Note        string `json:"note,omitempty"`
+	PostID      string `json:"post_id,omitempty"`
+	Evidence    string `json:"evidence,omitempty"`
+	Disposition string `json:"disposition,omitempty"`
+	Reason      string `json:"reason,omitempty"`
+	Claimant    string `json:"claimant,omitempty"`
+	Headline    string `json:"headline,omitempty"`
+	NextStep    string `json:"next_step,omitempty"`
+	State       string `json:"state,omitempty"`
+	Snapshot    bool   `json:"snapshot,omitempty"`
+	Truncated   bool   `json:"truncated,omitempty"`
 }
 
 // Track groups optional long-running direction metadata and counts.

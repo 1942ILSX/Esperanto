@@ -2097,7 +2097,7 @@ func TestReviewRegressions(t *testing.T) {
 		env.mustRunJSON("--project", "atlas", "--as", "human", "--json", "verify", "I001", "--evidence", "P0002")
 		env.mustRunJSON("--project", "atlas", "--as", "human", "--json", "verify", "I001", "--evidence", "P0003")
 		showI1 := env.mustRunText("--project", "atlas", "show", "I001")
-		if !strings.Contains(showI1, "via P0002, P0003") {
+		if !strings.Contains(showI1, "All evidence refs: P0002, P0003") || !strings.Contains(showI1, "Verified: by human via P0003") {
 			t.Fatalf("show I001 missing multiple EvidenceIDs:\n%s", showI1)
 		}
 
@@ -2651,7 +2651,8 @@ func TestFormatShowItemAndReplayed(t *testing.T) {
 			"Quote: exact quoted line",
 			"Responses: P0011, P0012",
 			"Implemented: by codex via P0011 at 2026-01-02T03:04:05Z",
-			"Verified: by human via P0011, P0012 at 2026-01-02T04:05:06Z — looks good",
+			"Verified: by human via P0012 at 2026-01-02T04:05:06Z — looks good",
+			"All evidence refs: P0011, P0012",
 			"Disposition: ACCEPT (by human at 2026-01-02T05:06:07Z)",
 			"Note: shipped",
 			"body without trailing newline\n",

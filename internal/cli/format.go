@@ -107,6 +107,8 @@ func formatResult(w io.Writer, rctx renderContext, res core.Result, jsonMode boo
 		return formatPostWrite(w, res)
 	case core.OpShow:
 		return formatShow(w, res)
+	case core.OpHistory:
+		return formatHistory(w, res)
 	case core.OpThread:
 		return formatThread(w, rctx.req, res)
 	case core.OpBrief:
@@ -168,7 +170,10 @@ func formatPostWrite(w io.Writer, res core.Result) error {
 
 func formatShow(w io.Writer, res core.Result) error {
 	if res.Item != nil {
-		return formatShowItem(w, *res.Item, res.Post)
+		if err := formatShowItem(w, *res.Item, res.Post); err != nil || len(res.Events) == 0 {
+			return err
+		}
+		return formatHistory(w, res)
 	}
 	if res.Post == nil {
 		return nil
@@ -288,14 +293,14 @@ func formatShowItem(w io.Writer, it core.Item, sourcePost *core.Post) error {
 		}
 		b.WriteByte('\n')
 	}
-	if it.Verified {
-		fmt.Fprintf(&b, "Verified: by %s", it.VerifiedBy)
-		if len(it.EvidenceIDs) > 1 {
-			fmt.Fprintf(&b, " via %s", strings.Join(it.EvidenceIDs, ", "))
-		} else if it.EvidenceID != "" {
-			fmt.Fprintf(&b, " via %s", it.EvidenceID)
-		} else if len(it.EvidenceIDs) == 1 {
-			fmt.Fprintf(&b, " via %s", it.EvidenceIDs[0])
+	if it.Verified || it.HasPriorVerification() {
+		label := "Verified"
+		if !it.Verified {
+			label = "Previous verification (needs re-verify)"
+		}
+		fmt.Fprintf(&b, "%s: by %s", label, firstNonEmptyStr(it.VerifiedBy, "unknown"))
+		if ref := primaryEvidenceRef(it); ref != "" {
+			fmt.Fprintf(&b, " via %s", ref)
 		}
 		if it.VerifiedAt != "" {
 			fmt.Fprintf(&b, " at %s", it.VerifiedAt)
@@ -304,22 +309,9 @@ func formatShowItem(w io.Writer, it core.Item, sourcePost *core.Post) error {
 			fmt.Fprintf(&b, " — %s", it.VerifiedNote)
 		}
 		b.WriteByte('\n')
-	} else if it.HasPriorVerification() {
-		fmt.Fprintf(&b, "Previous verification (needs re-verify): by %s", firstNonEmptyStr(it.VerifiedBy, "unknown"))
 		if len(it.EvidenceIDs) > 1 {
-			fmt.Fprintf(&b, " via %s", strings.Join(it.EvidenceIDs, ", "))
-		} else if it.EvidenceID != "" {
-			fmt.Fprintf(&b, " via %s", it.EvidenceID)
-		} else if len(it.EvidenceIDs) == 1 {
-			fmt.Fprintf(&b, " via %s", it.EvidenceIDs[0])
+			fmt.Fprintf(&b, "All evidence refs: %s\n", strings.Join(it.EvidenceIDs, ", "))
 		}
-		if it.VerifiedAt != "" {
-			fmt.Fprintf(&b, " at %s", it.VerifiedAt)
-		}
-		if it.VerifiedNote != "" {
-			fmt.Fprintf(&b, " — %s", it.VerifiedNote)
-		}
-		b.WriteByte('\n')
 	}
 	if it.Disposition != "" {
 		fmt.Fprintf(&b, "Disposition: %s", it.Disposition)
@@ -397,6 +389,11 @@ func formatThread(w io.Writer, req core.Request, res core.Result) error {
 		for _, it := range res.Items {
 			writeItemLine(&b, "  ", it, true)
 		}
+		if len(res.Events) > 0 {
+			b.WriteString("\nReview history preview:\n")
+			writeHistoryEvents(&b, res.Events)
+		}
+		b.WriteString("  Use history ITEM_ID to read all actions, notes and evidence.\n")
 	}
 
 	if res.ItemTotal > len(res.Items) {
@@ -541,10 +538,7 @@ func formatCatchup(w io.Writer, rctx renderContext, res core.Result) error {
 	} else {
 		for _, ev := range res.Events {
 			fmt.Fprintf(&b, "  #%d %-9s by %s on %s", ev.Seq, ev.Op, ev.Actor, ev.Target)
-			if ev.Detail != "" {
-				fmt.Fprintf(&b, " — %s", ev.Detail)
-			}
-			b.WriteByte('\n')
+			writeChange(&b, ev)
 		}
 	}
 

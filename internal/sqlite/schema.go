@@ -198,6 +198,9 @@ func migrate(db *sql.DB, defaultName string) (core.Project, error) {
 	if err := tx.QueryRow("SELECT project_id, project_name FROM project_meta WHERE id = 1").Scan(&proj.ID, &proj.Name); err != nil {
 		return core.Project{}, fmt.Errorf("read project_meta: %w", err)
 	}
+	if err := ensureHistory(tx, proj.ID); err != nil {
+		return core.Project{}, fmt.Errorf("initialize history: %w", err)
+	}
 	if err := tx.Commit(); err != nil {
 		return core.Project{}, fmt.Errorf("commit migration tx: %w", err)
 	}

@@ -107,6 +107,7 @@ export function sessionCapabilities(session) {
     ...(session.capabilities.compact_reads === true && {compact_reads: true}),
     ...(session.capabilities.thread_pages === true && {thread_pages: true}),
     ...(session.capabilities.review_queues === true && {review_queues: true}),
+    ...(session.capabilities.history === true && {history: true}),
   };
 }
 
@@ -454,6 +455,7 @@ export async function execute(req, {signal} = {}) {
       'X-Session-Token': session.token,
       'X-Project-ID': session.project.id,
       'X-Esperanto-Page-Info': '1',
+      'X-Esperanto-History': '1',
     }),
     body: JSON.stringify(payload),
   };

@@ -19,6 +19,7 @@ const (
 	ProjectHeader  = "X-Project-ID"
 	SessionHeader  = "X-Session-Token"
 	pageInfoHeader = "X-Esperanto-Page-Info"
+	historyHeader  = "X-Esperanto-History"
 
 	api         = "/api/v1/"
 	maxRequest  = 1 << 20

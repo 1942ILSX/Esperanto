@@ -31,6 +31,7 @@ type sessionCapabilities struct {
 	CompactReads bool  `json:"compact_reads"`
 	ThreadPages  bool  `json:"thread_pages"`
 	ReviewQueues bool  `json:"review_queues"`
+	History      bool  `json:"history"`
 }
 
 type browserSession struct {
@@ -343,6 +344,7 @@ func (h *handler) session(w http.ResponseWriter, r *http.Request, origin string)
 			CompactReads: true,
 			ThreadPages:  true,
 			ReviewQueues: true,
+			History:      true,
 		},
 	})
 }

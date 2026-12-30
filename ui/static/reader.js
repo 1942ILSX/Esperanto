@@ -257,19 +257,24 @@ function appendItemContent(card, item, actions, compact) {
     addFact('Implemented', ...joinParts(parts));
   }
 
-  const evidenceIDs = Array.isArray(item.evidence_ids) && item.evidence_ids.length ?
-    item.evidence_ids : (item.evidence_id ? [item.evidence_id] : []);
   if (item.verified || hasPriorVerification(item)) {
+    const refs = Array.isArray(item.evidence_ids) ? item.evidence_ids : [];
+    const latest = item.evidence_id || (refs.length === 1 ? refs[0] : '');
     const parts = [
       item.verified_by ? `by ${item.verified_by}` : '',
       item.verified_at ? timestamp(item.verified_at, true) : null,
-      ...evidenceIDs.map((ev) => makeEvidenceNode(ev, navigate)),
+      latest ? makeEvidenceNode(latest, navigate) : null,
     ];
     const joined = joinParts(parts);
     if (item.verified_note) {
       joined.push(joined.length ? ` — ${item.verified_note}` : item.verified_note);
     }
     addFact(item.verified ? 'Verification' : 'Previous verification', ...joined);
+    const others = refs.filter((ref) => ref !== latest);
+    if (others.length) {
+      addFact(latest ? 'Other evidence' : 'Evidence', ...joinParts(others.map((ref) =>
+        makeEvidenceNode(ref, navigate))));
+    }
   }
 
   if (item.disposition || item.resolved_by) {
@@ -533,6 +538,7 @@ export function renderItemDetail({container, tools, titleEl, data, state, action
   );
 
   appendItemContent(view, item, actions, false);
+  if (data.history) view.append(data.history);
 
   if (data.post) {
     const srcCard = el('div', 'source-post-card',

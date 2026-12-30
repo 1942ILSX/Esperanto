@@ -44,6 +44,9 @@ func RunSuite(t *testing.T, factory Factory) {
 	t.Run("HybridSearchAndMultiConsumerCatchup", func(t *testing.T) {
 		testHybridSearchAndMultiConsumerCatchup(t, factory)
 	})
+	t.Run("ReviewAndTrackHistory", func(t *testing.T) {
+		testReviewAndTrackHistory(t, factory)
+	})
 	runPhase23Suite(t, factory)
 }
 

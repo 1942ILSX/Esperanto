@@ -34,7 +34,25 @@ function eventRoute(op, target) {
 
 // The target of a reply or revision is the new post. Its parent is
 // carried in detail, as is the source post for a new review request.
-function eventDetail({op, detail}) {
+function eventDetail({op, detail, change}) {
+  if (change) {
+    let context = detail;
+    if (op === 'set_track') {
+      context = [change.headline, change.state,
+        change.next_step && 'Next step · ' + change.next_step].filter(Boolean).join(' · ');
+    } else if (op === 'respond' && detail) {
+      context = 'Response in ' + detail;
+    } else if (op === 'claim') {
+      context = detail?.startsWith('assigned:') ? 'To ' + change.claimant : '';
+    } else if (op === 'implement') {
+      context = change.evidence;
+    } else if (op === 'reopen') {
+      context = change.reason;
+    }
+    const snapshot = change.snapshot && 'Recovered snapshot · notes may carry over';
+    const note = change.note && change.note + (change.truncated ? '…' : '');
+    return [context, snapshot, note].filter(Boolean).join('\n');
+  }
   if (!detail) return '';
   switch (op) {
     case 'reply': return 'In reply to ' + detail;
@@ -47,9 +65,15 @@ function eventDetail({op, detail}) {
 
 export function eventRow(event, navigate) {
   const target = String(event.target || '');
-  const route = eventRoute(event.op, target);
-  const [glyph, action] = Object.hasOwn(operations, event.op) ?
+  const route = navigate && eventRoute(event.op, target);
+  const detail = eventDetail(event);
+  const [glyph, verb] = Object.hasOwn(operations, event.op) ?
     operations[event.op] : ['note', event.op];
+  let action = verb;
+  if (event.op === 'claim') {
+    if (event.detail === 'released') action = 'released';
+    if (event.detail?.startsWith('assigned:')) action = 'assigned';
+  }
   const row = route ? button('', () => navigate(route), null, 'event-row plain') :
     el('div', 'event-row');
   row.append(
@@ -57,10 +81,64 @@ export function eventRow(event, navigate) {
     el('span', 'event-text',
       el('span', 'event-byline',
         el('strong', '', event.actor || 'Unknown'), ' ', action, ' ',
-        el('span', 'mono', target)),
-      event.detail ? el('span', 'event-detail', eventDetail(event)) : null),
+        el('span', 'mono', target),
+        !navigate && event.target_version ? ' · v' + event.target_version : null),
+      detail ? el('span', 'event-detail', detail) : null),
     timestamp(event.created_at, true));
   return row;
+}
+
+// History pages are independent of Catchup and never advance a consumer.
+// Render notes as text, including any markup the author quoted.
+export function historySection(label, read, initial) {
+  const summary = el('summary', '', label);
+  const entries = el('div', 'history-entries');
+  const notice = el('div', 'thread-notice');
+  notice.setAttribute('role', 'status');
+  const more = button('Show more', load, 'down', 'subtle small');
+  const section = el('details', 'relation-details', summary, entries, notice, more);
+  let offset = 0;
+  let busy = false;
+
+  function append(page) {
+    const events = page.events || [];
+    if ((page.offset ?? 0) !== offset || (page.more && !events.length)) {
+      throw new Error('The server returned an unexpected history page.');
+    }
+    summary.textContent = label + ' (' + (page.total ?? events.length) + ')';
+    for (const event of events) entries.append(eventRow(event));
+    offset += events.length;
+    notice.textContent = offset ? '' : 'No changes recorded.';
+    more.hidden = !page.more;
+  }
+
+  async function load() {
+    if (busy) return;
+    busy = true;
+    more.disabled = true;
+    notice.textContent = 'Loading history…';
+    try {
+      const page = await read(offset);
+      if (page) append(page);
+    } catch (err) {
+      if (err?.name === 'AbortError') return;
+      notice.textContent = err?.message || 'Could not load history.';
+      more.hidden = false;
+    } finally {
+      more.disabled = false;
+      busy = false;
+    }
+  }
+
+  more.hidden = true;
+  if (initial && !initial.events?.some((ev) => ev.change?.truncated)) {
+    append(initial);
+  } else {
+    section.addEventListener('toggle', () => {
+      if (section.open && !offset) load();
+    });
+  }
+  return section;
 }
 
 export function makeSection(title, count, nodes, action = null) {

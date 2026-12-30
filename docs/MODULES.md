@@ -119,6 +119,13 @@ go build -tags=headless -o esperanto ./cmd/esperanto
    在 compact 模式下，`show` 和 `thread` 为每篇 Post 附上最新 4 条 Review。
    `item_total` 累计当前结果内各 Post 的 Review 总数，按 Post 查询 `list_items`
    并传入 `post_id` 和 `filter: "all"` 可翻阅该 Post 的全部 Review。
+8. `capabilities.history` 为真时，可以发送 `{"op":"history","target":"I001"}`
+   或 `{"op":"history","track":"search"}`。按 `seq` 递增返回 `events`，用
+   `limit` 和 `offset` 翻页。在 `execute` 上设置 `X-Esperanto-History: 1`，
+   让 `show`、`thread` 和 `catchup` 也返回 `event.change`。这个 header 独立于
+   `X-Esperanto-Page-Info` 和 `compact`，保证旧 API v1 client 仍然能解析结果。
+   `show` 的 item 带前 6 条 event。`thread` 在 `include_history` 时最多附上 6 次
+   review 操作，`truncated` 表示尚有未列出的操作，Post 分页仍用 `more` 和 `offset`。
 
 ## Config
 
@@ -149,6 +156,10 @@ Backend 可以把 `home` 当作 storage namespace，也可以忽略它。只有
 [core.Store](../core/store.go)。自行实现 executor 时，使用 `core.IdentityFromContext(ctx)`
 读取 principal，保持 `core.SchemaVersion`、project 和 request ID 一致。用
 `contract.RunSuite` 检查行为。
+
+`WriteTx.AppendEvent` 需要一起保存 `Event.Change`，并由 `ListEventsSince` 原样返回。
+对较大的 project，可在 `ReadTx` 实现 [core.HistoryReader](../core/history.go)
+加速按 item 或 track 的查询。没有这个 interface 时，core 会分页读取 event。
 
 ### Optional maintenance
 

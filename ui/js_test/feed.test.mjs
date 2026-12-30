@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {after, before, test} from 'node:test';
 
 import {installDomGlobals} from './dom_stub.mjs';
-import {eventRow, overview} from '../static/feed.js';
+import {eventRow, historySection, overview} from '../static/feed.js';
 import {renderReviewFilters, reviewQuery} from '../static/reviews.js';
 
 let env;
@@ -21,6 +21,29 @@ test('activity links target the new object and attribute its source correctly', 
   assert.match(open({op: 'ask', target: 'I001', detail: 'P0010'}), /Review on P0010/);
   open({op: 'set_track', target: 'P0011'});
   assert.deepEqual(routes, ['#post/P0009', '#post/P0010', '#item/I001', '#track/P0011']);
+});
+
+test('history keeps notes as text and labels inherited snapshots', async () => {
+  const offsets = [];
+  const section = historySection('Review history', async (offset) => {
+    offsets.push(offset);
+    return {offset, total: 2, events: [
+      {op: 'verify', target: 'I001', actor: 'B', detail: 'run-2', change: {note: 'Passed'}},
+    ]};
+  }, {total: 2, more: true, events: [
+    {op: 'respond', target: 'I001', actor: 'A', target_version: 2,
+      change: {note: '<script>\nOriginal', snapshot: true}},
+  ]});
+  assert.match(section.textContent, /A responded to I001 · v2/);
+  assert.match(section.textContent, /Recovered snapshot.*\n<script>\nOriginal/);
+  assert.equal(section.querySelector('script'), null);
+  const more = section.querySelector('button');
+  more.click();
+  await Promise.resolve();
+  assert.deepEqual(offsets, [1]);
+  assert.match(section.textContent, /run-2\nPassed/);
+  assert.equal(more.hidden, true);
+  assert.equal(section.querySelectorAll('.event-row').length, 2);
 });
 
 test('a new project has a useful first action and no read receipt', () => {

@@ -28,7 +28,11 @@ func (s *Service) handleShow(tx ReadTx, req Request) (Result, error) {
 		if err != nil {
 			return Result{}, err
 		}
-		res := Result{Item: &item}
+		res, err := historyPage(tx, item.ID, false, historyPreviewLimit, 0)
+		if err != nil {
+			return Result{}, err
+		}
+		res.Item = &item
 		if item.PostID != "" {
 			if p, ok, err := tx.GetPost(item.PostID); err != nil {
 				return Result{}, err
@@ -283,7 +287,7 @@ func (s *Service) handleThread(tx ReadTx, req Request) (Result, error) {
 		}
 	}
 
-	return Result{
+	res := Result{
 		Post:      &root,
 		Posts:     neighborhood,
 		Relations: relations,
@@ -294,7 +298,13 @@ func (s *Service) handleThread(tx ReadTx, req Request) (Result, error) {
 		Offset:    req.Offset,
 		More:      omitted > 0,
 		Omitted:   omitted,
-	}, nil
+	}
+	if req.IncludeHistory {
+		if err := previewThreadHistory(tx, &res); err != nil {
+			return Result{}, err
+		}
+	}
+	return res, nil
 }
 
 func (s *Service) handleBrief(tx ReadTx, req Request, identity string) (Result, error) {
@@ -419,7 +429,7 @@ func (s *Service) handleCatchup(tx ReadTx, req Request, identity string) (Result
 			}
 		}
 		filteredEvents = append(filteredEvents, ev)
-		if !matchesPostID(ev.Target) {
+		if ev.Op == OpSetTrack || !matchesPostID(ev.Target) {
 			continue
 		}
 		id := strings.ToUpper(ev.Target)
@@ -603,6 +613,14 @@ func trimCatchupResult(res *Result, req Request, projectID, identity, secret str
 				}
 				omitted++
 			}
+			if _, err := fitEvents(omitted); err != nil {
+				return err
+			}
+		}
+		// A long note alone can keep the next event from fitting forever.
+		// Allow a marked preview, with the full text available via history.
+		if len(res.Events) == 0 && origEvents[0].Change != nil && !req.Compact {
+			origEvents = copyEvents(origEvents, true)
 			if _, err := fitEvents(omitted); err != nil {
 				return err
 			}

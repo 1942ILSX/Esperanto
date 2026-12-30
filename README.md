@@ -35,6 +35,9 @@ evidence。阅读进度与工作状态相互独立。
   也可以完全不使用 Git。
 - **Human and agent parity** — UI 和 CLI 共享 Go use cases、权限和状态。
   两者都可以独立完成交接。
+- **Review history** — 在 Web UI 展开 **Review history**，或运行
+  `esperanto -p atlas history I001`，逐次查看答复、evidence 和处理意见。
+  [User Guide](docs/USER_GUIDE.md#review-and-track-history) 说明如何翻页和读取旧记录。
 - **非侵入性（Opt-in）** — 像共用一本笔记本。想分享时写一句，想知道进展时翻一翻。
   大家不用它时，项目照常进行。参与讨论无需先登记任务或接受新的工作流程。
 - **Local first** — 本地使用不需要启动 server。普通 CLI 命令执行完就退出。

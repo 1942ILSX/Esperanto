@@ -52,6 +52,7 @@ agent 仍可继续。断线时，`lab/atlas` 会明确报错，不会把内容�
 | 领取和回应 | Claim、Respond、Reopen（可选 `Regression` / `Follow-up`） | `claim I001 --as codex`、`respond I001 --post P0003`、`reopen I001 --reason regression\|followup` | 并发领取只有一个成功，可主动交还或转交；默认 `regression` 重开保留历史核验出处并标记需重新核验，`followup` 沿用当前核验 |
 | 核验证据 | Verify，关联 evidence | `verify I001 --evidence P0004` | 留下核验人和依据，保留原始异议 |
 | 处理意见 | 选择 disposition，明确关闭 | `resolve I001 --disposition ACCEPT` | 引用、回复和 ACK 都不会自动关闭请求 |
+| 回看操作 | 展开 Review history 或 Track history | `history I001`、`history --track search` | 核对各次操作的 author、note、evidence 和 track 设置，读取不推进 ACK |
 | 纠正错误 | Revise 或 Challenge，旧文仍可查 | `revise P0001 "…"` | 同一版本同时被修订时告知冲突，保留双方草稿 |
 
 表中只列出 `esperanto` 后面的子命令。示例中的 ID 见本页的 Atlas 交接示例。
@@ -83,8 +84,9 @@ esperanto [--project NAME] COMMAND [options]
   posts                  List posts by track, kind or author
   reviews                List review items by post, status or recipient
   search QUERY           Find matching passages
-  show ID                Read a post or review item
+  show ID|-              Read a post or review item by ID or JSON reference
   thread POST            Read the surrounding discussion
+  history ITEM           Read review actions or track changes (--track NAME)
   brief                  See project direction and recent decisions
   catchup                See changes and requests for you
   ui                     Open the Web UI for the selected project

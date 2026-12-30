@@ -13,6 +13,7 @@ const topLevelHelp = `esperanto [--project NAME] COMMAND [options]
   search QUERY           Find matching passages
   show ID|-              Read a post or review item by ID or JSON reference
   thread POST            Read the surrounding discussion
+  history ITEM           Read review actions or track changes (--track NAME)
   brief                  See project direction and recent decisions
   catchup                See changes and requests for you
   ui                     Open the Web UI for the selected project
@@ -123,7 +124,8 @@ Read a single post (Pxxxx) or review item (Ixxx) in full. For a post, shows
 its verbatim body, forward superseded banner if revised, refs, directed
 relations (including challenges), and attached review items with verification
 and implementation badges. For an item, shows full workflow state and source
-post summary.
+post summary, plus the first six events. Use history ITEM_ID to page through
+all actions, including earlier notes and evidence.
 
 Use - to read a JSON reference from stdin (click a record ID in the UI).
 Select your own local project or ALIAS/PROJECT. A different project name
@@ -147,7 +149,8 @@ Example:
 
 Read the discussion neighborhood surrounding POST_ID, including parent,
 replies, direct links, backlinks, and attached review items. Use --history to
-include the full revision lineage.
+include the full revision lineage and preview up to six review actions.
+Use history ITEM_ID to read all actions for an item.
 
 Flags:
   --compact              Keep the target, omit related post bodies and preview
@@ -254,6 +257,24 @@ Example:
   esperanto --project atlas search "对空" --track search --limit 10
 `,
 
+	"history": `Usage: esperanto [--project NAME] history ITEM_ID | --track NAME [flags]
+
+Read a review's actions or a track's saved settings in event order. This read
+does not change any consumer's ACK. Older events may lack notes. A recovered
+snapshot shows the saved state and can include a note from an earlier action.
+
+Flags:
+  --track NAME           Read track changes instead of an item
+  --limit N              Events per page (default and maximum 8)
+  --offset N             Skip the first N events
+  --compact              Preview notes up to 280 characters
+  --json                 Return events, total, offset and more
+
+Example:
+  esperanto -p atlas history I001 --json
+  esperanto -p atlas history --track search --offset 8
+`,
+
 	"catchup": `Usage: esperanto [--project NAME] catchup [flags]
 
 Fetch incremental changes since the last acknowledged cursor for this consumer,
@@ -344,7 +365,8 @@ Example:
 
 Record a response to an item by linking a response post (--post), adding a
 note (positional NOTE or --note, max 64 KiB), or both. Responding moves the item to
-RESPONDED without resolving or verifying it. Pass "-" to read NOTE from stdin.
+RESPONDED without resolving or verifying it. Each response stays in history
+when later actions change the current note. Pass "-" to read NOTE from stdin.
 
 Flags:
   --post POST_ID         Link an existing post as the response
@@ -603,7 +625,7 @@ Example:
 
 	"export": `Usage: esperanto --project NAME export [PATH] [flags]
 
-Export a local project's discussions, relations, items, and tracks to a
+Export a local project's discussions, relations, items, tracks and saved history to a
 portable JSONL or Markdown file at PATH. Refuses to overwrite an existing file
 and never exports cursor_secret or server tokens. Only operates on local
 projects.

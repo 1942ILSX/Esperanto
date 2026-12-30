@@ -1682,14 +1682,23 @@ func streamJSONLItems(ctx context.Context, tx *sql.Tx, enc *json.Encoder) error 
 }
 
 func streamJSONLEvents(ctx context.Context, tx *sql.Tx, enc *json.Encoder) error {
-	rows, err := tx.QueryContext(ctx, `SELECT seq, op, actor, target, target_version, created_at, detail FROM events ORDER BY seq ASC`)
+	hasChanges, err := hasHistory(tx)
+	if err != nil {
+		return err
+	}
+	query := eventSelect + " ORDER BY e.seq"
+	if !hasChanges {
+		// A read-only export never upgrades an older database.
+		query = `SELECT seq, op, actor, target, target_version, created_at, detail, NULL FROM events ORDER BY seq`
+	}
+	rows, err := tx.QueryContext(ctx, query)
 	if err != nil {
 		return fmt.Errorf("query events for export: %w", err)
 	}
 	defer rows.Close()
 	for rows.Next() {
-		var ev core.Event
-		if err := rows.Scan(&ev.Seq, &ev.Op, &ev.Actor, &ev.Target, &ev.TargetVersion, &ev.CreatedAt, &ev.Detail); err != nil {
+		ev, err := scanEvent(rows)
+		if err != nil {
 			return fmt.Errorf("scan event for export: %w", err)
 		}
 		if err := writeJSONLEvent(enc, ev); err != nil {
@@ -1875,6 +1884,9 @@ func streamMarkdownExport(ctx context.Context, tx *sql.Tx, w io.Writer, hdr expo
 	}
 
 	if err := streamMarkdownItems(ctx, tx, bw); err != nil {
+		return err
+	}
+	if err := streamMarkdownHistory(ctx, tx, bw); err != nil {
 		return err
 	}
 

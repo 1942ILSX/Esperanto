@@ -52,7 +52,7 @@ import {
   openTrackModal,
   openVerifyModal,
 } from './modals.js';
-import {eventRow, makeSection, overview, queueLink} from './feed.js';
+import {eventRow, historySection, makeSection, overview, queueLink} from './feed.js';
 import {pageControls, readPage} from './pages.js';
 import {sharedRoute} from './references.js';
 import {cleanupReader, renderItemDetail, renderPostDetail} from './reader.js';
@@ -907,6 +907,17 @@ async function renderTrackView(trackName, token) {
   return renderResults(token, query);
 }
 
+function recordHistory(query, initial) {
+  if (!state.session?.capabilities?.history) return null;
+  const session = state.session;
+  const label = query.track ? 'Track history' : 'Review history';
+  return historySection(label, async (offset) => {
+    if (session !== state.session) return null;
+    const page = await executeInSession({op: 'history', ...query, offset});
+    return session === state.session ? page : null;
+  }, initial);
+}
+
 function trackCard(trackName) {
   const meta = state.tracks.find((t) => t.name === trackName) || {name: trackName};
   return el('div', 'info-card track-card',
@@ -922,7 +933,8 @@ function trackCard(trackName) {
         },
       })), 'settings', 'subtle small')),
     meta.state ? el('div', 'tag-row', el('span', 'tag kind', meta.state)) : null,
-    meta.next_step ? el('p', 'muted', `Next step: ${meta.next_step}`) : null);
+    meta.next_step ? el('p', 'muted', `Next step: ${meta.next_step}`) : null,
+    recordHistory({track: trackName}));
 }
 
 async function renderSearchView(query, token) {
@@ -1211,6 +1223,7 @@ async function loadItemDetail(id, token) {
       data: {
         item: res.item,
         post: res.post || null,
+        history: recordHistory({target: id}, res),
       },
       state,
       actions: buildReaderActions(),

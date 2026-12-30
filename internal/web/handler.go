@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io/fs"
 	"net/http"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -316,7 +317,20 @@ func (h *handler) execute(w http.ResponseWriter, r *http.Request, principal stri
 	// Original v1 clients reject unknown JSON fields, even on success.
 	// Extended readers opt in without changing the persisted result or
 	// the body that identifies a retried operation.
-	if single(r.Header, pageInfoHeader) != "1" && !req.Compact {
+	op := strings.ToLower(strings.TrimSpace(req.Op))
+	if single(r.Header, historyHeader) != "1" && op != core.OpHistory {
+		if op == core.OpShow && result.Item != nil {
+			result.Events, result.Total, result.More = nil, 0, false
+		} else if op == core.OpThread {
+			result.Events, result.Truncated = nil, false
+		} else if len(result.Events) > 0 {
+			result.Events = slices.Clone(result.Events)
+			for i := range result.Events {
+				result.Events[i].Change = nil
+			}
+		}
+	}
+	if single(r.Header, pageInfoHeader) != "1" && !req.Compact && op != core.OpHistory {
 		result.ItemTotal = 0
 		result.NeedsYouTotal = 0
 		result.WaitingTotal = 0

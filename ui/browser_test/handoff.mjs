@@ -141,6 +141,31 @@ async function handoff(browser, env, server, viewport) {
   await page.getByText('All caught up', {exact: true}).first().waitFor();
   assert.ok(command(env, ['catchup', '--consumer', 'delta-independent']).events.length > 0);
   assert.equal(command(env, ['show', request.id]).item.verified, true);
+
+  const review = command(env, ['ask', item.post_id, 'Keep earlier answers.']).item;
+  const note = 'First answer <em>literal</em>';
+  command(env, ['respond', review.id, '--note', note]);
+  for (let i = 0; i < 6; i++) {
+    command(env, ['verify', review.id, '--evidence', 'test-' + i, '--note', 'Check ' + i]);
+  }
+  command(env, ['resolve', review.id, '--disposition', 'DEFER', '--note', 'Next sprint']);
+  await page.evaluate((id) => { location.hash = 'item/' + id; }, review.id);
+  await reader.locator('summary').filter({hasText: 'Review history (9)'}).click();
+  const history = reader.locator('.history-entries');
+  await history.getByText(note, {exact: true}).waitFor();
+  assert.equal(await history.locator('em').count(), 0);
+  await click(reader, 'Show more');
+  await history.getByText('Next sprint').waitFor();
+  assert.equal(await history.locator('.event-row').count(), 9);
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+
+  command(env, ['track', 'set', 'search', '--headline', 'Find terms', '--next', 'Old plan']);
+  command(env, ['track', 'set', 'search', '--next', 'New plan']);
+  await page.evaluate(() => { location.hash = 'track/search'; });
+  await page.locator('summary').filter({hasText: 'Track history'}).click();
+  const track = page.locator('.track-card .history-entries');
+  await track.getByText('Old plan').waitFor();
+  await track.getByText('New plan').waitFor();
   assert.deepEqual(failures, []);
 }
 

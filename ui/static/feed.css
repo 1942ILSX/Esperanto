@@ -439,6 +439,16 @@ button.review-summary {
 
 .event-detail {
   line-height: 1.5;
+  white-space: pre-wrap;
+}
+
+.history-entries .event-row {
+  border-block-start: 1px solid var(--line);
+  padding-inline: 0;
+}
+
+.history-entries .event-row::after {
+  left: 15px;
 }
 
 .overview-columns .event-detail {

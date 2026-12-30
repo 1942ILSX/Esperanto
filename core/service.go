@@ -57,7 +57,7 @@ func (s *Service) Execute(ctx context.Context, req Request) (Result, error) {
 		return result, withRequestID(err, req.RequestID)
 	}
 	switch req.Op {
-	case OpBrief, OpShow, OpThread, OpSearch, OpCatchup, OpListPosts, OpListItems, OpListTracks:
+	case OpBrief, OpShow, OpThread, OpSearch, OpCatchup, OpListPosts, OpListItems, OpListTracks, OpHistory:
 		result, err := s.executeRead(ctx, req)
 		return result, withRequestID(err, req.RequestID)
 	default:
@@ -224,6 +224,8 @@ func (s *Service) executeRead(ctx context.Context, req Request) (Result, error) 
 		switch req.Op {
 		case OpShow:
 			res, err = s.handleShow(tx, req)
+		case OpHistory:
+			res, err = readHistory(tx, req)
 		case OpThread:
 			res, err = s.handleThread(tx, req)
 		case OpBrief:
@@ -257,6 +259,7 @@ func (s *Service) executeRead(ctx context.Context, req Request) (Result, error) 
 		res.Pending = pending
 		s.finalizeResult(&res, req.RequestID)
 
+		res.Events = copyEvents(res.Events, req.Compact)
 		if req.Compact {
 			res.Posts = compactPosts(res.Posts)
 			res.RecentDecisions = compactPosts(res.RecentDecisions)

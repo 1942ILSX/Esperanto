@@ -318,10 +318,7 @@ func (r *readTx) ListEventsSince(afterSeq int64, limit int) ([]core.Event, int64
 		return nil, 0, err
 	}
 
-	querySQL := `SELECT seq, op, actor, target, target_version, created_at, detail
-		FROM events
-		WHERE seq > ?
-		ORDER BY seq ASC`
+	querySQL := eventSelect + ` WHERE e.seq > ? ORDER BY e.seq`
 	args := []any{afterSeq}
 	if limit > 0 {
 		querySQL += ` LIMIT ?`
@@ -333,18 +330,8 @@ func (r *readTx) ListEventsSince(afterSeq int64, limit int) ([]core.Event, int64
 	}
 	defer rows.Close()
 
-	var events []core.Event
-	for rows.Next() {
-		var ev core.Event
-		if err := rows.Scan(&ev.Seq, &ev.Op, &ev.Actor, &ev.Target, &ev.TargetVersion, &ev.CreatedAt, &ev.Detail); err != nil {
-			return nil, 0, fmt.Errorf("scan event: %w", err)
-		}
-		events = append(events, ev)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, 0, fmt.Errorf("iterate events: %w", err)
-	}
-	return events, latest, nil
+	events, err := scanEvents(rows)
+	return events, latest, err
 }
 
 func (r *readTx) LatestEventSeq() (int64, error) {
@@ -605,6 +592,11 @@ func (w *writeTx) AppendEvent(ev core.Event) (int64, error) {
 	seq, err := res.LastInsertId()
 	if err != nil {
 		return 0, fmt.Errorf("read appended event seq: %w", err)
+	}
+	if ev.Change != nil {
+		if err := saveChange(w.tx, seq, ev.Change); err != nil {
+			return 0, err
+		}
 	}
 	return seq, nil
 }

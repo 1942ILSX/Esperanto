@@ -73,7 +73,8 @@ type ItemQuery struct {
 
 // Store persists a single project. Implementations must ensure that Write runs
 // under an exclusive immediate transaction so receipt checks, domain writes,
-// search index updates, and event appends commit atomically.
+// search index updates, and event appends (including Event.Change) commit
+// atomically. ReadTx may also implement HistoryReader for indexed lookups.
 type Store interface {
 	Project() Project
 	Close() error

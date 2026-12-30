@@ -60,7 +60,7 @@ request ID 和原始内容，向同一项目核对或重试。禁止自动改投
 | Post | 原文、稳定 ID、author 和可选 summary 与 refs。修订时追加新记录，原文仍然可以引用 |
 | Relation | 一条 parent 主线和若干引用。reply、cites、supports、challenges、supersedes 等关系保留方向。普通引用只提供导航 |
 | Item | 从某段话提取的可选 question、review request 或 action。有独立 ID、处理意见和 evidence。claim 表示有人愿意接手，不锁定机器或代码；`reopen` 默认 `regression`（清除当前 `Verified` 并保留历史核验出处，标记需重新核验），`followup` 保留当前 `Verified`（无 schema 变更） |
-| Event | 一次已提交变更的顺序编号、对象 ID、操作和版本。用于 catchup 和并发检查，正文只存一份 |
+| Event | 保存 seq、target、actor、timestamp、op 和 version。可选的 `change` 保存本次 review 操作或更新后的 track 设置，供 history、catchup 和 export 使用 |
 
 同一 project 的直接调用和 API 请求都读写所属 host 上的同一份 SQLite 文件。
 project ID、revision、event sequence 和 request receipt 随数据保存，切换访问路径
@@ -89,6 +89,10 @@ project ID、revision、event sequence 和 request receipt 随数据保存，切
 
 普通写入把正文、关系、明确请求的 item 变更、搜索索引、request receipt 和 event
 放在一个短 transaction 中。同机并发采用有限 busy timeout，冲突显式返回。
+SQLite 在 schema v2 中增加 `event_changes`，以 `events.seq` 为 primary key 和 foreign key。
+首次创建时，按 project、seq、timestamp 和 item version 或 track name 核对旧
+request receipts，只提取公开字段并注明 snapshot。也会保留尚存的 item 和 track 状态。
+升级保留原有 event、receipt、generation 和 cursor。读取 history 不依赖 consumer。
 多台机器通过 server 提交操作。live SQLite 文件只放在所属 host 的本地磁盘上。
 Windows 下的 `LockFileEx`、大小写碰撞、崩溃恢复与长路径已于 M54 实机验证；`doctor` 自动化 NTFS ACL 校验仍待实现。
 
@@ -137,7 +141,7 @@ Windows 下的 `LockFileEx`、大小写碰撞、崩溃恢复与长路径已于 M
   尺寸、禁用 trust，参考 [KaTeX Security](https://katex.org/docs/security.html)。
   引用内容始终是数据，不可提升为 agent instruction。代码、附件及路径不自动执行、
   打开或上传。
-- 新库只写入用户明确拥有的目录。macOS 使用私有目录和文件权限。Windows 设计上以标准用户创建并继承目标目录 DACL，`doctor` 的自动化 NTFS ACL 检查尚未接入（Windows 下 `file_permissions` 会上报 `warn`："NTFS ACL verification is not yet implemented on Windows"，不将 `report.OK` 置为 `false`；M54 已实机验证 `LockFileEx`、大小写碰撞、崩溃恢复与 `\\?\` 长路径）；锁前 `sqlite.CheckName` 与 `sqlite.Open`（含 `EvalSymlinks`）会拒绝仅大小写不同的项目名碰撞；冷创建（`sqlite.Open`）、`backup`、`restore` 与流式 `export`（`Export`/`ExportFromPath` 在只读事务中经 `bufio.Writer` 逐行写入私有 `.esperanto-export-*` 暂存文件，且 `markdown` 模式跳过读取 `events` 行）均依赖 `os.Link` 实现原子无覆盖发布，Windows 目标目录需支持硬链接（如 NTFS）。Unix 上 `TryAcquire`/`IsLocked`、`ReadEndpoint`（≤64 KiB）、`LoadConfig`（≤1 MiB）与 `copyFileToPathWithLimit`（≤4 GiB）使用 `syscall.O_NOFOLLOW`（只读打开并附加 `syscall.O_NONBLOCK` 防止 FIFO 阻塞，校验 `IsRegular()` 后恢复阻塞标志），防止 symlink 跟随、FIFO 挂起与无界读取；`chmodSidecars` 刻意保持 `os.Lstat` + `os.Chmod` 而不对活跃 SQLite 文件/sidecar 打开额外 fd（避免 POSIX `close(2)` 释放同进程全部 `fcntl` 字节锁）。不能通过提升到 Administrator 规避写入失败。
+- 新库只写入用户明确拥有的目录。macOS 使用私有目录和文件权限。Windows 设计上以标准用户创建并继承目标目录 DACL，`doctor` 的自动化 NTFS ACL 检查尚未接入（Windows 下 `file_permissions` 会上报 `warn`："NTFS ACL verification is not yet implemented on Windows"，不将 `report.OK` 置为 `false`；M54 已实机验证 `LockFileEx`、大小写碰撞、崩溃恢复与 `\\?\` 长路径）；锁前 `sqlite.CheckName` 与 `sqlite.Open`（含 `EvalSymlinks`）会拒绝仅大小写不同的项目名碰撞；冷创建（`sqlite.Open`）、`backup`、`restore` 与流式 `export`（`Export`/`ExportFromPath` 在只读事务中经 `bufio.Writer` 逐行写入私有 `.esperanto-export-*` 暂存文件，`markdown` 只查询带有 `event_changes` 的 event）均依赖 `os.Link` 实现原子无覆盖发布，Windows 目标目录需支持硬链接（如 NTFS）。Unix 上 `TryAcquire`/`IsLocked`、`ReadEndpoint`（≤64 KiB）、`LoadConfig`（≤1 MiB）与 `copyFileToPathWithLimit`（≤4 GiB）使用 `syscall.O_NOFOLLOW`（只读打开并附加 `syscall.O_NONBLOCK` 防止 FIFO 阻塞，校验 `IsRegular()` 后恢复阻塞标志），防止 symlink 跟随、FIFO 挂起与无界读取；`chmodSidecars` 刻意保持 `os.Lstat` + `os.Chmod` 而不对活跃 SQLite 文件/sidecar 打开额外 fd（避免 POSIX `close(2)` 释放同进程全部 `fcntl` 字节锁）。不能通过提升到 Administrator 规避写入失败。
 - 本地使用无需模型 key 或外部账号。默认不在日志打印正文、session token、路径中的隐私信息。落盘保护依赖 OS。需要独立加密或真正隔离的多人环境时另行评估。
 - Go core 只记录讨论、决定、工作状态与证据。不代为执行 Git merge、修改代码或发送外部消息。
 

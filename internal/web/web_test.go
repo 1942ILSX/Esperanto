@@ -2208,6 +2208,53 @@ func TestClientPreservesText(t *testing.T) {
 	}
 }
 
+func TestHistoryNegotiation(t *testing.T) {
+	events := []core.Event{{Op: core.OpRespond, Target: "I001", Change: &core.Change{Note: "Earlier"}}}
+	h := newTestHandler(t, Config{Executor: &stubExecutor{
+		fn: func(_ context.Context, req core.Request) (core.Result, error) {
+			result := core.Result{SchemaVersion: core.SchemaVersion, Project: testProject, Total: 2, More: true, Events: events}
+			if req.Op == core.OpShow {
+				result.Item = &core.Item{ID: "I001"}
+			}
+			return result, nil
+		},
+	}})
+	for _, op := range []string{core.OpShow, core.OpThread, core.OpCatchup, core.OpHistory} {
+		for _, header := range []bool{false, true} {
+			req := httptest.NewRequest(http.MethodPost, testOrigin+"/api/v1/execute",
+				strings.NewReader(`{"op":"`+op+`","target":"I001","compact":true}`))
+			req.Header.Set("Content-Type", "application/json")
+			req.Header.Set("Authorization", "Bearer "+testToken)
+			req.Header.Set(ProjectHeader, testProject.ID)
+			req.Header.Set(VersionHeader, APIVersion)
+			req.Header.Set(pageInfoHeader, "1")
+			if header {
+				req.Header.Set(historyHeader, "1")
+			}
+			rec := httptest.NewRecorder()
+			h.ServeHTTP(rec, req)
+			var got core.Result
+			if rec.Code != http.StatusOK || json.Unmarshal(rec.Body.Bytes(), &got) != nil {
+				t.Fatalf("unexpected response: %d %s", rec.Code, rec.Body)
+			}
+			if op == core.OpShow && !header {
+				if len(got.Events) != 0 || got.Total != 0 || got.More {
+					t.Errorf("legacy show included history: %s", rec.Body)
+				}
+			} else if op == core.OpThread && !header {
+				if len(got.Events) != 0 || got.Total != 2 || !got.More {
+					t.Errorf("unexpected legacy thread: %s", rec.Body)
+				}
+			} else if len(got.Events) != 1 || (got.Events[0].Change != nil) != (header || op == core.OpHistory) {
+				t.Errorf("op=%s header=%t response=%s", op, header, rec.Body)
+			}
+			if events[0].Change == nil {
+				t.Fatal("compatibility filter mutated the executor's events")
+			}
+		}
+	}
+}
+
 func TestExecuteOptionalPageMetadata(t *testing.T) {
 	result := core.Result{
 		SchemaVersion: core.SchemaVersion, Project: testProject, Total: 9,
