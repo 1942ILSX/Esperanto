@@ -149,6 +149,9 @@ func writeCard(e core.PluginEdit, c core.PluginCall) (Card, error) {
 			}
 		}
 	}
+	if card.External == "." || card.External == ".." || strings.ContainsAny(card.External, `/\:`) {
+		return card, invalid("external file must be a base name, without a path")
+	}
 	if card.Title == "" || len(card.Sources) == 0 || len(card.Sources) > 32 {
 		return card, invalid("provide a title and 1–32 sources")
 	}
