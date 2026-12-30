@@ -68,8 +68,40 @@ function quitControls(onQuitUI, close) {
   return el('div', 'settings-quit', quit, hint);
 }
 
+function pluginSettings(load) {
+  const list = el('div', 'field-hint', 'Loading plugins…');
+  const message = el('p', 'error');
+  message.setAttribute('role', 'alert');
+  async function refresh(change) {
+    message.textContent = '';
+    try {
+      const plugins = await load(change);
+      list.replaceChildren();
+      if (!plugins.length) list.textContent = 'No plugins installed on this host.';
+      for (const plugin of plugins) {
+        const action = plugin.enabled ? 'Disable' : 'Enable';
+        const toggle = button(action, async () => {
+          toggle.disabled = true;
+          await refresh({name: plugin.name, version: plugin.protocol, action: action.toLowerCase()});
+          toggle.disabled = false;
+        }, null, 'subtle small');
+        toggle.setAttribute('aria-label', action + ' ' + plugin.title);
+        toggle.disabled = !plugin.available && !plugin.enabled;
+        list.append(el('div', 'inline-field',
+            el('span', '', plugin.title, plugin.available ? '' : ' (unavailable)'), toggle));
+      }
+    } catch (err) {
+      if (!change) list.replaceChildren(button('Retry', () => refresh(), null, 'subtle small'));
+      message.textContent = err.message;
+    }
+  }
+  refresh();
+  return el('div', 'field', el('span', 'field-label', 'Project plugins'), list,
+      el('p', 'field-hint', 'Changes apply to everyone on this project. Disabling keeps the records.'), message);
+}
+
 export function settingsPanel({
-  session, actor, theme, onActorChange, onThemeChange, onSignOut, onQuitUI,
+  session, actor, theme, projectPlugins, onActorChange, onThemeChange, onSignOut, onQuitUI,
 }, close) {
   const form = el('form', 'modal-form settings');
   form.noValidate = true;
@@ -102,6 +134,7 @@ export function settingsPanel({
   form.append(connectionInfo(session),
       el('div', 'field', label, el('div', 'inline-field', input, save), hint),
       appearance(theme, onThemeChange));
+  if (sessionCapabilities(session).plugins && projectPlugins) form.append(pluginSettings(projectPlugins));
   if (sessionCapabilities(session).can_quit && typeof onQuitUI === 'function') {
     form.append(quitControls(onQuitUI, close));
   }

@@ -325,6 +325,10 @@ func (h *handler) execute(w http.ResponseWriter, r *http.Request, principal stri
 	// Extended readers opt in without changing the persisted result or
 	// the body that identifies a retried operation.
 	op := strings.ToLower(strings.TrimSpace(req.Op))
+	if single(r.Header, pluginHeader) != "1" && (op == core.OpBrief || op == core.OpShow || op == core.OpPost || op == core.OpReply || op == core.OpRevise) {
+		result.Extensions = nil
+		result.PluginWarnings = nil
+	}
 	if !withReviewContext {
 		omitReviewContext(&result)
 	}

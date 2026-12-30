@@ -26,6 +26,7 @@ const (
 // sessionCapabilities is an allowlist. In particular the browser never
 // receives the host config, its bearer credentials, or file paths.
 type sessionCapabilities struct {
+	Plugins      bool  `json:"plugins,omitempty"`
 	HeartbeatMS  int64 `json:"heartbeat_ms"`
 	CanQuit      bool  `json:"can_quit"`
 	CompactReads bool  `json:"compact_reads"`
@@ -340,6 +341,7 @@ func (h *handler) session(w http.ResponseWriter, r *http.Request, origin string)
 		Token:     key,
 		Ephemeral: h.config.Ephemeral,
 		Capabilities: sessionCapabilities{
+			Plugins:      true,
 			HeartbeatMS:  h.config.HeartbeatInterval.Milliseconds(),
 			CanQuit:      h.config.OnQuit != nil,
 			CompactReads: true,

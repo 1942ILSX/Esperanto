@@ -103,6 +103,10 @@ func formatResult(w io.Writer, rctx renderContext, res core.Result, jsonMode boo
 	}
 
 	switch rctx.op {
+	case core.OpPlugins, core.OpPluginSet:
+		return formatPlugins(w, res)
+	case core.OpPluginRead, core.OpPluginWrite:
+		return writeJSON(w, res.Extensions[rctx.req.Plugin.Name])
 	case core.OpPost, core.OpReply, core.OpRevise:
 		return formatPostWrite(w, res)
 	case core.OpShow:

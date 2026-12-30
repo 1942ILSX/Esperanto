@@ -148,9 +148,13 @@ Windows 下的 `LockFileEx`、大小写碰撞、崩溃恢复与长路径已于 M
 - 本地使用无需模型 key 或外部账号。默认不在日志打印正文、session token、路径中的隐私信息。落盘保护依赖 OS。需要独立加密或真正隔离的多人环境时另行评估。
 - Go core 只记录讨论、决定、工作状态与证据。不代为执行 Git merge、修改代码或发送外部消息。
 
-## 6. 可选 plugin 接口（后续提案）
+## 6. 可选 Plugin
 
-首版独立完成协作流程。需要扩展时，建议由用户显式配置 plugin 并按次调用，
+Host 在 [Go 入口](../cmd/esperanto/main.go) 注册受信任的 Built-in Plugin。
+Project 按需 enable 或 disable，所有 Client 使用同一份设置。用 `plugin list` 查看
+Manifest、Protocol 和可用状态。见 [Plugin contract](MODULES.md#plugins)。
+
+以下 External Plugin 仍为提案。需要扩展时，建议由用户显式配置并按次调用，
 例如 `esperanto plugin lease status`。标准接口使用带版本的 JSON。
 stdin 传入 `version`、`action` 和用户授权的 `input`，stdout 返回 `version` 和
 `result` 或 `error`。诊断走 stderr，失败返回非零 exit code。

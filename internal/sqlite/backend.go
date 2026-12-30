@@ -11,7 +11,7 @@ import (
 )
 
 // Backend serves board.db projects through the shared core service.
-type Backend struct{}
+type Backend struct{ Plugins []core.Plugin }
 
 var _ backend.Provider = Backend{}
 
@@ -51,7 +51,7 @@ func (Backend) Check(ctx context.Context, home, name string) error {
 	return nil
 }
 
-func (Backend) Open(ctx context.Context, home, name string, create bool) (backend.Project, error) {
+func (b Backend) Open(ctx context.Context, home, name string, create bool) (backend.Project, error) {
 	if err := contextError(ctx); err != nil {
 		return nil, err
 	}
@@ -63,7 +63,12 @@ func (Backend) Open(ctx context.Context, home, name string, create bool) (backen
 	if err != nil {
 		return nil, projectError(name, err)
 	}
-	return core.NewService(store), nil
+	service, err := core.NewServiceWithPlugins(store, b.Plugins...)
+	if err != nil {
+		_ = store.Close()
+		return nil, err
+	}
+	return service, nil
 }
 
 func contextError(ctx context.Context) error {

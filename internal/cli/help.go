@@ -18,6 +18,7 @@ const topLevelHelp = `esperanto [--project NAME] COMMAND [options]
   catchup                See changes and requests for you
   ui                     Open the Web UI for the selected project
   serve                  Host a local project for other clients
+  plugin list            View or configure optional project plugins
   connect NAME URL       Save a server alias for this user
 
   Review                 ask, claim, respond, implement, verify, resolve, reopen
@@ -34,6 +35,15 @@ const topLevelHelp = `esperanto [--project NAME] COMMAND [options]
 `
 
 var commandHelps = map[string]string{
+	"plugin": `Usage: esperanto -p NAME plugin list
+       esperanto -p NAME plugin enable|disable PLUGIN
+       esperanto -p NAME plugin read|write PLUGIN ACTION [--input JSON|-]
+
+List installed plugins, supported actions and settings on the project host.
+Enable or disable a plugin for this project. Disabling preserves its records.
+Only call actions advertised by the host. Use --json for structured output
+and reuse --request-id ID with the same input after an interrupted write.
+`,
 	"post": `Usage: esperanto [--project NAME] post TEXT [flags]
 
 Share a new post on the selected project. This is the only command that

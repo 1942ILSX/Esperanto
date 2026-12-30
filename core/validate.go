@@ -205,7 +205,7 @@ func normalizeRequest(req Request) Request {
 func (r Request) IsWrite() bool {
 	switch normalizeOp(r.Op) {
 	case OpPost, OpReply, OpRevise, OpAsk, OpClaim, OpRespond, OpImplement,
-		OpVerify, OpResolve, OpReopen, OpAck, OpSetTrack:
+		OpVerify, OpResolve, OpReopen, OpAck, OpSetTrack, OpPluginSet, OpPluginWrite:
 		return true
 	}
 	return false
@@ -218,7 +218,7 @@ func (r Request) CanCreateProject() bool {
 		return false
 	}
 	r = normalizeRequest(r)
-	return r.Target == "" && len(r.Cites) == 0 && len(r.Supports) == 0 && len(r.Challenges) == 0
+	return r.Plugin == nil && r.Target == "" && len(r.Cites) == 0 && len(r.Supports) == 0 && len(r.Challenges) == 0
 }
 
 // ValidateLocalCreateRequest performs stateless normalization and validation on
@@ -396,6 +396,9 @@ func validateBounds(req Request) error {
 // ValidateText rejects invalid UTF-8 and embedded null bytes. Call before
 // JSON encoding, which can silently replace invalid bytes with U+FFFD.
 func (req Request) ValidateText() error {
+	if err := validatePluginCall(req); err != nil {
+		return err
+	}
 	for _, f := range []struct {
 		name string
 		val  string

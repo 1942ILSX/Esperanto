@@ -184,6 +184,26 @@ exit code。Backend 只接收 context、home、project 名和操作参数，返�
 - `DoctorProvider` 返回只读检查结果。Runtime 另外检查当前 host 的 lock 和 endpoint。
   已损坏的存储可以返回 `OK=false` 和诊断详情。Report 不应包含 credential。
 
+## Plugins
+
+用 `sqlite.WithPlugins(plugins...)` 或 `core.NewServiceWithPlugins(store, plugins...)`
+安装受信任的 [Plugin](../core/plugin.go)。内置 Plugin 按 Project 启用。不同 Backend 可选择
+在 transaction 上实现 [PluginStorage 和 PluginStorageWriter](../core/plugin_store.go)。
+存储独立的 data version，不兼容的版本保持不可用。禁用 Plugin 保留所有 revision。
+SQLite 首次启用时才创建两张表。Backup 和 Restore 包含这两张表。
+
+- `{"op":"plugins"}` 读取已安装的 Manifest 和 Project 设置。`plugin_set` 带
+  `"plugin":{"name":"NAME","version":1,"action":"enable"}` 或 `disable`。
+- `plugin_read` 和 `plugin_write` 通过同一 envelope 调用 Manifest 中的 action。
+  `plugin.input` 传入该 action 接受的 JSON，输出保存在 `extensions[NAME]`。
+  同一个 Request ID 重试时保持原始 action 和 input 一致。
+- `post`、`reply` 和 `revise` 可以附带一个声明过的 attachment action。Post、attachment、
+  Event 和 Request receipt 共用一次 transaction。普通 read 的 Plugin preview 失败只产生
+  `plugin_warnings`。Plugin 内部 revision 不推进讨论的 ACK 或改变 Review 状态。
+- API v1 Client 在 `execute` 上设置 `X-Esperanto-Plugins: 1` 接收普通操作的扩展字段。
+  Browser 先检查 `capabilities.plugins`。旧 Client 的普通操作沿用原有字段。
+  Web UI 只从已打包的 components 选择界面，Manifest 不能指定脚本、命令或远端地址。
+
 ## Verify
 
 [替换示例](../internal/runtime/substitution_test.go) 用 in-memory profile、最小 executor

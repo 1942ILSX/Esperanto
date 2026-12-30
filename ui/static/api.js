@@ -22,6 +22,8 @@ const WRITE_OPS = new Set([
   'reopen',
   'ack',
   'set_track',
+  'plugin_set',
+  'plugin_write',
 ]);
 
 /**
@@ -104,6 +106,7 @@ export function sessionCapabilities(session) {
   return {
     heartbeat_ms: Number.isSafeInteger(delay) && delay > 0 && delay <= 2147483647 ? delay : 0,
     can_quit: canQuit === true,
+    ...(session.capabilities.plugins === true && {plugins: true}),
     ...(session.capabilities.compact_reads === true && {compact_reads: true}),
     ...(session.capabilities.thread_pages === true && {thread_pages: true}),
     ...(session.capabilities.review_queues === true && {review_queues: true}),
@@ -458,6 +461,7 @@ export async function execute(req, {signal} = {}) {
       'X-Esperanto-Page-Info': '1',
       'X-Esperanto-History': '1',
       'X-Esperanto-Review-Context': '1',
+      ...(sessionCapabilities(session).plugins && {'X-Esperanto-Plugins': '1'}),
     }),
     body: JSON.stringify(payload),
   };

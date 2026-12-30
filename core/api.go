@@ -2,7 +2,10 @@
 // rules shared by the CLI, local Web UI, and remote server.
 package core
 
-import "context"
+import (
+	"context"
+	"encoding/json"
+)
 
 // SchemaVersion is the JSON contract version returned by every operation.
 const SchemaVersion = 1
@@ -161,6 +164,8 @@ type Relation struct {
 // not a security principal. RequestID identifies a logical mutation across
 // retries.
 type Request struct {
+	Plugin *PluginCall `json:"plugin,omitempty"`
+
 	Op              string   `json:"op"`
 	Actor           string   `json:"actor,omitempty"`
 	Author          string   `json:"author,omitempty"`
@@ -331,6 +336,10 @@ type Track struct {
 
 // Result contains the fields relevant to the executed operation.
 type Result struct {
+	Plugins        []PluginInfo               `json:"plugins,omitempty"`
+	Extensions     map[string]json.RawMessage `json:"extensions,omitempty"`
+	PluginWarnings []string                   `json:"plugin_warnings,omitempty"`
+
 	SchemaVersion   int        `json:"schema_version"`
 	Project         Project    `json:"project"`
 	RequestID       string     `json:"request_id,omitempty"`

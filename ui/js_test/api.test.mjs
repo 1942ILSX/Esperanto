@@ -354,13 +354,15 @@ test('isWriteOp accurately classifies write and read operations', () => {
     'reopen',
     'ack',
     'set_track',
+    'plugin_write',
+    'plugin_set',
     '  POST  ',
     'Set_Track',
   ];
   for (const op of writes) {
     assert.equal(api.isWriteOp(op), true, `Expected write op: ${op}`);
   }
-  const reads = ['list', 'get', 'search', 'catchup', '', null, undefined];
+  const reads = ['plugins', 'plugin_read', 'list', 'get', 'search', 'catchup', '', null, undefined];
   for (const op of reads) {
     assert.equal(api.isWriteOp(op), false, `Expected read op: ${op}`);
   }
@@ -998,4 +1000,15 @@ test('a blocked sessionStorage keeps only a page-local login', async () => {
     delete sessionStore.removeItem;
     await api.logout();
   }
+});
+
+test('plugin negotiation only sends the opt-in header to capable hosts', async () => {
+  const project = {name: 'Atlas', id: 'atlas-id'};
+  sessionStore.setItem(SESSION_KEY, JSON.stringify({token: 'plugin', project, capabilities: {plugins: true}}));
+  fetchImpl = async (_, options) => jsonResponse({
+    schema_version: 1, project, request_id: JSON.parse(options.body).request_id,
+  });
+  await api.execute({op: 'plugin_write', plugin: {version: 1, name: 'demo', action: 'save'}});
+  assert.equal(fetchCalls[0].options.headers['X-Esperanto-Plugins'], '1');
+  assert.match(JSON.parse(fetchCalls[0].options.body).request_id, /^web_/);
 });

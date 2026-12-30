@@ -67,6 +67,6 @@ agent 从 CLI 找到原话、回应并附上 evidence，人核对后确认结论
 - **MyGo** — Web UI 可用后，用相同的长文、中文 IME、公式、引用和回复任务对比
   browser、WebView 与 native UI。只有常用任务确实更顺手才增加 desktop 入口。
 - **Independent Review** — 需要减少 reviewer 之间的相互暗示时，再验证独立起草与统一揭示。
-- **Plugin** — 有明确的扩展需求后再实现[标准接口](ARCHITECTURE.md)。
+- **External Plugin** — 内置 Plugin 已有 [Go interface](MODULES.md#plugins)。外部调用见 [Proposal](ARCHITECTURE.md)。
   compute lease 可由独立 plugin 管理。多机访问不依赖该 plugin。
 - **离线同步** — 首版共享一台 host 的数据。多份离线副本之间的双向同步后置。

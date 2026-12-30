@@ -13,6 +13,8 @@ import (
 	"github.com/1942ILSX/Esperanto/core"
 )
 
+const pluginHeader = "X-Esperanto-Plugins"
+
 const retryHint = "server unreachable or response interrupted; if this was a write, retry with the same --request-id"
 
 var _ core.Executor = (*Client)(nil)
@@ -203,6 +205,7 @@ func (c *Client) Execute(ctx context.Context, req core.Request) (core.Result, er
 	httpReq.Header.Set(pageInfoHeader, "1")
 	httpReq.Header.Set(historyHeader, "1")
 	httpReq.Header.Set(reviewContextHeader, "1")
+	httpReq.Header.Set(pluginHeader, "1")
 
 	resp, err := c.http.Do(httpReq)
 	if err != nil {

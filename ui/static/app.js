@@ -61,6 +61,7 @@ import {renderReviewFilters, reviewQuery} from './reviews.js';
 
 const state = {
   session: null,
+  plugins: [],
   actor: 'human',
   tracks: [],
   pendingCount: 0,
@@ -179,6 +180,7 @@ function returnToSignIn(message = '') {
     document.querySelectorAll('dialog[open]').forEach((d) => d.close());
   }
   state.session = null;
+  state.plugins = [];
   state.actor = 'human';
   state.tracks = [];
   state.pendingCount = 0;
@@ -1363,8 +1365,20 @@ function changeTheme(mode) {
   return getTheme() === mode;
 }
 
+async function projectPlugins(change) {
+  const session = state.session;
+  const result = await executeInSession(change ?
+    {op: 'plugin_set', actor: state.actor, plugin: change} : {op: 'plugins'});
+  if (session !== state.session) return [];
+  state.plugins = result.plugins || [];
+  renderNav();
+  if (change) refreshCurrent();
+  return state.plugins;
+}
+
 function openSettings() {
   openSettingsModal({
+    projectPlugins,
     session: state.session,
     actor: state.actor,
     theme: document.documentElement.dataset.theme || 'system',
@@ -1692,6 +1706,10 @@ function startWorkspace(session) {
   renderAccountButton();
   renderNav();
   startHeartbeat();
+  if (sessionCapabilities(session).plugins) {
+    // Settings lets the user retry discovery. Discussion stays available.
+    projectPlugins().catch(() => {});
+  }
   onRouteChange();
 }
 

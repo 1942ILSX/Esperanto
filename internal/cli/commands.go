@@ -44,6 +44,8 @@ var postCommonFlagSpecs = []flagSpec{
 
 func commandFlagSpecs(cmd string) ([]flagSpec, bool) {
 	switch cmd {
+	case "plugin":
+		return withGlobalSpecs(flagSpec{name: "input", kind: flagString}), true
 	case "post":
 		return withGlobalSpecs(postCommonFlagSpecs...), true
 	case "reply":
@@ -609,6 +611,11 @@ func (a *App) buildCoreRequest(cmd string, p *parsedArgs) (req core.Request, ref
 	var hasRespondNote bool
 
 	switch cmd {
+	case "plugin":
+		req, err = a.pluginRequest(p)
+		if err != nil {
+			return req, ref, err
+		}
 	case "post":
 		if len(pos) == 0 {
 			return req, ref, invalidArgf("post requires TEXT (or - to read from stdin)")

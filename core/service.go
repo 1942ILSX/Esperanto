@@ -12,8 +12,9 @@ import (
 
 // Service implements the shared read and write operations over a Store.
 type Service struct {
-	store Store
-	now   func() time.Time
+	plugins map[string]Plugin
+	store   Store
+	now     func() time.Time
 }
 
 // NewService constructs a Service backed by store.
@@ -57,7 +58,7 @@ func (s *Service) Execute(ctx context.Context, req Request) (Result, error) {
 		return result, withRequestID(err, req.RequestID)
 	}
 	switch req.Op {
-	case OpBrief, OpShow, OpThread, OpSearch, OpCatchup, OpListPosts, OpListItems, OpListTracks, OpHistory:
+	case OpBrief, OpShow, OpThread, OpSearch, OpCatchup, OpListPosts, OpListItems, OpListTracks, OpHistory, OpPlugins, OpPluginRead:
 		result, err := s.executeRead(ctx, req)
 		return result, withRequestID(err, req.RequestID)
 	default:
@@ -155,6 +156,10 @@ func (s *Service) executeWrite(ctx context.Context, req Request) (Result, error)
 			res, ev, err = s.handleReopen(tx, req, actor, now)
 		case OpAck:
 			res, evSeq, err = s.handleAck(tx, req, project, identity, now)
+		case OpPluginSet:
+			res, err = s.setPlugin(tx, *req.Plugin)
+		case OpPluginWrite:
+			err = s.pluginWrite(tx, *req.Plugin, actor, now, &res)
 		case OpSetTrack:
 			res, ev, err = s.handleSetTrack(tx, req, actor, now)
 		default:
@@ -162,6 +167,12 @@ func (s *Service) executeWrite(ctx context.Context, req Request) (Result, error)
 		}
 		if err != nil {
 			return err
+		}
+
+		if req.Plugin != nil && res.Post != nil {
+			if err := s.pluginWrite(tx, *req.Plugin, actor, now, &res); err != nil {
+				return err
+			}
 		}
 
 		if ev != nil {
@@ -222,6 +233,10 @@ func (s *Service) executeRead(ctx context.Context, req Request) (Result, error) 
 			err error
 		)
 		switch req.Op {
+		case OpPlugins:
+			res, err = s.pluginList(tx)
+		case OpPluginRead:
+			res, err = s.pluginRead(tx, *req.Plugin)
 		case OpShow:
 			res, err = s.handleShow(tx, req)
 		case OpHistory:
@@ -263,6 +278,7 @@ func (s *Service) executeRead(ctx context.Context, req Request) (Result, error) 
 		res.Pending = pending
 		s.finalizeResult(&res, req.RequestID)
 
+		s.previewPlugins(tx, req, &res)
 		res.Events = copyEvents(res.Events, req.Compact)
 		if req.Compact {
 			res.Posts = compactPosts(res.Posts)

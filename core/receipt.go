@@ -10,6 +10,8 @@ import (
 // used to detect RequestID reuse with conflicting payloads. Pagination, display
 // limits, read filters, and RequestID itself are intentionally excluded.
 type mutationFingerprint struct {
+	Plugin *PluginCall `json:"plugin,omitempty"`
+
 	Op              string   `json:"op"`
 	Actor           string   `json:"actor"`
 	ReqActor        string   `json:"req_actor"`
@@ -51,6 +53,7 @@ func nilIfEmpty(s []string) []string {
 
 func computeRequestHash(req Request, resolvedActor string) string {
 	fp := mutationFingerprint{
+		Plugin:          req.Plugin,
 		Op:              req.Op,
 		Actor:           resolvedActor,
 		ReqActor:        req.Actor,
