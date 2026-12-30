@@ -83,6 +83,7 @@ project ID、revision、event sequence 和 request receipt 随数据保存，切
 | `internal/runtime` | 托管 `ui`/`serve`/`connect`、Hybrid routing、watchdog、CLI handlers 和 maintenance 的 host checks。OS file lock 由 `internal/filelock` 提供 |
 | `internal/web` | HTTP client 与 handler（`/api/v1/{project,session,heartbeat,quit,execute}`）、API version、Host/Origin 校验、per-IP 登录限流（`429` + `Retry-After`）、CSP 和可选的 `fs.FS` 静态内容服务 |
 | `ui` | 默认 Web UI，包含本地 KaTeX 0.19.1、`static/lib/markdown.js` 与 JS tests |
+| [plugins/research](../plugins/research/research.go) | Reference Card、Baseline selection、Ledger 与 Track Profile 的规则。仅通过当前 transaction 读写 Project 数据。 |
 | `core` | project 范围、权限、全字段 UTF-8 校验、讨论关系、review 状态机、HMAC-SHA256 签名 cursor；主逻辑按职责拆分为 `service.go`、`write_ops.go`、`read_ops.go` |
 | `backend/sqlite` 与 `internal/sqlite` | schema v2（含 v1→v2 `cursor_secret` 迁移）、覆盖索引、transactions、event sequence、revision 冲突、FTS5 + 短词混合检索、`backup`/`restore`/`export`/`doctor`（含 `ErrInvalidBackup` 哨兵、`(*Store).RebuildFTS`、旧版空格分隔 `posts_fts.refs` `warn` 与 `Restore` 安全升级、以及 `(*Store).Doctor` 独立只读句柄） |
 | `backend/contract` | 共享契约测试套件（`suite.go`、`phase23.go`），在 local direct、UI HTTP 与 remote `serve` 三条路径执行相同断言 |

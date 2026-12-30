@@ -123,6 +123,24 @@ async function research(browser, env, server, viewport) {
   assert.equal(summary.baselines.release.source, 'unknown');
   assert.equal(summary.profile.objective, 'Study the window size');
   await page.locator('.track-card').getByText('Study the window size').waitFor();
+  // A deep link must load even when discovery is late. Hold only the
+  // discovery request until the ordinary track has already been rendered.
+  let release;
+  const unblock = new Promise((resolve) => { release = resolve; });
+  await page.route('**/api/v1/execute', async (route) => {
+    if (route.request().postDataJSON().op === 'plugins') await unblock;
+    await route.fallback();
+  });
+  await page.reload();
+  try {
+    await page.locator('.track-card').waitFor();
+  } finally {
+    release();
+  }
+  await page.locator('.track-card').getByText('Study the window size').waitFor();
+  command(env, ['plugin', 'disable', 'research']);
+  await page.locator('#refresh').click();
+  await page.locator('.track-card .research-summary').waitFor({state: 'detached'});
   assert.deepEqual(errors, []);
 }
 

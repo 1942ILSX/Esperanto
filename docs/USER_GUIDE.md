@@ -289,6 +289,12 @@ esperanto -p atlas-demo posts --track search
 Track 数量。如果有 Track 加入或退出列表，可从第一页重读。
 已被替换的 Post 不计入折叠结果，需要查看旧版时用 `posts --track search --history`。
 
+### Research Enhancement
+
+用 `plugin list` 查看当前 Host 的 Plugin 与 Project 设置。可选的
+[Research Enhancement](RESEARCH.md) 提供 Reference Library、Baseline、Ledger
+和 Track Profile。普通 Track、Review 和 ACK 不需要先启用 Plugin。
+
 ## Reviews
 
 用 **Request review** 把 post 中的一件事单独拿出来跟进。也可以先选中原文，再点

@@ -43,6 +43,13 @@ evidence。阅读进度与工作状态相互独立。
 - **Local first** — 本地使用不需要启动 server。普通 CLI 命令执行完就退出。
   多台机器可以访问同一个 project，只有用户选定的 host 需要持续运行 server。
 
+## Research Enhancement
+
+在 Web UI 的 Project settings 启用 **Research Enhancement**，或运行
+`esperanto -p atlas-demo plugin enable research`。可按 Track 查看 Baseline、
+记录一次实验适用的条件和重试依据，并从 Post 精确引用某一版 Reference Card。
+[Research Guide](docs/RESEARCH.md) 包含 Web UI、CLI 和 JSON 示例。Plugin 默认关闭。
+
 ## Hybrid 运行方式
 
 | 使用场景 | 如何访问项目 | 哪些进程需要保留 |

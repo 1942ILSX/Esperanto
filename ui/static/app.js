@@ -63,6 +63,7 @@ import {renderReviewFilters, reviewQuery} from './reviews.js';
 const state = {
   session: null,
   plugins: [],
+  pluginRequest: 0,
   actor: 'human',
   tracks: [],
   pendingCount: 0,
@@ -1424,12 +1425,19 @@ function changeTheme(mode) {
 
 async function projectPlugins(change) {
   const session = state.session;
+  const request = ++state.pluginRequest;
   const result = await executeInSession(change ?
     {op: 'plugin_set', actor: state.actor, plugin: change} : {op: 'plugins'});
   if (session !== state.session) return [];
+  if (request !== state.pluginRequest) return state.plugins;
+  const changed = JSON.stringify(state.plugins) !== JSON.stringify(result.plugins || []);
   state.plugins = result.plugins || [];
-  renderNav();
-  if (change) refreshCurrent();
+  if (changed) renderNav();
+  // Initial deep links can render before discovery. Reconcile only affected
+  // content, without making ordinary navigation wait on an optional read.
+  if (change || (changed && (state.listView === 'track' || state.route.view === 'post'))) {
+    refreshCurrent();
+  }
   return state.plugins;
 }
 
@@ -1491,6 +1499,11 @@ async function refreshList() {
       await renderOverview(token);
       break;
   }
+}
+
+function refreshWorkspace() {
+  if (sessionCapabilities(state.session).plugins) projectPlugins().catch(() => {});
+  return refreshCurrent();
 }
 
 async function refreshCurrent() {
@@ -1679,7 +1692,7 @@ function wireShortcuts() {
       moveActiveRow(-1);
     } else if (key === 'r' || key === 'R') {
       e.preventDefault();
-      refreshCurrent();
+      refreshWorkspace();
     } else if (key === '?') {
       e.preventDefault();
       openShortcutsModal();
@@ -1697,9 +1710,9 @@ function wireWorkspaceControls() {
   window.matchMedia?.('(prefers-color-scheme: dark)')?.addEventListener?.('change', renderAppearance);
   byId('new-post').addEventListener('click', openNewPost);
   byId('mobile-post').addEventListener('click', openNewPost);
-  byId('refresh').addEventListener('click', refreshCurrent);
-  byId('refresh-detail').addEventListener('click', refreshCurrent);
-  byId('retry-sync').addEventListener('click', refreshCurrent);
+  byId('refresh').addEventListener('click', refreshWorkspace);
+  byId('refresh-detail').addEventListener('click', refreshWorkspace);
+  byId('retry-sync').addEventListener('click', refreshWorkspace);
 
   byId('skip').addEventListener('click', () => {
     const workspace = byId('workspace');

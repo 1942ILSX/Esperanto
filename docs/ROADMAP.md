@@ -11,6 +11,12 @@ agent 从 CLI 找到原话、回应并附上 evidence，人核对后确认结论
 [验证范围与 CLI benchmark](FEASIBILITY.md#modular-build) 单独记录。下表保留 M1–M56 的验收历史。
 下一步用相同的真实任务比较人和 agent 查找原文、附上 evidence 和确认结果所需的操作。
 
+## Research Enhancement
+
+首个 Built-in Plugin 按 Project 启用，包含 [Reference Library、Baseline、Ledger 和 Track Profile](RESEARCH.md)。
+CLI、Web UI 和 JSON 复用同一 Go 实现。验收覆盖固定引用版本、跨 Track 查询、并发切换、断线重试和
+Backup/Restore。跨平台 build 与使用真实机器的验收分开记录。
+
 ## 1. 按协作需求安排交付
 
 下表区分**已验证（macOS `arm64`, `go1.27.3`）**与**待实机验证**项：

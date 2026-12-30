@@ -133,6 +133,12 @@ esperanto --project atlas ack --as codex --consumer search-review --cursor "$cur
 在 Web UI 里点击 Post 或 Review 的 ID 可复制 [JSON reference](USER_GUIDE.md)。
 拿到它的 agent 用自己的 alias 和 `show -` 读取，即使本地 UI 已经退出也能核对 project。
 
+### Research handoff
+
+启用 [Research Enhancement](RESEARCH.md) 后，先看 `brief --track NAME` 中的
+Release、Research Baseline 和 Ledger，再用 `ref show ID@vN` 核对当时的原文。
+Web UI 在 Track 下提供相同的入口。从已有 Post 选择 **Add to ledger** 可以引用原报告。
+
 ## 3. 一次完整的交接
 
 以 Atlas 提出修复方案后的一轮 review 为例，以下编号独立于 help 示例。

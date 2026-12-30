@@ -63,6 +63,10 @@ Windows 上的 ACL、`LockFileEx` 文件锁、路径规则和进程中断仍需�
 Web UI 再执行 ACK，并确认另一位 consumer 的进度保持独立。
 测试使用 synthetic data，拦截页面的外部请求，不读写系统 clipboard。
 
+[Research workflow](ui/browser_test/research.mjs) 在同样两种宽度下启用 Plugin，
+导入并修订 Card、建立引用、重开 Ledger、选择 Baseline 和设置 Profile，
+再由 CLI 回读。它还模拟了 Plugin discovery 慢于 Track 的情况。
+
 本项单独需要 Node.js、Playwright 和 Chromium。可以用已有的 Playwright 环境，
 或在 repository 外安装它并用 `NODE_PATH` 指向对应的 `node_modules`。
 默认启动 Playwright 的 Chromium。也可设置 `ESPERANTO_TEST_BROWSER` 指向本地 Chrome executable。
@@ -70,12 +74,12 @@ Web UI 再执行 ACK，并确认另一位 consumer 的进度保持独立。
 
 ```sh
 go build -o esperanto ./cmd/esperanto
-node --test ui/browser_test/handoff.mjs
+node --test ui/browser_test/handoff.mjs ui/browser_test/research.mjs
 
 # 用独立的 UI directory 和 headless binary 重跑同一条路径
 go build -tags=headless -o esperanto-headless ./cmd/esperanto
 ESPERANTO_TEST_BIN=./esperanto-headless ESPERANTO_TEST_UI_DIR=./ui/static \
-  node --test ui/browser_test/handoff.mjs
+  node --test ui/browser_test/handoff.mjs ui/browser_test/research.mjs
 ```
 
 ## 变更与验证
